@@ -144,6 +144,8 @@ func free_ride() -> bool:
 func _before_add(rider: Rider) -> void:
 	if config.is_explore():
 		rider.free_ride = true
+	# Rebufo: en las carreras (y la demo), no en el modo libre.
+	rider.slipstream_enabled = not config.is_explore()
 
 
 func _spawn_racers() -> void:

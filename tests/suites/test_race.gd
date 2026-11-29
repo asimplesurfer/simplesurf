@@ -68,6 +68,7 @@ func run() -> void:
 	await _test_look_back()
 	await _test_drift()
 	await _test_bumps()
+	await _test_slipstream()
 	await _test_swells()
 	await _test_wave_jump()
 	await _test_trick_guard()
@@ -543,6 +544,93 @@ func _test_bumps() -> void:
 			and (parsed.fields.rider as Array).size() == ((parsed.samples as Array)[0][1][0] as Array).size(),
 			"el registro se exporta entero como JSON"
 		)
+
+
+## Rebufo: en la estela de otro la velocidad máxima sube de a poco hasta
+## x1.5; al salir, el bonus dura unos 2 s más y después se apaga.
+func _test_slipstream() -> void:
+	print("Rebufo:")
+	var stats := _rider.stats
+	_check(_rider.slipstream_enabled, "en la carrera hay rebufo")
+	var was_down := Input.is_action_pressed(&"p1_down")
+	var my_heading := _rider.heading
+	_set_action(&"p1_down", false)
+	_rider.shove = Vector3.ZERO
+	_rider.speed = stats.max_speed
+	await _wait(0.3)
+	_check(_rider.slipstream.amount == 0.0 and _rider.speed <= stats.max_speed + 0.05, "sin nadie adelante no hay rebufo")
+	var lead: Rider = load("res://core/rider/rider.tscn").instantiate()
+	lead.player_index = 1
+	lead.slipstream_enabled = true
+	_main.add_child(lead)
+	await process_frame
+	lead.state_machine.transition_to(&"riding")
+	# El de adelante va a 8 m, por la misma línea (se lo deja siempre ahí:
+	# así no lo alcanza ni lo choca).
+	var keep_ahead := func() -> void:
+		lead.heading = _rider.heading
+		lead.speed = maxf(lead.speed, stats.max_speed)
+		lead.shove = Vector3.ZERO
+		lead.global_position = _rider.global_position + _rider.forward() * 8.0
+		lead.position.y = _water.height_at(lead.position.x, lead.position.z)
+	keep_ahead.call()
+	var max_speed := 0.0
+	var amount_at_1s := -1.0
+	var frames_in := 0
+	for i in int(4.5 * FPS):
+		await process_frame
+		keep_ahead.call()
+		max_speed = maxf(max_speed, _rider.speed)
+		if _rider.slipstream.in_wake or frames_in > 0:
+			frames_in += 1
+			if frames_in == FPS:
+				amount_at_1s = _rider.slipstream.amount
+	_check(_rider.slipstream.in_wake, "detrás de otro, por su estela, está en el rebufo")
+	_check(amount_at_1s > 0.2 and amount_at_1s < 0.5, "el rebufo sube de a poco (al segundo: %.2f)" % amount_at_1s)
+	_check(_rider.slipstream.amount == 1.0, "llega al máximo")
+	_check(
+		max_speed > stats.max_speed * 1.45 and max_speed <= stats.max_speed * stats.slipstream_speed_mult + 0.05,
+		"la velocidad sube hasta x1.5 y no más (%.1f m/s, normal %.1f)" % [max_speed, stats.max_speed]
+	)
+	# Sale de la estela por el costado: el bonus sigue unos 2 s.
+	var side := lead.global_position + lead.right() * 4.0 - lead.forward() * 2.0
+	var bonus_speed := _rider.speed
+	_rider.global_position = Vector3(side.x, _water.height_at(side.x, side.z), side.z)
+	await _wait(0.2)
+	_check(not _rider.slipstream.in_wake, "al costado ya no está en la estela")
+	await _wait(1.5)
+	_check(_rider.slipstream.amount == 1.0, "fuera de la estela mantiene el bonus (a los 1,7 s)")
+	_check(_rider.speed > bonus_speed - 0.3, "y la velocidad (%.1f m/s)" % _rider.speed)
+	await _wait(1.6)
+	_check(_rider.slipstream.amount == 0.0, "después de unos 2 s el bonus se apaga")
+	await _wait(3.0)
+	_check(_rider.speed <= stats.max_speed + 0.05, "y vuelve a la velocidad normal (%.1f m/s)" % _rider.speed)
+	# Cruzar la estela de costado no cuenta (el de adelante dobla y se aleja;
+	# su estela queda atravesada a como va el jugador).
+	lead.heading = _rider.heading + PI * 0.5
+	lead.speed = stats.max_speed
+	await _wait(2.5)
+	var cross := lead.global_position - lead.forward() * 6.0
+	_rider.global_position = Vector3(cross.x, _water.height_at(cross.x, cross.z), cross.z)
+	await process_frame
+	await process_frame
+	_check(not _rider.slipstream.in_wake, "cruzar la estela de costado no da rebufo")
+	# Si va para el mismo lado que la estela, sí.
+	_rider.heading = lead.heading
+	cross = lead.global_position - lead.forward() * 6.0
+	_rider.global_position = Vector3(cross.x, _water.height_at(cross.x, cross.z), cross.z)
+	await process_frame
+	await process_frame
+	_check(_rider.slipstream.in_wake, "siguiéndola, sí")
+	# Si el de adelante se cae, ya no deja estela.
+	lead.fall()
+	await process_frame
+	await process_frame
+	_check(not _rider.slipstream.in_wake, "la estela de uno que se cayó no cuenta")
+	lead.queue_free()
+	_rider.heading = my_heading
+	_set_action(&"p1_down", was_down)
+	await _wait(0.3)
 
 
 func _test_swells() -> void:
