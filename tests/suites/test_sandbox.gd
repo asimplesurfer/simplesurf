@@ -181,6 +181,21 @@ func _test_sandbox() -> void:
 		panel_box.get_index() > backdrop.get_index() and panel_box.material == null and not backdrop.is_ancestor_of(panel_box),
 		"el panel se dibuja encima del fondo, nítido"
 	)
+	# La opción elegida va adentro de la píldora de vidrio, que se desliza a la
+	# que se elija después; arriba / abajo dan la vuelta.
+	var pill_on := func(c: Control) -> bool:
+		var area := pause.pill.get_global_rect()
+		return area.has_point(c.get_global_rect().get_center()) and area.size.y < c.size.y + 100.0
+	var chosen := root.get_viewport().gui_get_focus_owner() as Control
+	_check(chosen is Button and chosen.name == "Seguir" and pill_on.call(chosen), "la píldora marca la opción elegida (Seguir)")
+	pause.music_slider.grab_focus()
+	for i in 30:
+		await process_frame
+	_check(pill_on.call(pause.music_slider), "la píldora se mueve a la opción elegida (la música)")
+	_check(
+		chosen.get_node(chosen.focus_neighbor_top) == pause.sfx_slider,
+		"desde la primera opción, arriba lleva a la última"
+	)
 	pause.close()
 	await process_frame
 	_check(not root.get_tree().paused, "al seguir, el juego sigue")
