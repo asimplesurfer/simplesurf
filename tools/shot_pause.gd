@@ -5,12 +5,13 @@ extends SceneTree
 ## Uso (con pantalla, o con xvfb-run):
 ##   godot --path . --rendering-driver opengl3 --script res://tools/shot_pause.gd -- carpeta [dia|atardecer|noche] [sol|tormenta] [mapa] [jugadores] [video]
 ## Deja en la carpeta: pausa_0_juego.png, pausa_1_abriendo.png,
-## pausa_2_abierta.png, pausa_5_reiniciar.png y pausa_6_volumen.png (la
-## píldora en otras opciones), pausa_3_fondo.png (sin el menú) y
-## pausa_4_cerrando.png.
+## pausa_2_abierta.png, pausa_5_reiniciar.png (la tabla en otra opción),
+## pausa_6_ajustes.png (los ajustes, con la barra de la música elegida),
+## pausa_3_fondo.png (sin el menú) y pausa_4_cerrando.png.
 ##
 ## Con "video" (y --fixed-fps 30), guarda cuadro por cuadro ~9 s: el juego,
-## abrir la pausa, el fondo moviéndose (sin el panel a la mitad) y cerrarla.
+## abrir la pausa, la tabla pasando de una opción a otra, el fondo moviéndose
+## (sin el menú) y cerrarla.
 ## Con ffmpeg se arma el video:
 ##   ffmpeg -framerate 30 -i carpeta/cuadro_%04d.png -pix_fmt yuv420p pausa.mp4
 ##
@@ -60,17 +61,20 @@ func _run() -> void:
 	for i in 20:
 		await process_frame
 	await _shot(out.path_join("pausa_2_abierta.png"))
-	# La píldora en otras opciones: "Reiniciar" y la barra de la música.
+	# La tabla en otras opciones: "Reiniciar" y, adentro de los ajustes, la
+	# barra de la música.
 	var restart := menu.get_node("Menu").find_child("Reiniciar", true, false) as Control
-	if restart:
-		restart.grab_focus()
-		for i in 30:
-			await process_frame
-		await _shot(out.path_join("pausa_5_reiniciar.png"))
-	menu.music_slider.grab_focus()
+	restart.grab_focus()
 	for i in 30:
 		await process_frame
-	await _shot(out.path_join("pausa_6_volumen.png"))
+	await _shot(out.path_join("pausa_5_reiniciar.png"))
+	(menu.get_node("Menu").find_child("Ajustes", true, false) as Button).pressed.emit()
+	for i in 30:
+		await process_frame
+	await _shot(out.path_join("pausa_6_ajustes.png"))
+	(menu.get_node("Menu").find_child("Volver", true, false) as Button).pressed.emit()
+	for i in 10:
+		await process_frame
 	(menu.get_node("Menu") as Control).visible = false
 	await _shot(out.path_join("pausa_3_fondo.png"))
 	(menu.get_node("Menu") as Control).visible = true
@@ -101,13 +105,19 @@ func _frame_ms(frames: int) -> float:
 
 func _video(out: String, race: Node) -> void:
 	var frame := 0
-	# [cuadros, qué hacer antes]: 1 s de juego, abrir, 4 s con el menú, 3 s
-	# solo el fondo (para ver cómo se mueven las luces), cerrar y 1 s de juego.
-	var plan := [[30, "-"], [120, "abrir"], [90, "sin_panel"], [40, "cerrar"]]
+	# [cuadros, qué hacer antes]: 1 s de juego, abrir, la tabla baja dos
+	# opciones y sube una, 3 s solo el fondo (para ver cómo se mueven las
+	# luces), cerrar y 1 s de juego.
+	var plan := [[30, "-"], [45, "abrir"], [25, "bajar"], [25, "bajar"], [25, "subir"], [90, "sin_panel"], [40, "cerrar"]]
 	for step in plan:
 		match step[1]:
 			"abrir":
 				race.toggle_pause()
+			"bajar", "subir":
+				var focus := root.gui_get_focus_owner()
+				if focus:
+					var next := focus.focus_neighbor_bottom if step[1] == "bajar" else focus.focus_neighbor_top
+					(focus.get_node(next) as Control).grab_focus()
 			"sin_panel":
 				(race.pause_menu.get_node("Menu") as Control).visible = false
 			"cerrar":
