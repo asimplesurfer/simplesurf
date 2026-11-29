@@ -19,6 +19,7 @@ func run() -> void:
 	await _test_tropical_buoys_stuck()
 	await _test_jungle_bank()
 	await _test_jungle_ring()
+	await _test_jungle_canopy()
 	await _test_no_land_on_track()
 	await _test_night()
 	await _test_archipelago()
@@ -1097,6 +1098,81 @@ func _test_jungle_ring() -> void:
 	_check(bank.ground_y(Vector2(0, -150)) > 0.5 and bank.ground_y(Vector2(320, 0)) > 0.5,
 		"el anillo sí es suelo de selva")
 	_check(bank._solid and bank.tree_count() > 100, "se choca y tiene árboles (%d)" % bank.tree_count())
+	m.queue_free()
+	await process_frame
+
+
+## Techo de selva sobre un río rodeado de selva: los árboles de las orillas
+## tapan el cielo de la pista, nada del techo queda al alcance de la cámara
+## sobre el agua y no se puede saltar hasta las hojas (como en las cuevas).
+func _test_jungle_canopy() -> void:
+	print("Techo de selva:")
+	var d := {
+		"id": "selva_techo", "name": "selva", "order": 62, "laps": 1, "half_width": 14, "water": "rio",
+		"path": [[200, -100], [260, 0], [200, 100], [-200, 100], [-260, 0], [-200, -100]],
+		"pieces": [
+			{"type": "jungle_bank", "shape": _ring_shape(Rect2(-295, -128, 590, 256), 60.0)},
+			{"type": "jungle_bank", "shape": [[-180, -78], [180, -78], [226, 0], [180, 78], [-180, 78], [-226, 0]]},
+			{"type": "jungle_canopy", "shape": [[-400, -250], [400, -250], [400, 250], [-400, 250]], "ceiling": 10},
+		],
+	}
+	var errors := PackedStringArray()
+	var map := TrackMap.from_dict(d, errors)
+	_check(errors.is_empty(), "el techo se escribe como una pieza más %s" % str(errors))
+	var m: Node = load("res://main.tscn").instantiate()
+	var course := m.get_node("Course") as Course
+	course.map = map
+	root.add_child(m)
+	var race := m.get_node("RaceManager") as RaceManager
+	await process_frame
+	await process_frame
+	var canopy: JungleCanopyPiece = course.pieces.filter(func(p: MapPiece) -> bool: return p is JungleCanopyPiece)[0]
+	var n := int(course.track.length() / 3.0)
+	var shaded := 0
+	for i in n:
+		var q := course.track.position_at(TAU * i / n)
+		if canopy.shaded(Vector2(q.x, q.z)):
+			shaded += 1
+	_check(canopy.tree_count() > 60 and shaded > n * 0.85,
+		"los árboles de las orillas tapan el cielo de la pista (%d árboles, %d%% tapado)" % [canopy.tree_count(), 100 * shaded / n])
+	_check(canopy.beam_count() > 0, "por los agujeros entran haces de sol (%d)" % canopy.beam_count())
+	# Sobre el agua de la pista, nada del techo más abajo de donde llega la
+	# cámara en el salto más alto (el surfista hasta ceiling - CLEAR, la
+	# cámara 2,7 m más arriba).
+	var lowest := INF
+	var root3d := course.get_node("JungleCanopy")
+	for mmi in root3d.get_children():
+		if not (mmi is MultiMeshInstance3D) or mmi.name == "Sunbeams":
+			continue
+		var mm := (mmi as MultiMeshInstance3D).multimesh
+		var verts := PackedVector3Array()
+		for sfc in mm.mesh.get_surface_count():
+			verts.append_array(mm.mesh.surface_get_arrays(sfc)[Mesh.ARRAY_VERTEX])
+		for k in mm.instance_count:
+			var xf := mm.get_instance_transform(k)
+			for vi in range(0, verts.size(), 5):
+				var v := xf * verts[vi]
+				if v.y < canopy.ceiling - 3.0 and absf(course.track.locate_route(v).y) < course.half_width:
+					lowest = minf(lowest, v.y)
+	var cam_top := canopy.ceiling - JungleCanopyPiece.CLEAR + 2.7
+	_check(lowest > cam_top, "nada del techo baja hasta la cámara sobre la pista (lo más bajo: %.1f m; la cámara llega a %.1f)" % [minf(lowest, 99.0), cam_top])
+	# Aunque algo lo lance fuerte, no sube más que el techo.
+	race.skip_countdown()
+	await process_frame
+	var p := course.track.position_at(0.3)
+	var r: Rider = race.racers[0]
+	var top := -100.0
+	for i in int(2.0 * FPS):
+		if i == 0:
+			r.position = Vector3(p.x, r.position.y, p.z)
+			r.geyser_launch(30.0)
+		r.position.x = p.x
+		r.position.z = p.z
+		top = maxf(top, r.position.y)
+		await process_frame
+	_check(top > 4.0 and top <= canopy.ceiling - JungleCanopyPiece.CLEAR + 0.05,
+		"bajo el techo el salto no llega a las hojas (%.1f m, techo a %.0f)" % [top, canopy.ceiling])
+	_check(canopy.blocks_track(PackedVector2Array([Vector2(p.x, p.z)])) == null, "el techo no tapa la pista (se pasa por abajo)")
 	m.queue_free()
 	await process_frame
 
