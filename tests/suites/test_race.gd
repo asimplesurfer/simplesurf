@@ -546,8 +546,9 @@ func _test_bumps() -> void:
 		)
 
 
-## Rebufo: en la estela de otro la velocidad máxima sube de a poco hasta
-## x1.5; al salir, el bonus dura unos 2 s más y después se apaga.
+## Rebufo: yendo por la estela de otro (el recorrido que dejó, aunque ya esté
+## lejos), la velocidad sube de a poco hasta x1.5, también con turbo; al salir,
+## el bonus dura unos 2 s más y después se apaga.
 func _test_slipstream() -> void:
 	print("Rebufo:")
 	var stats := _rider.stats
@@ -565,8 +566,8 @@ func _test_slipstream() -> void:
 	_main.add_child(lead)
 	await process_frame
 	lead.state_machine.transition_to(&"riding")
-	# El de adelante va a 8 m, por la misma línea (se lo deja siempre ahí:
-	# así no lo alcanza ni lo choca).
+	# El otro va a 8 m, por la misma línea (se lo deja siempre ahí: así no lo
+	# alcanza ni lo choca).
 	var keep_ahead := func() -> void:
 		lead.heading = _rider.heading
 		lead.speed = maxf(lead.speed, stats.max_speed)
@@ -590,10 +591,27 @@ func _test_slipstream() -> void:
 	_check(_rider.slipstream.amount == 1.0, "llega al máximo")
 	_check(
 		max_speed > stats.max_speed * 1.45 and max_speed <= stats.max_speed * stats.slipstream_speed_mult + 0.05,
-		"la velocidad sube hasta x1.5 y no más (%.1f m/s, normal %.1f)" % [max_speed, stats.max_speed]
+		"la velocidad sube hasta x1.5 (%.1f m/s, normal %.1f)" % [max_speed, stats.max_speed]
 	)
+	# Con turbo, también se multiplica.
+	_rider.nitro = Rider.NITRO_MAX
+	_rider.fire_turbo()
+	var turbo_top := stats.max_speed * stats.turbo_speed_mult
+	max_speed = 0.0
+	for i in int(1.2 * FPS):
+		await process_frame
+		keep_ahead.call()
+		max_speed = maxf(max_speed, _rider.speed)
+	_check(
+		max_speed > turbo_top * 1.45 and max_speed <= turbo_top * stats.slipstream_speed_mult + 0.05,
+		"con turbo también x1.5 (%.1f m/s; turbo solo %.1f)" % [max_speed, turbo_top]
+	)
+	# Termina el turbo: vuelve a x1.5 de la normal.
+	for i in int(3.5 * FPS):
+		await process_frame
+		keep_ahead.call()
 	# Sale de la estela por el costado: el bonus sigue unos 2 s.
-	var side := lead.global_position + lead.right() * 4.0 - lead.forward() * 2.0
+	var side := lead.global_position + lead.right() * 5.0 - lead.forward() * 2.0
 	var bonus_speed := _rider.speed
 	_rider.global_position = Vector3(side.x, _water.height_at(side.x, side.z), side.z)
 	await _wait(0.2)
@@ -605,29 +623,54 @@ func _test_slipstream() -> void:
 	_check(_rider.slipstream.amount == 0.0, "después de unos 2 s el bonus se apaga")
 	await _wait(3.0)
 	_check(_rider.speed <= stats.max_speed + 0.05, "y vuelve a la velocidad normal (%.1f m/s)" % _rider.speed)
-	# Cruzar la estela de costado no cuenta (el de adelante dobla y se aleja;
-	# su estela queda atravesada a como va el jugador).
-	lead.heading = _rider.heading + PI * 0.5
+
+	# La estela es el recorrido: el otro va derecho, dobla y se aleja; por
+	# donde pasó todavía hay rebufo, aunque ya no esté adelante.
+	var h := _rider.heading
+	var start := _rider.global_position + _rider.right() * 30.0
+	lead.global_position = Vector3(start.x, _water.height_at(start.x, start.z), start.z)
+	lead.heading = h
 	lead.speed = stats.max_speed
-	await _wait(2.5)
-	var cross := lead.global_position - lead.forward() * 6.0
-	_rider.global_position = Vector3(cross.x, _water.height_at(cross.x, cross.z), cross.z)
+	await process_frame
+	var from := lead.global_position
+	await _wait(1.2)
+	var corner := lead.global_position
+	lead.heading = h - PI * 0.5
+	await _wait(1.2)
+	var mid := from.lerp(corner, 0.5)
+	_rider.heading = h
+	_rider.global_position = Vector3(mid.x, _water.height_at(mid.x, mid.z), mid.z)
+	await process_frame
+	await process_frame
+	var to_lead := (lead.global_position - _rider.global_position).normalized()
+	_check(to_lead.dot(_rider.forward()) < 0.6, "el otro ya no está adelante (dobló y se fue)")
+	_check(_rider.slipstream.in_wake, "siguiendo su recorrido, hay rebufo")
+	# Cuando la estela se disuelve, ya no.
+	await _wait(stats.slipstream_wake_time)
+	_rider.global_position = Vector3(mid.x, _water.height_at(mid.x, mid.z), mid.z)
+	await process_frame
+	await process_frame
+	_check(not _rider.slipstream.in_wake, "cuando la estela se disolvió, ya no hay rebufo")
+	# Cruzar la estela de costado no cuenta; siguiéndola, sí.
+	var behind := lead.global_position - lead.forward() * 6.0
+	_rider.global_position = Vector3(behind.x, _water.height_at(behind.x, behind.z), behind.z)
+	_rider.heading = lead.heading + PI * 0.5
 	await process_frame
 	await process_frame
 	_check(not _rider.slipstream.in_wake, "cruzar la estela de costado no da rebufo")
-	# Si va para el mismo lado que la estela, sí.
+	behind = lead.global_position - lead.forward() * 6.0
+	_rider.global_position = Vector3(behind.x, _water.height_at(behind.x, behind.z), behind.z)
 	_rider.heading = lead.heading
-	cross = lead.global_position - lead.forward() * 6.0
-	_rider.global_position = Vector3(cross.x, _water.height_at(cross.x, cross.z), cross.z)
 	await process_frame
 	await process_frame
 	_check(_rider.slipstream.in_wake, "siguiéndola, sí")
-	# Si el de adelante se cae, ya no deja estela.
+	# Si el otro se cae, la estela que dejó sigue un rato.
 	lead.fall()
-	await process_frame
-	await process_frame
-	_check(not _rider.slipstream.in_wake, "la estela de uno que se cayó no cuenta")
+	await _wait(0.3)
+	_check(_rider.slipstream.in_wake, "la estela de uno que se cayó sigue contando un rato")
 	lead.queue_free()
+	_rider.turbo_time = 0.0
+	_rider.reset_nitro()
 	_rider.heading = my_heading
 	_set_action(&"p1_down", was_down)
 	await _wait(0.3)
