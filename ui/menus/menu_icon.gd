@@ -1,12 +1,13 @@
 class_name MenuIcon
 extends Control
-## Ícono de línea fina para el menú de pausa, dibujado con trazos: se ve
-## nítido en cualquier tamaño y no depende de la letra (que no tiene flechas ni
+## Ícono de línea para el menú de pausa, dibujado con trazos: se ve nítido en
+## cualquier tamaño y no depende de la letra (que no tiene flechas ni
 ## triángulos).
-##   WAVE: el logo (dos olas), PLAY: seguir, RESTART: reiniciar (flecha que da
-##   la vuelta), BACK: volver (flecha que dobla hacia la izquierda).
+##   PLAY: continuar, RESTART: reiniciar (flecha que da la vuelta), SETTINGS:
+##   ajustes (engranaje), HOME: volver al menú (casita), BACK: volver (flecha
+##   que dobla hacia la izquierda).
 
-enum Kind { WAVE, PLAY, RESTART, BACK }
+enum Kind { PLAY, RESTART, SETTINGS, HOME, BACK }
 
 var kind: Kind = Kind.PLAY:
 	set(value):
@@ -26,47 +27,16 @@ func _draw() -> void:
 	var s := minf(size.x, size.y)
 	var c := size * 0.5
 	match kind:
-		Kind.WAVE:
-			_waves()
 		Kind.PLAY:
 			_play(c, s)
 		Kind.RESTART:
 			_restart(c, s)
+		Kind.SETTINGS:
+			_gear(c, s)
+		Kind.HOME:
+			_home(c, s)
 		Kind.BACK:
 			_back(c, s)
-
-
-## Dos olas una arriba de la otra: trazos de pincel, finos en las puntas y
-## gruesos en el medio.
-func _waves() -> void:
-	var w := size.x
-	var h := size.y
-	for i in 2:
-		var y := h * (0.3 + 0.42 * i)
-		var x0 := w * (0.04 if i == 0 else 0.12)
-		var x1 := w * (0.88 if i == 0 else 0.96)
-		_stroke(x0, x1, y, h * 0.12, h * 0.24)
-
-
-## Trazo de una ola (una subida y una bajada) entre `x0` y `x1`, de grosor
-## `thick` en el medio.
-func _stroke(x0: float, x1: float, y: float, amp: float, thick: float) -> void:
-	var n := 28
-	var center := PackedVector2Array()
-	for k in n + 1:
-		var t := float(k) / n
-		center.append(Vector2(lerpf(x0, x1, t), y - sin(t * TAU) * amp))
-	var top := PackedVector2Array()
-	var bottom := PackedVector2Array()
-	for k in n + 1:
-		var t := float(k) / n
-		var along := center[mini(k + 1, n)] - center[maxi(k - 1, 0)]
-		var normal := Vector2(-along.y, along.x).normalized()
-		var half := thick * 0.5 * (0.25 + 0.75 * pow(sin(PI * t), 0.7))
-		top.append(center[k] + normal * half)
-		bottom.append(center[k] - normal * half)
-	bottom.reverse()
-	_fill(top + bottom)
 
 
 ## Triángulo que apunta a la derecha, con las puntas redondeadas.
@@ -145,6 +115,41 @@ func _fill(pts: PackedVector2Array) -> void:
 	for i in n:
 		var j := (i + 1) % n
 		draw_polygon(PackedVector2Array([pts[i], pts[j], ring[j], ring[i]]), colors)
+
+
+## Engranaje: ocho dientes alrededor y un agujero redondo al medio.
+func _gear(c: Vector2, s: float) -> void:
+	var width := maxf(s * 0.075, 1.2)
+	var outer := s * 0.43
+	var inner := s * 0.33
+	var teeth := 8
+	var pts := PackedVector2Array()
+	for i in teeth:
+		var a := TAU * i / teeth
+		var step := TAU / teeth
+		# Cada diente: sube, meseta arriba, baja, meseta abajo.
+		for corner in [[-0.25, inner], [-0.14, outer], [0.14, outer], [0.25, inner], [0.5, inner]]:
+			var ang: float = a + step * float(corner[0])
+			pts.append(c + Vector2(cos(ang), sin(ang)) * float(corner[1]))
+	pts.append(pts[0])
+	draw_polyline(pts, color, width, true)
+	draw_arc(c, s * 0.13, 0.0, TAU, 24, color, width, true)
+
+
+## Casita: techo en punta, paredes y una puerta.
+func _home(c: Vector2, s: float) -> void:
+	var width := maxf(s * 0.075, 1.2)
+	var roof := PackedVector2Array([
+		c + Vector2(-0.46, 0.0) * s, c + Vector2(0.0, -0.42) * s, c + Vector2(0.46, 0.0) * s
+	])
+	draw_polyline(roof, color, width, true)
+	var walls := PackedVector2Array([
+		c + Vector2(-0.31, -0.12) * s, c + Vector2(-0.31, 0.4) * s,
+		c + Vector2(-0.1, 0.4) * s, c + Vector2(-0.1, 0.14) * s,
+		c + Vector2(0.1, 0.14) * s, c + Vector2(0.1, 0.4) * s,
+		c + Vector2(0.31, 0.4) * s, c + Vector2(0.31, -0.12) * s,
+	])
+	draw_polyline(walls, color, width, true)
 
 
 ## El polígono `corners` con cada esquina cambiada por un arco de radio `r`.

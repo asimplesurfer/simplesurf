@@ -87,6 +87,13 @@ Si el teclado no responde, haz clic dentro del juego.
   más alto. Con O se cambia al salto libre (A salta alto en cualquier lado).
 - **Truco:** en el aire, mantener gira la tabla y carga nitro. Si toca el agua girando: se cae y pierde el nitro.
 - **Derrape:** tabla de costado, frena y tira una cortina de agua hacia atrás que hace caer a quien esté detrás.
+- **Rebufo:** yendo por la estela de otro (el recorrido que dejó sobre el agua, con sus
+  curvas, mientras no se disolvió: unos 2,6 s, y se va abriendo), la velocidad sube de a
+  poco hasta **×1,5** (en 3 s). No hace falta ir justo detrás: vale aunque el otro ya esté
+  lejos. Multiplica la velocidad que llevás, también con turbo. Hay que ir para el mismo
+  lado que la estela (cruzarla no cuenta). Al salir el bonus dura **2 s** más, para pasarlo
+  por el costado antes de que te tire con el derrape; después se apaga. El HUD muestra
+  "Rebufo ×1.3" arriba del nitro (fuera de la estela, titila). Solo en carrera.
 - **Nitro y turbo:** los círculos de velocidad y los trucos cargan nitro. La barra tiene
   **3 cargas**: cada toque de turbo dispara una ráfaga de 1,5 s y gasta una (mantener apretado
   no hace nada; dos toques seguidos encadenan dos ráfagas). En las rectas el turbo acelera
