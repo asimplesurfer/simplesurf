@@ -2,10 +2,10 @@ class_name JungleBankPiece
 extends MapPiece
 ## Orilla de selva: tierra dibujada como figura (puntos y manijas, como la
 ## isla tropical) para poner a los lados de un río. En la orilla, barro que
-## entra al agua; adentro, suelo de selva con árboles de jungla de varios
-## tamaños (gigantes con lianas, medianos y chicos), matas de bambú, helechos
-## y plantas de hojas grandes. Los árboles de la orilla se inclinan un poco
-## hacia el agua.
+## entra al agua; adentro, suelo de selva con árboles de jungla (gigantes con
+## lianas y medianos), matas de bambú, helechos y plantas de hojas grandes.
+## Los árboles de la orilla se inclinan un poco hacia el agua; pegado al agua,
+## solo plantas.
 ##
 ## Funciona como la isla tropical (TropicalIslandPiece): es tierra (apaga las
 ## olas grandes cerca de la orilla), se choca si llega a la pista y un corte
@@ -16,8 +16,9 @@ extends MapPiece
 ## como tierra con un agujero (ver LandRegion). El agua del agujero no es
 ## selva: ni suelo ni árboles encima de la pista.
 ##
-## Para que no pese: pocos modelos de cada planta (JungleMesh) repetidos con
-## MultiMesh, y del lado que no da a la pista la selva es más rala.
+## Para que no pese: pocos modelos de cada planta (JungleModels, hechos con
+## Blender; el bambú, JungleMesh) repetidos con MultiMesh, y del lado que no
+## da a la pista la selva es más rala.
 
 const REQUIRED := ["shape"]
 
@@ -361,7 +362,6 @@ func _ground_mesh() -> MeshInstance3D:
 ## Modelos de cada planta (se repiten con MultiMesh).
 const GIANT_MODELS := 2
 const ROUND_MODELS := 3
-const SMALL_MODELS := 3
 const BAMBOO_MODELS := 2
 const FERN_MODELS := 2
 const LEAF_MODELS := 2
@@ -378,14 +378,12 @@ func _models(course: Course) -> Dictionary:
 	if not cache.has(key):
 		var rng := RandomNumberGenerator.new()
 		rng.seed = shape_seed
-		var m := {"giants": [], "rounds": [], "smalls": [], "canes": [], "ferns": [], "leaves": [], "bush": _bush_mesh()}
+		var m := {"giants": [], "rounds": [], "canes": [], "ferns": [], "leaves": [], "bush": _bush_mesh()}
 		# Árboles y plantas hechos con Blender (ver JungleModels); el bambú, acá.
 		for i in GIANT_MODELS:
 			m.giants.append(JungleModels.mesh("tree_giant_%d" % ((shape_seed + i) % GIANT_MODELS), leaf_color))
 		for i in ROUND_MODELS:
 			m.rounds.append(JungleModels.mesh("tree_round_%d" % ((shape_seed + i) % ROUND_MODELS), leaf_color))
-		for i in SMALL_MODELS:
-			m.smalls.append(JungleModels.mesh("tree_small_%d" % ((shape_seed + i) % SMALL_MODELS), leaf_color))
 		for i in BAMBOO_MODELS:
 			m.canes.append(JungleMesh.bamboo(shape_seed * 47 + i, rng.randf_range(8.0, 11.0), rng.randi_range(9, 14)))
 		for i in FERN_MODELS:
@@ -397,19 +395,17 @@ func _models(course: Course) -> Dictionary:
 	return cache[key]
 
 
-## La selva: árboles (gigantes adentro, medianos y chicos en todos lados; los
-## de la orilla se inclinan hacia el agua), matas de bambú (más en la orilla),
-## y abajo helechos, plantas de hojas grandes y arbustos.
+## La selva: árboles (gigantes adentro, medianos en todos lados menos pegado
+## al agua; los de la orilla se inclinan hacia el agua), matas de bambú (más
+## en la orilla), y abajo helechos, plantas de hojas grandes y arbustos.
 func _add_vegetation(root: Node3D, models: Dictionary) -> void:
 	var giants: Array = models.giants
 	var rounds: Array = models.rounds
-	var smalls: Array = models.smalls
 	var canes: Array = models.canes
 	var ferns: Array = models.ferns
 	var big_leaves: Array = models.leaves
 	var giant_xf := _lists(GIANT_MODELS)
 	var round_xf := _lists(ROUND_MODELS)
-	var small_xf := _lists(SMALL_MODELS)
 	var cane_xf := _lists(BAMBOO_MODELS)
 	var fern_xf := _lists(FERN_MODELS)
 	var leaf_xf := _lists(LEAF_MODELS)
@@ -440,8 +436,9 @@ func _add_vegetation(root: Node3D, models: Dictionary) -> void:
 				var lean := 0.12 if edge < 12.0 else 0.0
 				round_xf[_rng.randi() % ROUND_MODELS].append(_placed(p, to_water, lean, _rng.randf_range(0.8, 1.2)))
 			else:
-				var lean := 0.18 if edge < 8.0 else 0.0
-				small_xf[_rng.randi() % SMALL_MODELS].append(_placed(p, to_water, lean, _rng.randf_range(0.8, 1.25)))
+				# Pegado al agua (o donde no tocó árbol): solo plantas.
+				_cover_at(fern_xf, leaf_xf, bushes, bush_colors, p, 1.3)
+				continue
 			_trees += 1
 			# Al pie: plantas, para que no se vea de dónde sale el tronco.
 			for k in (3 if facing > 0.3 else 1):
@@ -497,8 +494,6 @@ func _add_vegetation(root: Node3D, models: Dictionary) -> void:
 		_add_multi(root, "Giants%d" % i, giants[i], giant_xf[i], _tints(giant_xf[i].size()), true)
 	for i in ROUND_MODELS:
 		_add_multi(root, "Trees%d" % i, rounds[i], round_xf[i], _tints(round_xf[i].size()), true)
-	for i in SMALL_MODELS:
-		_add_multi(root, "SmallTrees%d" % i, smalls[i], small_xf[i], _tints(small_xf[i].size()), false)
 	for i in BAMBOO_MODELS:
 		_add_multi(root, "Bamboo%d" % i, canes[i], cane_xf[i], _tints(cane_xf[i].size()), false)
 	for i in FERN_MODELS:
