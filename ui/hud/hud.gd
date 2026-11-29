@@ -141,6 +141,10 @@ const CLOCK_WARN := 10.0
 var _lip_meter: LipMeter
 ## Modo trucos (por ahora, para ver cómo funciona): "Concentrado 63%".
 var _focus_label: Label
+## Rebufo (en la estela de otro): "Rebufo ×1.3", arriba del nitro. Fuera de la
+## estela, mientras dura el bonus, titila.
+var _slip_label: Label
+var _slip_blink: float = 0.0
 ## Para probar: flecha hacia la ola de borde (ver TrickAttack.SHOW_LIP_POINTER).
 var _lip_pointer: LipPointer
 ## Modo trucos: el minimapa de las olas gigantes y el tubo, abajo a la izquierda.
@@ -590,15 +594,36 @@ func _process(delta: float) -> void:
 	_message.visible = _message_time > 0.0
 	_message.modulate.a = clampf(_message_time / 0.4, 0.0, 1.0)
 
-	# Rayas de velocidad con turbo o motivación; con la concentración, tanto
-	# como subió la velocidad.
+	_update_slipstream(delta)
+	# Rayas de velocidad con turbo o motivación; con la concentración y el
+	# rebufo, tanto como subió la velocidad.
 	var boosting := (rider.turbo_active or rider.motivation_timer > 0.0) and rider.speed > 5.0
-	var lines_target := 1.0 if boosting else (rider.focus if rider.speed > 5.0 else 0.0)
+	var slip := rider.slipstream if rider.slipstream_enabled else null
+	var push := maxf(rider.focus, slip.amount if slip else 0.0)
+	var lines_target := 1.0 if boosting else (push if rider.speed > 5.0 else 0.0)
 	_lines = move_toward(_lines, lines_target, delta * 4.0)
 	_speed_lines.visible = _lines > 0.01
 	_speed_lines_material.set_shader_parameter("intensity", _lines)
 	_update_turbo_meter(delta)
 	_update_hint(delta)
+
+
+## Rebufo: el cartel con cuánto sube la velocidad máxima. En la estela, fijo;
+## fuera (los segundos que dura el bonus), titila; apagándose, se desvanece.
+func _update_slipstream(delta: float) -> void:
+	var slip := rider.slipstream if rider.slipstream_enabled else null
+	var amount := slip.amount if slip else 0.0
+	_slip_label.visible = amount > 0.05 and not rider.is_fallen()
+	if not _slip_label.visible:
+		return
+	_slip_label.text = "Rebufo ×%.1f" % rider.slipstream_mult()
+	var alpha := 1.0
+	if not slip.in_wake:
+		_slip_blink += delta
+		alpha = 0.55 + 0.45 * cos(_slip_blink * TAU * 3.0) if slip.hold > 0.0 else amount
+	else:
+		_slip_blink = 0.0
+	_slip_label.modulate.a = alpha
 
 
 ## Modo trucos: el reloj (para abajo) y los puntos.
@@ -1118,6 +1143,18 @@ func _build() -> void:
 	_gain_glow.visible = false
 	_nitro_bar.add_child(_gain_glow)
 	_nitro_box = nitro_box
+	# Rebufo, arriba del medidor de nitro.
+	_slip_label = _make_label(30, NITRO_COLOR)
+	_slip_label.anchor_top = 1.0
+	_slip_label.anchor_bottom = 1.0
+	_slip_label.offset_left = 24.0
+	_slip_label.offset_right = 400.0
+	_slip_label.offset_top = -12.0 - NITRO_GAUGE_SIZE - 50.0
+	_slip_label.offset_bottom = -12.0 - NITRO_GAUGE_SIZE - 6.0
+	_slip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_style_number(_slip_label, 30)
+	_slip_label.visible = false
+	root.add_child(_slip_label)
 	# Atrás, la carga del turbo que se está usando; adelante, el nitro.
 	_burn_bar = _make_bar(BURN_COLOR, 18.0)
 	_burn_fill = _burn_bar.get_theme_stylebox("fill") as StyleBoxFlat

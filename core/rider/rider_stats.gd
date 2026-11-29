@@ -104,6 +104,23 @@ extends Resource
 ## Frenado extra proporcional a la velocidad de subida (por segundo, al máximo).
 @export var air_thin_drag: float = 2.5
 
+@export_group("Rebufo (ir en la estela de otro)")
+## Velocidad máxima con el rebufo al máximo (1.5 = x1.5).
+@export var slipstream_speed_mult: float = 1.5
+## Segundos en la estela de otro para llegar al máximo (sube de a poco).
+@export var slipstream_build_time: float = 3.0
+## Al salir de la estela, el bonus se mantiene este tiempo (s): para pasar al
+## de adelante por el costado sin que te tire con el derrape.
+@export var slipstream_hold_time: float = 2.0
+## Después, el bonus se apaga en este tiempo (s).
+@export var slipstream_fade_time: float = 1.0
+## Largo de la estela que cuenta, detrás de cada surfista (m).
+@export var slipstream_length: float = 15.0
+## Medio ancho de la estela (m, a cada lado de por donde pasó).
+@export var slipstream_half_width: float = 1.5
+## Si el de adelante va más lento que esto (m/s), no deja estela.
+@export var slipstream_min_speed: float = 6.0
+
 @export_group("Handicap (los de atrás se acercan)")
 ## Distancia al primero (m, medida por la pista sumando las vueltas) a la que el
 ## handicap llega al máximo. Una vuelta mide ~515 m: con una vuelta de atraso

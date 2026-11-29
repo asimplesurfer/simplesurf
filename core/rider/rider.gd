@@ -248,6 +248,10 @@ var did_pop: bool = false
 var can_trick: bool = true
 ## Handicap (0..1): cuánto ayuda el juego por ir atrás. Lo calcula RaceManager.
 var catchup: float = 0.0
+## Rebufo: en la estela de otro sube la velocidad máxima (ver Slipstream). Lo
+## prende RaceManager en las carreras (en el modo libre y en el de trucos, no).
+var slipstream_enabled: bool = false
+var slipstream: Slipstream
 var water: Water
 ## Modo libre: sin aceleración automática; quieto o lento, rema acostado.
 var free_ride: bool = false
@@ -300,6 +304,7 @@ func _ready() -> void:
 	add_to_group("riders")
 	if stats == null:
 		stats = RiderStats.new()
+	slipstream = Slipstream.new(self)
 	water = GameSession.find_in_scene(self, "water") as Water
 	heading = rotation.y
 	position.y = water_height()
@@ -363,6 +368,8 @@ func _physics_process(delta: float) -> void:
 		wave_air_time += delta
 	turbo_active = false
 	state_machine.update(delta, input)
+	if slipstream_enabled:
+		slipstream.update(delta)
 	_bump_riders()
 	if shove != Vector3.ZERO:
 		position += shove * delta
@@ -591,11 +598,12 @@ func current_steer() -> float:
 	return _steer_smoothed
 
 
-## Acelera / frena según el acelerador. El turbo (si hay nitro) y la
-## motivación suben la velocidad máxima.
+## Acelera / frena según el acelerador. El turbo (si hay nitro), la
+## motivación y el rebufo suben la velocidad máxima (no se suman: vale el que
+## más sube).
 func apply_throttle(throttle: float, delta: float, turbo: bool = false) -> void:
 	var top := stats.max_speed * speed_mult()
-	var target := top * maxf(throttle, 0.0)
+	var target := top * slipstream_mult() * maxf(throttle, 0.0)
 	var rate := stats.acceleration
 	if motivation_timer > 0.0:
 		target = maxf(target, top * stats.motivation_speed_mult)
@@ -979,6 +987,11 @@ func nitro_gain_mult() -> float:
 ## Multiplicador de la velocidad máxima por el handicap.
 func speed_mult() -> float:
 	return 1.0 + catchup * stats.catchup_speed_bonus
+
+
+## Multiplicador de la velocidad máxima por el rebufo (1 sin rebufo).
+func slipstream_mult() -> float:
+	return slipstream.speed_mult() if slipstream_enabled and slipstream else 1.0
 
 
 ## Tolerancia del handicap al caer de un truco. Estilos SOLTAR y LIMPIO_JUSTO:
