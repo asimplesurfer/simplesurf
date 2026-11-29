@@ -6,7 +6,8 @@ extends RefCounted
 ## orilla (no es una línea pareja alrededor de la isla). La pendiente no tiene
 ## un borde marcado: las normales se suavizan entre la parte plana y la playa.
 ##
-## La usan las islas tropicales (TropicalIslandPiece).
+## La usan las islas tropicales (TropicalIslandPiece) y las orillas de selva
+## (JungleBankPiece, con build_rings si rodean agua).
 
 ## Cuánto más oscura es la arena mojada.
 const WET_SHADE := 0.74
@@ -29,7 +30,42 @@ const PROFILE := [
 ## cada punto. La playa baja de `top_y` a `bottom_y` en `width` metros.
 static func build(outline: PackedVector2Array, normals: PackedVector2Array, top_y: float, bottom_y: float,
 		width: float, sand: Color, noise_seed: int, with_top: bool = true) -> ArrayMesh:
-	var wet := Color(sand.r * WET_SHADE, sand.g * WET_SHADE * 0.97, sand.b * WET_SHADE * 0.9)
+	var verts: Array[Vector3] = []
+	var colors: Array[Color] = []
+	var wet_line := _rim(outline, normals, top_y, bottom_y, width, sand, noise_seed, verts, colors)
+	if with_top:
+		var wet := _wet(sand)
+		for k in Geometry2D.triangulate_polygon(outline):
+			verts.append(Vector3(outline[k].x, top_y, outline[k].y))
+			colors.append(_color(top_y, wet_line[k], sand, wet))
+	return _commit(verts, colors)
+
+
+## Lo mismo para una figura con agujeros (ver LandRegion): una playa por cada
+## borde (`outlines`, con sus `normals` hacia el agua) y arriba la tapa ya
+## triangulada (`top`: de a tres puntos).
+static func build_rings(outlines: Array[PackedVector2Array], normals: Array[PackedVector2Array],
+		top: PackedVector2Array, top_y: float, bottom_y: float, width: float, sand: Color, noise_seed: int) -> ArrayMesh:
+	var verts: Array[Vector3] = []
+	var colors: Array[Color] = []
+	for i in outlines.size():
+		_rim(outlines[i], normals[i], top_y, bottom_y, width, sand, noise_seed + i * 101, verts, colors)
+	var dry := _color(top_y, WET_LOW, sand, _wet(sand))
+	for q in top:
+		verts.append(Vector3(q.x, top_y, q.y))
+		colors.append(dry)
+	return _commit(verts, colors)
+
+
+static func _wet(sand: Color) -> Color:
+	return Color(sand.r * WET_SHADE, sand.g * WET_SHADE * 0.97, sand.b * WET_SHADE * 0.9)
+
+
+## La playa de un borde (suma sus triángulos a `verts` y `colors`). Devuelve
+## la altura de lo mojado en cada punto del borde.
+static func _rim(outline: PackedVector2Array, normals: PackedVector2Array, top_y: float, bottom_y: float,
+		width: float, sand: Color, noise_seed: int, verts: Array[Vector3], colors: Array[Color]) -> PackedFloat32Array:
+	var wet := _wet(sand)
 	var noise := FastNoiseLite.new()
 	noise.seed = noise_seed
 	noise.frequency = 0.045
@@ -46,8 +82,6 @@ static func build(outline: PackedVector2Array, normals: PackedVector2Array, top_
 	# Triángulos (posición y color por vértice), todos mirando para arriba: si
 	# la tapa y la playa quedaran al revés entre sí, al suavizar las normales
 	# aparece una raya oscura en el borde.
-	var verts: Array[Vector3] = []
-	var colors: Array[Color] = []
 	var rings := PROFILE.size()
 	for r in rings - 1:
 		for i in n:
@@ -56,10 +90,10 @@ static func build(outline: PackedVector2Array, normals: PackedVector2Array, top_
 				var p := _point(outline, normals, q[0], PROFILE[q[1]], top_y, bottom_y, width)
 				verts.append(p)
 				colors.append(_color(p.y, wet_line[q[0]], sand, wet))
-	if with_top:
-		for k in Geometry2D.triangulate_polygon(outline):
-			verts.append(Vector3(outline[k].x, top_y, outline[k].y))
-			colors.append(_color(top_y, wet_line[k], sand, wet))
+	return wet_line
+
+
+static func _commit(verts: Array[Vector3], colors: Array[Color]) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for t in range(0, verts.size(), 3):

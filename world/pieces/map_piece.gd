@@ -80,6 +80,8 @@ func to_dict() -> Dictionary:
 ##   altura del suelo en ese punto, o -INF si ahí no hay tierra) y
 ##   outline() -> PackedVector2Array (su figura vista desde arriba: con ella el
 ##   agua apaga las olas grandes cerca de la orilla, y las olas no salen ahí).
+##   Si rodea agua, además outlines() -> Array[PackedVector2Array]: el borde de
+##   afuera y los de sus agujeros (ver LandRegion).
 ## Una pieza también puede mirar las otras en course.pieces (así una isla
 ## tropical encuentra los cortes que la dividen) y sumar piezas nuevas ahí.
 func prepare(_course: Course) -> void:

@@ -23,6 +23,9 @@ extends TrackSpace
 const STEP := 2.0
 ## Tamaño de celda de la grilla que acelera la búsqueda del punto más cercano (m).
 const CELL := 20.0
+## Distancia del centro de una celda a su punta (m): un punto de la celda está
+## a lo sumo a esto del centro (ver _project_all).
+const CELL_REACH := CELL * 0.7072
 
 ## Puntos del recorrido (cerrado, separados STEP metros más o menos).
 var points: PackedVector2Array = PackedVector2Array()
@@ -262,7 +265,8 @@ static func _catmull_rom(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: 
 	)
 
 
-## Para cada celda cerca de la línea `pts`, la muestra más cercana a su centro.
+## Para cada celda cerca de la línea `pts`: Vector2(la muestra más cercana a
+## su centro, a qué distancia está).
 func _grid_for(pts: PackedVector2Array, _closed: bool) -> Dictionary:
 	var grid := {}
 	var lo := pts[0]
@@ -286,7 +290,7 @@ func _grid_for(pts: PackedVector2Array, _closed: bool) -> Dictionary:
 					best_d = d
 					best = i
 			if best_d < (margin + CELL) * (margin + CELL):
-				grid[Vector2i(gx, gz)] = best
+				grid[Vector2i(gx, gz)] = Vector2(best, sqrt(best_d))
 	return grid
 
 
@@ -298,8 +302,8 @@ func _project(p: Vector2) -> Vector3:
 	var to := count
 	if _grid.has(key):
 		var window := int(CELL / _seg_len * 1.5) + 4
-		from = int(_grid[key]) - window
-		to = int(_grid[key]) + window + 1
+		from = int(_grid[key].x) - window
+		to = int(_grid[key].x) + window + 1
 	var best := Vector3(0.0, 0.0, INF)
 	for k in range(from, to):
 		var i := posmod(k, count)
@@ -324,8 +328,8 @@ func _project_branch(b: Branch, p: Vector2) -> Vector3:
 		return Vector3(0.0, 0.0, INF)
 	var count := b.points.size()
 	var window := int(CELL / b.seg_len * 1.5) + 4
-	var from := maxi(int(b.grid[key]) - window, 0)
-	var to := mini(int(b.grid[key]) + window + 1, count - 1)
+	var from := maxi(int(b.grid[key].x) - window, 0)
+	var to := mini(int(b.grid[key].x) + window + 1, count - 1)
 	var best := Vector3(0.0, 0.0, INF)
 	for i in range(from, to):
 		var a := b.points[i]
@@ -341,20 +345,35 @@ func _project_branch(b: Branch, p: Vector2) -> Vector3:
 
 
 ## Proyección sobre el camino más cercano (la principal o un ramal):
-## Vector4(metros de la principal, lateral, distancia², ruta).
+## Vector4(metros de la principal, lateral, distancia², ruta). Si empatan, gana
+## la principal (y entre ramales, el primero).
+##
+## Se llama muchas veces por cuadro (cada surfista, los bots, las olas): con
+## muchos ramales (el Amazonas tiene 7) recorrer todos costaba varias veces más
+## que en un mapa sin ramales. Se saltean los ramales que seguro quedan más
+## lejos que el mejor hasta ahora: la grilla dice a qué distancia del centro de
+## la celda pasa cada uno, y el punto está a lo sumo a CELL_REACH del centro.
 func _project_all(p: Vector2) -> Vector4:
+	var key := Vector2i(int(floor(p.x / CELL)), int(floor(p.y / CELL)))
 	var best := Vector4(0.0, 0.0, INF, 0.0)
+	var near_main := _grid.has(key)
+	if near_main:
+		var m := _project(p)
+		best = Vector4(m.x, m.y, m.z, 0.0)
 	for k in branches.size():
 		var b := branches[k]
+		var cell: Variant = b.grid.get(key)
+		if cell == null:
+			continue
+		var low: float = (cell as Vector2).y - CELL_REACH - b.seg_len
+		if low > 0.0 and low * low > best.z:
+			continue
 		var pr := _project_branch(b, p)
 		if pr.z < best.z:
 			best = Vector4(b.main_s(pr.x), pr.y, pr.z, float(k + 1))
-	# Lejos de la principal (fuera de su grilla) y cerca de un ramal: no hace
-	# falta recorrer toda la principal.
-	if best.z < INF and not _grid.has(Vector2i(int(floor(p.x / CELL)), int(floor(p.y / CELL)))):
-		return best
-	var m := _project(p)
-	if m.z <= best.z:
+	# Lejos de la principal (fuera de su grilla) y de los ramales: toda la principal.
+	if not near_main and best.z == INF:
+		var m := _project(p)
 		best = Vector4(m.x, m.y, m.z, 0.0)
 	return best
 

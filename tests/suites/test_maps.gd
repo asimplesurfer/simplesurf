@@ -8,6 +8,8 @@ func run() -> void:
 	_test_editor_catalog()
 	_test_bezier()
 	_test_start_straight()
+	_test_start_grid()
+	_test_land_region()
 	_test_edges_on_border()
 	_test_edges_never_stick()
 	_test_water_palette()
@@ -16,6 +18,8 @@ func run() -> void:
 	await _test_tropical_island()
 	await _test_tropical_buoys_stuck()
 	await _test_jungle_bank()
+	await _test_jungle_ring()
+	await _test_no_land_on_track()
 	await _test_night()
 	await _test_archipelago()
 	await _test_atoll()
@@ -242,6 +246,92 @@ func _test_start_straight() -> void:
 	# El archivo del mapa la guarda y la lee igual.
 	var d := TrackMap.from_dict({"id": "x", "path": [[200, 80]], "start": start}).to_dict()
 	_check(d.get("start", {}).get("bend") == 8.0, "el mapa guarda la recta de la meta")
+
+
+## La fila de largada entra entre las corcheras: en una pista angosta (el
+## Amazonas mide 24 m) se larga más juntos o en filas. Antes era siempre igual
+## de ancha y los de las puntas largaban afuera.
+func _test_start_grid() -> void:
+	print("Fila de largada:")
+	var inside := true
+	var apart := true
+	for half_width in [12.0, 14.0, 20.0, 30.0]:
+		for n in range(1, 8):
+			var slots: Array[Vector2] = []
+			for i in n:
+				var s := RaceManager.grid_slot(i, n, half_width, 1000.0)
+				slots.append(Vector2(s.x / TAU * 1000.0, s.y))
+				if absf(s.y) > half_width - RaceManager.GRID_EDGE + 0.01 or s.x > RaceManager.START_ANGLE + 0.0001:
+					inside = false
+			for a in n:
+				for b in range(a + 1, n):
+					if slots[a].distance_to(slots[b]) < RaceManager.GRID_MIN_SPACING - 0.01:
+						apart = false
+	_check(inside, "con cualquier cantidad de corredores, todos largan entre las corcheras y detrás de la meta")
+	_check(apart, "y separados (al menos %.0f m)" % RaceManager.GRID_MIN_SPACING)
+	var wide := RaceManager.grid_slot(0, 4, 20.0, 1000.0)
+	_check(is_equal_approx(wide.x, RaceManager.START_ANGLE) and is_equal_approx(wide.y, -1.5 * RaceManager.GRID_SPACING),
+		"en una pista ancha la fila es la de siempre")
+	var rows := {}
+	for i in 7:
+		rows[RaceManager.grid_slot(i, 7, 12.0, 1000.0).x] = true
+	_check(rows.size() == 2, "en una pista angosta, muchos corredores largan en dos filas")
+
+
+## Tierra con agujeros (LandRegion): un anillo dibujado de un solo trazo (el
+## borde de adentro, un salto afuera y el de afuera al revés) es tierra con un
+## agujero; triangularlo no tapa el agujero.
+func _test_land_region() -> void:
+	print("Tierra que rodea agua:")
+	var square := PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10)])
+	var plain := LandRegion.from_polygon(square)
+	_check(plain.size() == 1 and plain[0].size() == 1 and plain[0][0] == square, "una figura simple queda tal cual")
+	var crossed := LandRegion.from_polygon(BezierShape.parse(_ring_shape(Rect2(-50, -30, 100, 60), 20.0, true)).polygon(4.0))
+	_check(crossed.size() == 1 and crossed[0].size() == 2, "un anillo cuyo salto se cruza también")
+	var ring := BezierShape.parse(_ring_shape(Rect2(-50, -30, 100, 60), 20.0)).polygon(4.0)
+	var regions := LandRegion.from_polygon(ring)
+	_check(regions.size() == 1 and regions[0].size() == 2, "un anillo de un trazo es una zona con un agujero")
+	if regions.size() != 1 or regions[0].size() != 2:
+		return
+	var region: Array[PackedVector2Array] = regions[0]
+	_check(not LandRegion.has_point(region, Vector2(0, 0)) and LandRegion.has_point(region, Vector2(0, -40))
+		and LandRegion.has_point(region, Vector2(60, 0)) and not LandRegion.has_point(region, Vector2(100, 0)),
+		"el agujero es agua y el anillo es tierra")
+	var land := 0.0
+	for r in region:
+		land += LandRegion.area(r)
+	var tris := LandRegion.triangulate(region)
+	var covered := 0.0
+	var in_hole := false
+	for i in range(0, tris.size(), 3):
+		covered += absf((tris[i + 1] - tris[i]).cross(tris[i + 2] - tris[i])) * 0.5
+		if Geometry2D.is_point_in_polygon((tris[i] + tris[i + 1] + tris[i + 2]) / 3.0, region[1]):
+			in_hole = true
+	_check(absf(covered - land) < 1.0 and not in_hole,
+		"los triángulos cubren el anillo y no el agujero (%.0f de %.0f m²)" % [covered, land])
+	var grown := LandRegion.offset(region, 3.0)
+	_check(grown.size() == 1 and LandRegion.has_point(grown[0], Vector2(0, -28)) and not LandRegion.has_point(grown[0], Vector2(0, -26)),
+		"agrandar el anillo achica el agujero")
+
+
+## Un anillo de un solo trazo alrededor de `inner`, de `width` metros, como se
+## dibuja en el editor: el borde de adentro, un salto afuera, el de afuera al
+## revés y de vuelta por el mismo salto. `crossed`: el salto de ida y el de
+## vuelta no coinciden y se cruzan apenas (como la orilla del Amazonas).
+func _ring_shape(inner: Rect2, width: float, crossed: bool = false) -> Array:
+	var a := inner.position
+	var b := inner.end
+	var shape: Array = [[a.x, a.y], [b.x, a.y], [b.x, b.y], [a.x, b.y]]
+	if crossed:
+		shape.append_array([[a.x - 0.1, a.y + 0.1], [a.x - width + 6.0, a.y - width], [a.x - width, a.y - width + 4.0]])
+	else:
+		shape.append_array([[a.x, a.y], [a.x - width, a.y - width]])
+	shape.append_array([[a.x - width, b.y + width], [b.x + width, b.y + width], [b.x + width, a.y - width]])
+	shape.append([a.x - width + 3.0, a.y - width] if crossed else [a.x - width, a.y - width])
+	var out: Array = []
+	for p in shape:
+		out.append({"p": p, "in": [0, 0], "out": [0, 0]})
+	return out
 
 
 ## El archipiélago con una cueva dibujada sobre la pista y una roca de paisaje.
@@ -973,6 +1063,74 @@ func _test_tropical_buoys_stuck() -> void:
 	_check(gone > 10.0 and worst < 6, "pasa de largo pegado a las boyas (%.1f m en 1 s, quieto %d cuadros)" % [gone, worst])
 	m.queue_free()
 	await process_frame
+
+
+## Orilla de selva que rodea todo el río, dibujada de un solo trazo (como la
+## del Amazonas). Antes, el río (el agujero) quedaba como suelo de selva: se
+## largaba entre árboles y había árboles en toda la pista.
+func _test_jungle_ring() -> void:
+	print("Orilla de selva que rodea el río:")
+	var d := {
+		"id": "selva_anillo", "name": "selva", "order": 61, "laps": 1, "half_width": 14, "water": "rio",
+		"path": [[200, -100], [260, 0], [200, 100], [-200, 100], [-260, 0], [-200, -100]],
+		"pieces": [{"type": "jungle_bank", "shape": _ring_shape(Rect2(-295, -128, 590, 256), 60.0, true)}],
+	}
+	var errors := PackedStringArray()
+	var map := TrackMap.from_dict(d, errors)
+	_check(errors.is_empty(), "el mapa se lee sin errores %s" % str(errors))
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = map
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var bank: JungleBankPiece = course.pieces.filter(func(p: MapPiece) -> bool: return p is JungleBankPiece)[0]
+	_check(bank.outlines().size() == 2 and course.land_outlines().size() == 2,
+		"queda como tierra con un agujero (el agua sabe que el río es agua)")
+	var on_track := 0
+	for i in 200:
+		for lat in [-course.half_width, 0.0, course.half_width]:
+			var p := course.track.position_at(TAU * i / 200.0, lat)
+			if bank.ground_y(Vector2(p.x, p.z)) > -INF or bank._on_ground(Vector2(p.x, p.z)) or bank.covers(p.x, p.z):
+				on_track += 1
+	_check(on_track == 0, "ni suelo ni orilla sobre la pista (%d puntos)" % on_track)
+	_check(bank.ground_y(Vector2(0, -150)) > 0.5 and bank.ground_y(Vector2(320, 0)) > 0.5,
+		"el anillo sí es suelo de selva")
+	_check(bank._solid and bank.tree_count() > 100, "se choca y tiene árboles (%d)" % bank.tree_count())
+	m.queue_free()
+	await process_frame
+
+
+## En ningún mapa hay tierra sobre la pista ni sobre sus caminos alternativos
+## (islas, orillas: lo que se arma, no solo la figura dibujada).
+func _test_no_land_on_track() -> void:
+	print("Tierra sobre la pista (todos los mapas):")
+	for map in TrackMap.all():
+		var m: Node = load("res://main.tscn").instantiate()
+		(m.get_node("Course") as Course).map = map
+		root.add_child(m)
+		await process_frame
+		var course := m.get_node("Course") as Course
+		var samples := PackedVector2Array()
+		var n := int(course.track.length() / 4.0)
+		for i in n:
+			var p := course.track.position_at(TAU * i / n)
+			samples.append(Vector2(p.x, p.z))
+		if course.track is PathTrack:
+			for b in (course.track as PathTrack).branches:
+				for i in range(0, b.points.size(), 2):
+					samples.append(b.points[i])
+		var hit: Variant = null
+		for g in course.registered("ground"):
+			for q in samples:
+				if g.ground_y(q) > -INF:
+					hit = q
+					break
+			if hit != null:
+				break
+		_check(hit == null, "%s: la pista va por el agua%s" % [map.name, "" if hit == null else " (hay tierra en %s)" % str(hit)])
+		m.queue_free()
+		await process_frame
 
 
 ## Orilla de selva: tierra como la isla tropical (se choca, apaga las olas), con
