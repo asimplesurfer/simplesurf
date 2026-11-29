@@ -141,13 +141,15 @@ func registered(kind: String) -> Array:
 
 
 ## Toda la tierra del mapa, vista desde arriba (las figuras de las piezas
-## anotadas como "ground"; ver MapPiece.prepare).
+## anotadas como "ground"; ver MapPiece.prepare). Una tierra que rodea agua
+## trae también los bordes de sus agujeros: se toman par-impar.
 func land_outlines() -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
 	for g in registered("ground"):
-		var o: PackedVector2Array = g.outline()
-		if o.size() >= 3:
-			out.append(o)
+		var loops: Array = g.outlines() if g.has_method("outlines") else [g.outline()]
+		for o in loops:
+			if (o as PackedVector2Array).size() >= 3:
+				out.append(o)
 	return out
 
 
@@ -215,7 +217,8 @@ func _apply_to_rider(rider: Rider) -> void:
 	for rock in rocks:
 		# Las que esconde un tubo no están.
 		if rock.visible and not rider.is_fallen() and rock.is_hitting(rider, _water):
-			_crash(rider, _safe_position_beside(rock, rider))
+			var at := track.locate_route(rider.position)
+			_crash(rider, _safe_position_beside(rock, rider, at), at)
 			return
 
 	if not rider.is_fallen():
@@ -338,21 +341,26 @@ func crash(rider: Rider, safe_position: Vector3) -> void:
 const MAX_CRASH_SHIFT := 10.0
 
 
-func _crash(rider: Rider, safe_position: Vector3) -> void:
+## `at`: dónde iba (locate_route) antes del choque; si se da, queda mirando
+## hacia donde sigue ese camino (y no el más cercano al lugar nuevo).
+func _crash(rider: Rider, safe_position: Vector3, at: Variant = null) -> void:
 	var shift := Vector2(safe_position.x - rider.position.x, safe_position.z - rider.position.z).length()
 	if shift > MAX_CRASH_SHIFT:
 		push_warning("choque ignorado: lo mandaba %.0f m lejos" % shift)
 		return
 	rider.crash(safe_position)
-	var loc := track.locate_route(rider.position)
+	var loc: Vector3 = at if at is Vector3 else track.locate_route(rider.position)
 	rider.heading = track.heading_on(int(loc.z), loc.x)
 
 
 ## Al lado de la roca, hacia adentro o afuera de la pista (del lado donde estaba
 ## el Rider). Así, al seguir en el sentido de la carrera, se aleja de la roca.
-func _safe_position_beside(rock: Rock, rider: Rider) -> Vector3:
-	# Dirección "de costado" de la pista donde está la roca.
-	var loc := track.locate_route(rock.position)
+## "De costado" según el camino por el que va (`at`, de locate_route): donde
+## dos caminos se cruzan, el costado de uno es el adelante del otro, y lo
+## dejaba justo detrás de la roca y mirándola. Al levantarse la volvía a
+## chocar, una y otra vez (un bot quedó así 8 s en el Amazonas).
+func _safe_position_beside(rock: Rock, rider: Rider, at: Vector3) -> Vector3:
+	var loc := at
 	var side_dir := track.position_on(int(loc.z), loc.x, 1.0) - track.position_on(int(loc.z), loc.x, 0.0)
 	var radial := Vector2(side_dir.x, side_dir.z).normalized()
 	var rel := Vector2(rider.position.x - rock.position.x, rider.position.z - rock.position.z)

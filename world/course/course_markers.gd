@@ -67,6 +67,10 @@ func _process(_delta: float) -> void:
 	if not _cells_built:
 		_build_cells()
 	var reach := int(ceil(FLOAT_UPDATE_DISTANCE / CELL))
+	# Las de lejos (a más de una celda) se ven chicas: se mueven la mitad de
+	# veces, cada vez la mitad de esas celdas (en damero). En mapas con muchos
+	# caminos alternativos (más corcheras cerca) era lo que más costaba.
+	var turn := (_frame / 2) % 2
 	var seen := {}
 	for p in near:
 		var c := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
@@ -74,6 +78,8 @@ func _process(_delta: float) -> void:
 			for dx in range(-reach, reach + 1):
 				var key := Vector2i(c.x + dx, c.y + dz)
 				if seen.has(key) or not _cells.has(key):
+					continue
+				if maxi(absi(dx), absi(dz)) > 1 and posmod(key.x + key.y, 2) != turn:
 					continue
 				seen[key] = true
 				for code in (_cells[key] as PackedInt32Array):

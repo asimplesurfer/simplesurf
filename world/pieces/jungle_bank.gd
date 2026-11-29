@@ -11,6 +11,11 @@ extends MapPiece
 ## olas grandes cerca de la orilla), se choca si llega a la pista y un corte
 ## (IslandSplitPiece) la parte. No tiene público.
 ##
+## Puede rodear agua: una orilla que encierra todo el río se dibuja de un solo
+## trazo (el borde de adentro, un salto afuera y el de afuera al revés) y queda
+## como tierra con un agujero (ver LandRegion). El agua del agujero no es
+## selva: ni suelo ni árboles encima de la pista.
+##
 ## Para que no pese: pocos modelos de cada planta (JungleMesh) repetidos con
 ## MultiMesh, y del lado que no da a la pista la selva es más rala.
 
@@ -50,11 +55,23 @@ const SHORE := 1.5
 const SOLID_MARGIN := 4.0
 ## Escaloncito entre el barro y el suelo de la selva (m).
 const DROP := 0.8
+## Más adentro que esto del suelo, cuánto exactamente ya no importa (las
+## plantas de abajo no llegan al barro): no se calcula, y armar una orilla
+## grande tarda mucho menos.
+const DEPTH_CAP := 3.0
 
-var _outline := PackedVector2Array()
+## La orilla: el borde de afuera y sus agujeros (ver LandRegion).
+var _rings: Array[PackedVector2Array] = []
 var _lo := Vector2.ZERO
 var _hi := Vector2.ZERO
-var _ground: Array[PackedVector2Array] = []
+## El suelo de la selva: zonas (de LandRegion) y, para cada una, las normales
+## de cada borde hacia el barro.
+var _ground: Array = []
+var _ground_normals: Array = []
+## El suelo achicado DEPTH_CAP metros (ver _ground_depth).
+var _ground_deep: Array = []
+## La orilla agrandada SHORE metros: hasta ahí tira al surfista.
+var _reach: Array = []
 var _rng := RandomNumberGenerator.new()
 var _cut_away: bool = false
 var _solid: bool = true
@@ -65,29 +82,33 @@ var _trees: int = 0
 ## Antes de construir: la forma y dónde empieza la selva. Si un corte la
 ## cruza, queda partida (como la isla tropical).
 func prepare(course: Course) -> void:
-	if _outline.is_empty():
+	if _rings.is_empty():
 		var bez := BezierShape.parse(shape)
 		if not bez.is_valid():
 			return
-		var parts := IslandSplitPiece.cut(bez.polygon(4.0), course.pieces)
+		var parts: Array = []
+		for region in LandRegion.from_polygon(bez.polygon(4.0)):
+			parts.append_array(LandRegion.cut(region, course.pieces))
 		if parts.is_empty():
 			_cut_away = true
 			return
-		_outline = parts[0]
+		_rings = parts[0]
 		for k in range(1, parts.size()):
 			var twin := JungleBankPiece.new()
 			twin.type = type
 			twin.apply(to_dict())
 			twin.shape_seed = shape_seed * 13 + k
-			twin._outline = parts[k]
+			twin._rings = parts[k]
 			course.pieces.append(twin)
-	_lo = _outline[0]
-	_hi = _outline[0]
-	for p in _outline:
+	var outer := _rings[0]
+	_lo = outer[0]
+	_hi = outer[0]
+	for p in outer:
 		_lo = _lo.min(p)
 		_hi = _hi.max(p)
 	_rng.seed = shape_seed
 	_make_ground()
+	_reach = LandRegion.offset(_rings, SHORE, Geometry2D.JOIN_ROUND)
 	course.register("ground", self)
 
 
@@ -96,55 +117,69 @@ func _make_ground() -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = shape_seed
 	noise.frequency = 0.04
-	for g0 in Geometry2D.offset_polygon(_outline, -bank_width):
-		if g0.size() < 3:
-			continue
-		var g := TropicalIslandPiece._resample(g0, 1.2)
-		var normals := _normals(g)
-		var moved := g
-		for k in [1.0, 0.5, 0.0]:
-			var tryp := PackedVector2Array()
-			var along := 0.0
-			for i in g.size():
-				if i > 0:
-					along += g[i].distance_to(g[i - 1])
-				var push := noise.get_noise_1d(along) * bank_width * 0.6 + _rng.randf_range(-0.4, 0.4)
-				tryp.append(g[i] + normals[i] * push * k)
-			if not Geometry2D.triangulate_polygon(tryp).is_empty():
-				moved = tryp
-				break
-		_ground.append(moved)
+	# Si la orilla rodea el río, el suelo también: sus agujeros son agua.
+	for region in LandRegion.offset(_rings, -bank_width):
+		var moved_region: Array[PackedVector2Array] = []
+		for g0 in region:
+			var g := TropicalIslandPiece._resample(g0, 1.2)
+			var normals := _normals(g)
+			var moved := g
+			for k in [1.0, 0.5, 0.0]:
+				var tryp := PackedVector2Array()
+				var along := 0.0
+				for i in g.size():
+					if i > 0:
+						along += g[i].distance_to(g[i - 1])
+					var push := noise.get_noise_1d(along) * bank_width * 0.6 + _rng.randf_range(-0.4, 0.4)
+					tryp.append(g[i] + normals[i] * push * k)
+				if not Geometry2D.triangulate_polygon(tryp).is_empty():
+					moved = tryp
+					break
+			moved_region.append(moved)
+		_ground.append(moved_region)
+		var region_normals: Array[PackedVector2Array] = []
+		for g in moved_region:
+			region_normals.append(LandRegion.normals(g, moved_region))
+		_ground_normals.append(region_normals)
+		_ground_deep.append_array(LandRegion.offset(moved_region, -DEPTH_CAP, Geometry2D.JOIN_ROUND))
 
 
 func blocks_track(samples: PackedVector2Array) -> Variant:
 	var bez := BezierShape.parse(shape)
 	if not bez.is_valid():
 		return null
-	var poly := bez.polygon(4.0)
-	for q in samples:
-		if Geometry2D.is_point_in_polygon(q, poly):
-			return q
+	for region in LandRegion.from_polygon(bez.polygon(4.0)):
+		for q in samples:
+			if LandRegion.has_point(region, q):
+				return q
 	return null
 
 
+## El borde de afuera (los agujeros, en outlines()).
 func outline() -> PackedVector2Array:
-	return _outline
+	return _rings[0] if not _rings.is_empty() else PackedVector2Array()
+
+
+## Todos los bordes: el de afuera y los de sus agujeros (el agua los toma
+## par-impar: adentro de un agujero hay agua).
+func outlines() -> Array[PackedVector2Array]:
+	return _rings
 
 
 ## Altura del suelo en un punto (-INF si ahí no hay tierra).
 func ground_y(p: Vector2) -> float:
-	if _outline.is_empty() or not Geometry2D.is_point_in_polygon(p, _outline):
+	if not LandRegion.has_point(_rings, p):
 		return -INF
 	if _on_ground(p):
 		return GROUND_Y
 	var d := INF
-	for g in _ground:
-		d = minf(d, BezierShape.distance_to_edge(g, p))
+	for region in _ground:
+		d = minf(d, LandRegion.distance_to_edge(region, p))
 	return lerpf(GROUND_Y, MUD_Y, clampf(d / DROP, 0.0, 1.0))
 
 
 func build(course: Course) -> void:
-	if _outline.is_empty():
+	if _rings.is_empty():
 		if not _cut_away:
 			push_error("jungle_bank: la figura necesita al menos 3 puntos")
 		return
@@ -153,7 +188,13 @@ func build(course: Course) -> void:
 	course.add_child(root, true)
 	var mud := MeshInstance3D.new()
 	mud.name = "Mud"
-	mud.mesh = BeachMesh.build(_outline, _normals(_outline), MUD_Y, -1.8, 6.0, mud_color, shape_seed)
+	if _rings.size() == 1:
+		mud.mesh = BeachMesh.build(_rings[0], _normals(_rings[0]), MUD_Y, -1.8, 6.0, mud_color, shape_seed)
+	else:
+		var normals: Array[PackedVector2Array] = []
+		for ring in _rings:
+			normals.append(LandRegion.normals(ring, _rings))
+		mud.mesh = BeachMesh.build_rings(_rings, normals, LandRegion.triangulate(_rings), MUD_Y, -1.8, 6.0, mud_color, shape_seed)
 	root.add_child(mud)
 	if not _ground.is_empty():
 		root.add_child(_ground_mesh())
@@ -167,13 +208,18 @@ func covers(x: float, z: float) -> bool:
 	var p := Vector2(x, z)
 	if p.x < _lo.x - SHORE or p.y < _lo.y - SHORE or p.x > _hi.x + SHORE or p.y > _hi.y + SHORE:
 		return false
-	return Geometry2D.is_point_in_polygon(p, _outline) or BezierShape.distance_to_edge(_outline, p) < SHORE
+	# La orilla ya agrandada: solo cuentas de Geometry2D (rápidas), aunque la
+	# orilla rodee todo el mapa y el surfista ande siempre adentro de su caja.
+	for region in _reach:
+		if LandRegion.has_point(region, p):
+			return true
+	return false
 
 
 ## Subirse al barro: se cae y queda afuera, en el agua (solo si la orilla llega
 ## a la pista; las de lejos no se pueden alcanzar).
 func affect_rider(course: Course, rider: Rider) -> bool:
-	if not _solid or not course.hazards_enabled or rider.is_fallen() or _outline.is_empty():
+	if not _solid or not course.hazards_enabled or rider.is_fallen() or _rings.is_empty():
 		return false
 	if not covers(rider.position.x, rider.position.z):
 		return false
@@ -194,11 +240,12 @@ func _touches_track(course: Course) -> bool:
 	if course.track == null:
 		return true
 	var reach := course.half_width + SHORE + SOLID_MARGIN
-	for p in _outline:
-		if absf(course.track.locate(Vector3(p.x, 0.0, p.y)).y) < reach:
-			return true
+	for ring in _rings:
+		for p in ring:
+			if absf(course.track.locate(Vector3(p.x, 0.0, p.y)).y) < reach:
+				return true
 	for q in _track_pts:
-		if Geometry2D.is_point_in_polygon(q, _outline):
+		if LandRegion.has_point(_rings, q):
 			return true
 	return false
 
@@ -228,16 +275,7 @@ func _facing(p: Vector2) -> float:
 
 
 func _closest_edge_point(p: Vector2) -> Vector2:
-	var best := _outline[0]
-	var best_d := INF
-	var n := _outline.size()
-	for i in n:
-		var q := Geometry2D.get_closest_point_to_segment(p, _outline[i], _outline[(i + 1) % n])
-		var d := p.distance_squared_to(q)
-		if d < best_d:
-			best_d = d
-			best = q
-	return best
+	return LandRegion.closest_edge_point(_rings, p)
 
 
 ## Dirección hacia afuera de la orilla en un punto del borde.
@@ -246,7 +284,7 @@ func _outward_at(q: Vector2, from: Vector2) -> Vector2:
 	if d.length() < 0.01:
 		d = q - (_lo + _hi) * 0.5
 	d = d.normalized()
-	if not Geometry2D.is_point_in_polygon(q - d * 0.5, _outline):
+	if not LandRegion.has_point(_rings, q - d * 0.5):
 		d = -d
 	return d
 
@@ -264,17 +302,21 @@ func _normals(poly: PackedVector2Array) -> PackedVector2Array:
 
 
 func _on_ground(p: Vector2) -> bool:
-	for g in _ground:
-		if Geometry2D.is_point_in_polygon(p, g):
+	for region in _ground:
+		if LandRegion.has_point(region, p):
 			return true
 	return false
 
 
-## Cuánto adentro del suelo de selva está `p` (0 si está en el barro).
+## Cuánto adentro del suelo de selva está `p` (0 si está en el barro), hasta
+## DEPTH_CAP.
 func _ground_depth(p: Vector2) -> float:
-	for g in _ground:
-		if Geometry2D.is_point_in_polygon(p, g):
-			return BezierShape.distance_to_edge(g, p)
+	for region in _ground:
+		if LandRegion.has_point(region, p):
+			for deep in _ground_deep:
+				if LandRegion.has_point(deep, p):
+					return DEPTH_CAP
+			return minf(LandRegion.distance_to_edge(region, p), DEPTH_CAP)
 	return 0.0
 
 
@@ -283,25 +325,29 @@ func _ground_mesh() -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var side := mud_color.darkened(0.15)
-	for g in _ground:
-		var normals := _normals(g)
-		var n := g.size()
-		for i in n:
-			var j := (i + 1) % n
-			var a0 := Vector3(g[i].x, GROUND_Y, g[i].y)
-			var b0 := Vector3(g[j].x, GROUND_Y, g[j].y)
-			var ai := g[i] + normals[i] * DROP
-			var bj := g[j] + normals[j] * DROP
-			var a1 := Vector3(ai.x, MUD_Y + 0.02, ai.y)
-			var b1 := Vector3(bj.x, MUD_Y + 0.02, bj.y)
-			for v in [a0, b0, b1, a0, b1, a1]:
-				st.set_normal(Vector3.UP)
-				st.set_color(side)
-				st.add_vertex(v)
-		for k in Geometry2D.triangulate_polygon(g):
+	for r in _ground.size():
+		var region: Array[PackedVector2Array] = _ground[r]
+		for ring_i in region.size():
+			var g := region[ring_i]
+			var normals: PackedVector2Array = _ground_normals[r][ring_i]
+			var n := g.size()
+			for i in n:
+				var j := (i + 1) % n
+				var a0 := Vector3(g[i].x, GROUND_Y, g[i].y)
+				var b0 := Vector3(g[j].x, GROUND_Y, g[j].y)
+				var ai := g[i] + normals[i] * DROP
+				var bj := g[j] + normals[j] * DROP
+				var a1 := Vector3(ai.x, MUD_Y + 0.02, ai.y)
+				var b1 := Vector3(bj.x, MUD_Y + 0.02, bj.y)
+				for v in [a0, b0, b1, a0, b1, a1]:
+					st.set_normal(Vector3.UP)
+					st.set_color(side)
+					st.add_vertex(v)
+		# La tapa, sin tapar los agujeros (el río).
+		for q in LandRegion.triangulate(region):
 			st.set_normal(Vector3.UP)
 			st.set_color(ground_color)
-			st.add_vertex(Vector3(g[k].x, GROUND_Y, g[k].y))
+			st.add_vertex(Vector3(q.x, GROUND_Y, q.y))
 	var mat := ToonMaterial.make(Color.WHITE, 0.0)
 	mat.vertex_color_use_as_albedo = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -360,15 +406,14 @@ func _add_vegetation(root: Node3D) -> void:
 		while z < _hi.y:
 			var p := Vector2(x + _rng.randf_range(-0.45, 0.45) * spacing, z + _rng.randf_range(-0.45, 0.45) * spacing)
 			z += spacing
-			var depth := _ground_depth(p)
-			if depth <= 0.0:
+			if not _on_ground(p):
 				continue
 			var facing := _facing(p)
 			if _rng.randf() > 0.25 + 0.75 * facing:
 				continue
 			var q := _closest_edge_point(p)
 			var to_water := (q - p).normalized() if q.distance_to(p) > 0.01 else Vector2.RIGHT
-			var edge := BezierShape.distance_to_edge(_outline, p)
+			var edge := q.distance_to(p)
 			var roll := _rng.randf()
 			if edge > 14.0 and roll < 0.3:
 				giant_xf[_rng.randi() % GIANT_MODELS].append(_placed(p, Vector2.RIGHT.rotated(_rng.randf() * TAU), 0.0, _rng.randf_range(0.85, 1.15)))
@@ -387,8 +432,9 @@ func _add_vegetation(root: Node3D) -> void:
 
 	# Bambú: matas en la orilla (y alguna adentro).
 	if bamboo > 0.0:
-		for g in _ground:
-			var gn := _normals(g)
+		for ring in _ground_rings():
+			var g: PackedVector2Array = ring[0]
+			var gn: PackedVector2Array = ring[1]
 			var along := 0.0
 			var every := 26.0 / bamboo
 			for i in g.size():
@@ -404,8 +450,9 @@ func _add_vegetation(root: Node3D) -> void:
 				cane_xf[_rng.randi() % BAMBOO_MODELS].append(_placed(p, Vector2.RIGHT.rotated(_rng.randf() * TAU), 0.0, _rng.randf_range(0.8, 1.2)))
 
 	# Borde del suelo: plantas justo adentro (en el barro no va nada).
-	for g in _ground:
-		var gn := _normals(g)
+	for ring in _ground_rings():
+		var g: PackedVector2Array = ring[0]
+		var gn: PackedVector2Array = ring[1]
 		var along := 0.0
 		for i in g.size():
 			along += g[i].distance_to(g[(i + 1) % g.size()])
@@ -447,6 +494,16 @@ func _add_vegetation(root: Node3D) -> void:
 	var b := _multi("Bushes", _bush_mesh(), bushes, bush_colors, false)
 	b.visibility_range_end = 420.0
 	root.add_child(b)
+
+
+## Cada borde del suelo de la selva (de afuera y de los agujeros), con sus
+## normales hacia el barro: [borde, normales].
+func _ground_rings() -> Array:
+	var out := []
+	for r in _ground.size():
+		for i in (_ground[r] as Array).size():
+			out.append([_ground[r][i], _ground_normals[r][i]])
+	return out
 
 
 ## Un helecho, una planta de hojas grandes o un arbusto (solo en el suelo de

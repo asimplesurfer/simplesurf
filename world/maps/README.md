@@ -115,6 +115,7 @@ pieza se puede repetir todas las veces que haga falta.
 | `shipwreck` | Barco hundido de paisaje | `x`, `z`; `angle` (grados), `size` |
 | `waterfall` | Cascada que se atraviesa: moja la pantalla y frena un poco | `x`, `z`; `angle` (grados), `width`, `height`, `color`, `drag` |
 | `tropical_island` | Isla tropical dibujada como figura: arena, selva, palmeras, helechos y arbustos. Se choca | `shape`; `beach_width`, `palm_density`, `rocks`, `crowd`, `sand_color`, `grass_color`, `leaf_color`, `shape_seed` |
+| `jungle_bank` | Orilla de selva dibujada como figura: barro que entra al agua, suelo de selva con árboles de jungla, bambú, helechos y plantas de hojas grandes (para mapas de río). Se choca. Puede rodear todo el río (ver abajo) | `shape`; `bank_width`, `tree_density`, `bamboo`, `mud_color`, `ground_color`, `leaf_color`, `shape_seed` |
 | `light_string` | Guirnalda de luces entre dos islas tropicales: cables atados a palmeras de cada una, con focos que se prenden de noche (y al atardecer) | `a`, `b` (un punto en cada isla); `lines` (1 a 20), `style` (`"calida"`, `"fria"` o `"navidad"`) |
 | `island_split` | Dividir isla: línea abierta que parte en dos (o más) las islas tropicales que cruza, con mar en el medio | `path`; `width` |
 | `rock_formation` | Roca o cueva dibujada como figura (ver abajo) | `shape`; `height`, `ceiling`, `opening`, `opening_width`, `skylights`, `stone_low`, `stone_high`, `grass_color`, `moss_color`, `glow_color`, `darkness`, `adapt_time`, `shape_seed` |
@@ -177,6 +178,15 @@ palmeras) y en el medio queda mar de `width` metros. Si la línea entra desde
 el mar sin cruzarla entera, le hace una bahía. No importa en qué lugar de la
 lista de piezas esté el corte: las islas lo buscan al prepararse (ver
 `TropicalIslandPiece.prepare`).
+
+### Orillas de selva que rodean el río
+
+Una orilla de selva (`jungle_bank`) puede encerrar todo el río: se dibuja de un
+solo trazo, primero el borde de adentro (el que da al río), después un salto
+hacia afuera y el borde de afuera al revés, volviendo por el mismo salto (no
+importa si el salto de ida y el de vuelta se cruzan apenas). Queda como tierra
+con un agujero: el río es agua, sin suelo ni árboles encima de la pista (ver
+`world/pieces/lib/land_region.gd`). El Amazonas está hecho así.
 
 ### Hacer una pieza nueva
 

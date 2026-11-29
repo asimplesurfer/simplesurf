@@ -24,6 +24,13 @@ const START_ANGLE := -0.03
 const DEMO_RESTART_DELAY := 6.0
 ## Separación lateral entre corredores en la largada (m).
 const GRID_SPACING := 7.0
+## En una pista angosta se larga más juntos, hasta esto (m); si así tampoco
+## entran, en filas.
+const GRID_MIN_SPACING := 5.0
+## Distancia mínima de los de las puntas a la corchera (m).
+const GRID_EDGE := 2.5
+## Distancia entre filas (m).
+const GRID_ROW_GAP := 7.0
 
 @export var countdown_time: float = 3.0
 @export var course_path: NodePath
@@ -142,15 +149,37 @@ func _before_add(rider: Rider) -> void:
 func _spawn_racers() -> void:
 	var n := config.slots.size()
 	for i in n:
-		var lateral := (i - (n - 1) * 0.5) * GRID_SPACING
+		var slot := grid_slot(i, n, course.half_width, course.track.length())
 		# La carrera empieza con todos parados en la tabla.
 		var rider := spawn_rider(
-			config.slots[i], course.track.position_at(START_ANGLE, lateral),
-			course.track.heading_at(START_ANGLE), &"riding"
+			config.slots[i], course.track.position_at(slot.x, slot.y),
+			course.track.heading_at(slot.x), &"riding"
 		)
-		_progress[rider] = START_ANGLE
-		_last_angle[rider] = START_ANGLE
+		_progress[rider] = slot.x
+		_last_angle[rider] = slot.x
 		_wrong_way_time[rider] = 0.0
+
+
+## Lugar de largada del corredor `i` de `n`: Vector2(ángulo, lateral). Todos
+## en una fila, a GRID_SPACING; si no entran entre las corcheras (una pista
+## angosta, o muchos corredores), más juntos, y si así tampoco, en filas una
+## detrás de la otra. Antes la fila era siempre igual de ancha: en el Amazonas
+## (pista de 24 m) los de las puntas largaban afuera de las corcheras.
+static func grid_slot(i: int, n: int, half_width: float, track_length: float) -> Vector2:
+	var usable := maxf(2.0 * (half_width - GRID_EDGE), 0.0)
+	var per_row := n
+	if (n - 1) * GRID_SPACING > usable:
+		var most := int(usable / GRID_MIN_SPACING) + 1
+		var rows := ceili(float(n) / most)
+		per_row = ceili(float(n) / rows)
+	var row := i / per_row
+	var col := i % per_row
+	var in_row := mini(per_row, n - row * per_row)
+	var spacing := GRID_SPACING
+	if in_row > 1:
+		spacing = minf(GRID_SPACING, usable / (in_row - 1))
+	var angle := START_ANGLE - row * GRID_ROW_GAP / maxf(track_length, 1.0) * TAU
+	return Vector2(angle, (col - (in_row - 1) * 0.5) * spacing)
 
 
 ## Termina la cuenta regresiva ya (para tests).
