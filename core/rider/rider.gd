@@ -598,12 +598,12 @@ func current_steer() -> float:
 	return _steer_smoothed
 
 
-## Acelera / frena según el acelerador. El turbo (si hay nitro), la
-## motivación y el rebufo suben la velocidad máxima (no se suman: vale el que
-## más sube).
+## Acelera / frena según el acelerador. El turbo (si hay nitro) y la
+## motivación suben la velocidad máxima; el rebufo multiplica lo que dé eso
+## (con turbo también).
 func apply_throttle(throttle: float, delta: float, turbo: bool = false) -> void:
 	var top := stats.max_speed * speed_mult()
-	var target := top * slipstream_mult() * maxf(throttle, 0.0)
+	var target := top * maxf(throttle, 0.0)
 	var rate := stats.acceleration
 	if motivation_timer > 0.0:
 		target = maxf(target, top * stats.motivation_speed_mult)
@@ -616,6 +616,7 @@ func apply_throttle(throttle: float, delta: float, turbo: bool = false) -> void:
 		turbo_active = true
 		target = maxf(target, top * stats.turbo_speed_mult)
 		rate = stats.acceleration * stats.turbo_accel_mult
+	target *= slipstream_mult()
 	if speed > target:
 		rate = stats.brake_decel if throttle < -0.1 else stats.coast_decel
 	speed = move_toward(speed, target, rate * delta)
@@ -989,7 +990,8 @@ func speed_mult() -> float:
 	return 1.0 + catchup * stats.catchup_speed_bonus
 
 
-## Multiplicador de la velocidad máxima por el rebufo (1 sin rebufo).
+## Multiplicador de la velocidad por el rebufo (1 sin rebufo): se aplica a lo
+## que lleve (con turbo, motivación o sin nada).
 func slipstream_mult() -> float:
 	return slipstream.speed_mult() if slipstream_enabled and slipstream else 1.0
 

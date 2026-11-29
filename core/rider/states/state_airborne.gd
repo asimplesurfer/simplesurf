@@ -152,9 +152,9 @@ func update(delta: float, input: RiderInput) -> void:
 		if new_burst and not _kick_used and rider.can_trick and not _reached_thin_air:
 			_kick_used = true
 			rider.vertical_speed = maxf(rider.vertical_speed, 0.0) + stats.air_turbo_kick
-		# Empuja hasta la velocidad del turbo; si ya iba más rápido (con el
-		# rebufo, por ejemplo), no lo frena.
-		var turbo_top := stats.max_speed * stats.turbo_speed_mult
+		# Empuja hasta la velocidad del turbo (con el rebufo, multiplicada); si
+		# ya iba más rápido, no lo frena.
+		var turbo_top := stats.max_speed * stats.turbo_speed_mult * rider.slipstream_mult()
 		if rider.speed < turbo_top:
 			rider.speed = move_toward(
 				rider.speed, turbo_top, stats.acceleration * stats.turbo_accel_mult * delta

@@ -104,8 +104,9 @@ extends Resource
 ## Frenado extra proporcional a la velocidad de subida (por segundo, al máximo).
 @export var air_thin_drag: float = 2.5
 
-@export_group("Rebufo (ir en la estela de otro)")
-## Velocidad máxima con el rebufo al máximo (1.5 = x1.5).
+@export_group("Rebufo (ir por la estela de otro)")
+## Con el rebufo al máximo, la velocidad que lleva (con turbo, motivación o
+## sin nada) se multiplica por esto (1.5 = x1.5).
 @export var slipstream_speed_mult: float = 1.5
 ## Segundos en la estela de otro para llegar al máximo (sube de a poco).
 @export var slipstream_build_time: float = 3.0
@@ -114,11 +115,13 @@ extends Resource
 @export var slipstream_hold_time: float = 2.0
 ## Después, el bonus se apaga en este tiempo (s).
 @export var slipstream_fade_time: float = 1.0
-## Largo de la estela que cuenta, detrás de cada surfista (m).
-@export var slipstream_length: float = 15.0
-## Medio ancho de la estela (m, a cada lado de por donde pasó).
-@export var slipstream_half_width: float = 1.5
-## Si el de adelante va más lento que esto (m/s), no deja estela.
+## Cuánto dura la estela que cuenta (s): como la que se ve (BoardTrail.lifetime).
+@export var slipstream_wake_time: float = 2.6
+## Medio ancho de la estela recién hecha (m, a cada lado de por donde pasó)...
+@export var slipstream_half_width: float = 1.0
+## ...y cuánto se abre por segundo (m), como la que se ve.
+@export var slipstream_spread: float = 0.9
+## Yendo más lento que esto (m/s) no deja estela que cuente.
 @export var slipstream_min_speed: float = 6.0
 
 @export_group("Handicap (los de atrás se acercan)")
