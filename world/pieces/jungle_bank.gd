@@ -200,7 +200,7 @@ func build(course: Course) -> void:
 		root.add_child(_ground_mesh())
 	_sample_track(course.track)
 	_solid = _touches_track(course)
-	_add_vegetation(root)
+	_add_vegetation(root, _models(course))
 
 
 ## true si (x, z) está sobre la orilla (con el barro que entra al agua).
@@ -367,28 +367,45 @@ const FERN_MODELS := 2
 const LEAF_MODELS := 2
 
 
+## Los modelos de cada planta. Las orillas de un mapa con la misma variante y
+## el mismo color de hojas los comparten: un borde hecho de muchas orillas
+## (como el que pone "Agregar borde" en el editor, una por cada hueco entre
+## caminos) no los arma una vez por cada una. Quedan guardados en el
+## recorrido, así se van con él.
+func _models(course: Course) -> Dictionary:
+	var cache: Dictionary = course.get_meta(&"jungle_models", {})
+	var key := "%d|%s" % [shape_seed, leaf_color.to_html()]
+	if not cache.has(key):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = shape_seed
+		var m := {"giants": [], "rounds": [], "smalls": [], "canes": [], "ferns": [], "leaves": [], "bush": _bush_mesh()}
+		for i in GIANT_MODELS:
+			m.giants.append(JungleMesh.tree(shape_seed * 31 + i, rng.randf_range(20.0, 26.0), JungleMesh.GIANT, leaf_color))
+		for i in ROUND_MODELS:
+			m.rounds.append(JungleMesh.tree(shape_seed * 37 + i, rng.randf_range(11.0, 15.0), JungleMesh.ROUND, leaf_color))
+		for i in SMALL_MODELS:
+			m.smalls.append(JungleMesh.tree(shape_seed * 43 + i, rng.randf_range(5.0, 7.5), JungleMesh.SMALL, leaf_color))
+		for i in BAMBOO_MODELS:
+			m.canes.append(JungleMesh.bamboo(shape_seed * 47 + i, rng.randf_range(8.0, 11.0), rng.randi_range(9, 14)))
+		for i in FERN_MODELS:
+			m.ferns.append(PalmMesh.build(shape_seed * 41 + i, rng.randf_range(2.0, 3.0), 0.0, 0.3, false))
+		for i in LEAF_MODELS:
+			m.leaves.append(JungleMesh.big_leaves(shape_seed * 53 + i, rng.randf_range(1.6, 2.4)))
+		cache[key] = m
+		course.set_meta(&"jungle_models", cache)
+	return cache[key]
+
+
 ## La selva: árboles (gigantes adentro, medianos y chicos en todos lados; los
 ## de la orilla se inclinan hacia el agua), matas de bambú (más en la orilla),
 ## y abajo helechos, plantas de hojas grandes y arbustos.
-func _add_vegetation(root: Node3D) -> void:
-	var giants: Array[Mesh] = []
-	for i in GIANT_MODELS:
-		giants.append(JungleMesh.tree(shape_seed * 31 + i, _rng.randf_range(20.0, 26.0), JungleMesh.GIANT, leaf_color))
-	var rounds: Array[Mesh] = []
-	for i in ROUND_MODELS:
-		rounds.append(JungleMesh.tree(shape_seed * 37 + i, _rng.randf_range(11.0, 15.0), JungleMesh.ROUND, leaf_color))
-	var smalls: Array[Mesh] = []
-	for i in SMALL_MODELS:
-		smalls.append(JungleMesh.tree(shape_seed * 43 + i, _rng.randf_range(5.0, 7.5), JungleMesh.SMALL, leaf_color))
-	var canes: Array[Mesh] = []
-	for i in BAMBOO_MODELS:
-		canes.append(JungleMesh.bamboo(shape_seed * 47 + i, _rng.randf_range(8.0, 11.0), _rng.randi_range(9, 14)))
-	var ferns: Array[Mesh] = []
-	for i in FERN_MODELS:
-		ferns.append(PalmMesh.build(shape_seed * 41 + i, _rng.randf_range(2.0, 3.0), 0.0, 0.3, false))
-	var big_leaves: Array[Mesh] = []
-	for i in LEAF_MODELS:
-		big_leaves.append(JungleMesh.big_leaves(shape_seed * 53 + i, _rng.randf_range(1.6, 2.4)))
+func _add_vegetation(root: Node3D, models: Dictionary) -> void:
+	var giants: Array = models.giants
+	var rounds: Array = models.rounds
+	var smalls: Array = models.smalls
+	var canes: Array = models.canes
+	var ferns: Array = models.ferns
+	var big_leaves: Array = models.leaves
 	var giant_xf := _lists(GIANT_MODELS)
 	var round_xf := _lists(ROUND_MODELS)
 	var small_xf := _lists(SMALL_MODELS)
@@ -476,24 +493,18 @@ func _add_vegetation(root: Node3D) -> void:
 		x += bs
 
 	for i in GIANT_MODELS:
-		root.add_child(_multi("Giants%d" % i, giants[i], giant_xf[i], _tints(giant_xf[i].size()), true))
+		_add_multi(root, "Giants%d" % i, giants[i], giant_xf[i], _tints(giant_xf[i].size()), true)
 	for i in ROUND_MODELS:
-		root.add_child(_multi("Trees%d" % i, rounds[i], round_xf[i], _tints(round_xf[i].size()), true))
+		_add_multi(root, "Trees%d" % i, rounds[i], round_xf[i], _tints(round_xf[i].size()), true)
 	for i in SMALL_MODELS:
-		root.add_child(_multi("SmallTrees%d" % i, smalls[i], small_xf[i], _tints(small_xf[i].size()), false))
+		_add_multi(root, "SmallTrees%d" % i, smalls[i], small_xf[i], _tints(small_xf[i].size()), false)
 	for i in BAMBOO_MODELS:
-		root.add_child(_multi("Bamboo%d" % i, canes[i], cane_xf[i], _tints(cane_xf[i].size()), false))
+		_add_multi(root, "Bamboo%d" % i, canes[i], cane_xf[i], _tints(cane_xf[i].size()), false)
 	for i in FERN_MODELS:
-		var f := _multi("Ferns%d" % i, ferns[i], fern_xf[i], _tints(fern_xf[i].size()), false)
-		f.visibility_range_end = 360.0
-		root.add_child(f)
+		_add_multi(root, "Ferns%d" % i, ferns[i], fern_xf[i], _tints(fern_xf[i].size()), false, 360.0)
 	for i in LEAF_MODELS:
-		var l := _multi("BigLeaves%d" % i, big_leaves[i], leaf_xf[i], _tints(leaf_xf[i].size()), false)
-		l.visibility_range_end = 360.0
-		root.add_child(l)
-	var b := _multi("Bushes", _bush_mesh(), bushes, bush_colors, false)
-	b.visibility_range_end = 420.0
-	root.add_child(b)
+		_add_multi(root, "BigLeaves%d" % i, big_leaves[i], leaf_xf[i], _tints(leaf_xf[i].size()), false, 360.0)
+	_add_multi(root, "Bushes", models.bush, bushes, bush_colors, false, 420.0)
 
 
 ## Cada borde del suelo de la selva (de afuera y de los agujeros), con sus
@@ -563,6 +574,16 @@ func _bush_mesh() -> Mesh:
 	mat.vertex_color_use_as_albedo = true
 	m.material = mat
 	return m
+
+
+## Las plantas de un modelo, todas juntas (si no hay ninguna, nada: las
+## orillas chicas no tienen de todo).
+func _add_multi(root: Node3D, node_name: String, mesh: Mesh, items: Array[Transform3D], colors: Array[Color], shadows: bool, range_end: float = 0.0) -> void:
+	if items.is_empty():
+		return
+	var mmi := _multi(node_name, mesh, items, colors, shadows)
+	mmi.visibility_range_end = range_end
+	root.add_child(mmi)
 
 
 func _multi(node_name: String, mesh: Mesh, items: Array[Transform3D], colors: Array[Color], shadows: bool) -> MultiMeshInstance3D:

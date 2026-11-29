@@ -188,6 +188,24 @@ importa si el salto de ida y el de vuelta se cruzan apenas). Queda como tierra
 con un agujero: el río es agua, sin suelo ni árboles encima de la pista (ver
 `world/pieces/lib/land_region.gd`). El Amazonas está hecho así.
 
+En el editor, **Agregar borde** (O) las pone solas siguiendo la pista y todos
+sus caminos alternativos, a la distancia que se elija de las corcheras:
+
+- **Borde de la pista**: una franja de selva del ancho que se elija de los dos
+  lados (los huecos angostos entre caminos quedan llenos; más lejos, agua).
+- **En todos lados**: selva en todo lo que no es pista, alrededor del
+  recorrido y en cada hueco entre caminos. Los huecos chiquitos de los cruces
+  llevan la orilla más pegada a la corchera (2,5 m), así también tienen selva.
+
+Sale una orilla por zona (la de afuera, con el salto al agujero del río) y
+todas con la misma variante, así comparten los modelos de las plantas. Las
+orillas que ya había se reemplazan (con sus colores) o se dejan, y entonces la
+selva nueva va solo donde no toca ninguna. Las islas y rocas se rodean.
+
+La selva puede ir hasta 1,5 m de la corchera (el surfista no pasa de la
+corchera y la orilla lo tira recién a 1,5 m del barro); lo demás que se
+choca, hasta 4 m.
+
 ### Hacer una pieza nueva
 
 1. Crear `world/pieces/<nombre>.gd`, que herede de `MapPiece`.

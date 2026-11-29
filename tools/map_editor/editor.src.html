@@ -160,6 +160,7 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="start" title="Meta: una recta con la largada (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 21V4"/><path d="M6 4h12l-2 4 2 4H6"/><path d="M10 4v8M14 4v8" stroke-dasharray="2 2"/></svg><span class="key">M</span></button>
     <button class="tool" data-tool="tropical_island" title="Isla tropical: dibujá la figura (T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 18c3-3 6-2 9-3s6-3 9-1"/><path d="M8 15V9m0 0c-2-2-4-1.5-5 0m5 0c1.5-2 3.5-2 5-.5M15 14V8m0 0c-1.5-1.8-3.5-1.5-4.5 0m4.5 0c1.5-2 3.5-1.8 4.5-.2" stroke-linecap="round"/></svg><span class="key">T</span></button>
     <button class="tool" data-tool="jungle_bank" title="Orilla de selva: dibujá la figura (J). Tierra con árboles de jungla y bambú, para los lados del río"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M7 20v-7M17 20v-9"/><path d="M7 13c-3 0-4-2-3-4s4-2 5-1c1-2 4-2 5 0s0 4-3 5H7z"/><path d="M17 11c-2 0-3-1.5-2.5-3S17 5 18 6s3 1 3 3-2 2-4 2z"/><path d="M11 20V9M11 12l-2-1M11 15l2-1"/></svg><span class="key">J</span></button>
+    <button class="tool" data-tool="border" title="Agregar borde: selva sola alrededor de la pista, siguiendo su forma (O). Tiene dos modos: borde de la pista o en todos lados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="6.5" width="11" height="11" rx="4.5" stroke-dasharray="2.4 2.2"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.6" cy="3.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.4" cy="4.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.8" cy="20.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.2" cy="19.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="2.6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="21.4" r="1.4" fill="currentColor" stroke="none"/></svg><span class="key">O</span></button>
     <button class="tool" data-tool="island_split" title="Dividir isla: dibujá una línea que cruce una isla tropical y queda partida en dos, con mar en el medio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c2-4 5-5 7-4v14c-3 1-6 0-7-4z"/><path d="M14 5c2-1 5 0 7 4v6c-1 4-4 5-7 4z"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg></button>
     <button class="tool" data-tool="light_string" title="Guirnalda de luces: tocá una isla tropical y después otra (de noche se prenden)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6c5 6 13 6 18 0"/><circle cx="7" cy="10" r="1.6" fill="currentColor"/><circle cx="12" cy="11.5" r="1.6" fill="currentColor"/><circle cx="17" cy="10" r="1.6" fill="currentColor"/><path d="M3 4v16M21 4v16"/></svg></button>
     <button class="tool" data-tool="island" title="Isla tropical redonda (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="16" rx="8" ry="3.5"/><path d="M12 15V8m0 0c-2-2-4-2-5-1m5 1c2-2 4-2 5-1m-5 1c-1-2-1-3.5 0-4.5"/></svg><span class="key">I</span></button>
@@ -613,7 +614,7 @@ function syncPathDrawing() {
   else if (drawing?.kind === "path") drawing = null;
 }
 function resetHistory() { hist.stack = [snapshot()]; hist.at = 0; }
-function invalidate() { cache = null; draw(); updateButtons(); }
+function invalidate() { cache = null; if (tool === "border") scheduleBorderView(); draw(); updateButtons(); }
 
 function computed() {
   if (cache) return cache;
@@ -688,7 +689,10 @@ function draw() {
 
   // Piezas (las rocas, semitransparentes, encima de la pista).
   map.pieces.forEach((p, i) => { if (p.type === "tropical_island") drawIsle(p, shapes[i], C, sel?.kind === "piece" && sel.i === i); });
-  map.pieces.forEach((p, i) => { if (p.type === "jungle_bank") drawJungle(p, shapes[i], C, sel?.kind === "piece" && sel.i === i); });
+  // Con Agregar borde: cómo va a quedar (las orillas que se sacan no se ven).
+  const preview = tool === "border" && borderView?.pieces ? borderView : null;
+  map.pieces.forEach((p, i) => { if (p.type === "jungle_bank" && !(preview && borderOpts.replace)) drawJungle(p, shapes[i], C, sel?.kind === "piece" && sel.i === i); });
+  if (preview) preview.pieces.forEach((p, i) => drawJungle(p, preview.polys[i], C, false, true));
   map.pieces.forEach((p, i) => { if (p.type === "island_split") drawSplit(p, shapes[i], C, sel?.kind === "piece" && sel.i === i); });
   map.pieces.forEach((p, i) => {
     const on = sel?.kind === "piece" && sel.i === i;
@@ -878,26 +882,63 @@ function drawRock(p, poly, line, C, on) {
 }
 // Orilla de selva: barro en el borde y adentro la selva (verde oscuro, con
 // copas de árboles dibujadas como manchas).
-function drawJungle(p, poly, C, on) {
-  if (!poly || poly.length < 3) return;
-  ctx.save(); pathLine(poly, true); ctx.clip();
-  ctx.fillStyle = p.ground_color || "#2c4519"; ctx.fill();
-  pathLine(poly, true); ctx.strokeStyle = p.mud_color || "#4e3420"; ctx.lineJoin = "round";
-  ctx.lineWidth = 2 * (p.bank_width ?? 3) * cam.zoom; ctx.stroke();
-  // Copas: manchas en una grilla fija (no cambian al mover la vista).
+// Copas de una orilla, en una grilla fija del mundo (no cambian al mover la
+// vista). Se guardan por figura y por tamaño de grilla: una orilla grande (la
+// que rodea todo el río) tiene muchas.
+const canopyCache = new WeakMap();
+function canopyDots(poly, step) {
+  const hit = canopyCache.get(poly);
+  if (hit?.step === step) return hit.dots;
   const [x0, z0] = poly.reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1])], [Infinity, Infinity]);
   const [x1, z1] = poly.reduce((a, q) => [Math.max(a[0], q[0]), Math.max(a[1], q[1])], [-Infinity, -Infinity]);
-  const step = Math.max(9, 14 / cam.zoom);
-  ctx.fillStyle = hexA(p.leaf_color || "#1f5a1a", 0.9);
+  const dots = [];
   for (let x = Math.floor(x0 / step) * step; x < x1; x += step) for (let z = Math.floor(z0 / step) * step; z < z1; z += step) {
     const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, f = h - Math.floor(h);
     const q = [x + f * step * 0.6, z + ((f * 7) % 1) * step * 0.6];
-    if (!pointInPoly(q, poly)) continue;
-    const s = toScreen(q);
-    ctx.beginPath(); ctx.arc(s[0], s[1], Math.max(2, step * 0.42 * cam.zoom), 0, Math.PI * 2); ctx.fill();
+    if (pointInPoly(q, poly)) dots.push(q);
   }
+  canopyCache.set(poly, { step, dots });
+  return dots;
+}
+// El borde de una figura, sin los saltos de ida y vuelta (los tramos que se
+// recorren dos veces, al revés): en el juego ahí no hay orilla.
+function outlinePath(poly) {
+  const key = (a, b) => `${Math.round(a[0] * 100)},${Math.round(a[1] * 100)}|${Math.round(b[0] * 100)},${Math.round(b[1] * 100)}`;
+  const n = poly.length, segs = new Set();
+  for (let i = 0; i < n; i++) segs.add(key(poly[i], poly[(i + 1) % n]));
+  ctx.beginPath();
+  let pen = false;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    if (segs.has(key(b, a))) { pen = false; continue; }
+    const sa = toScreen(a), sb = toScreen(b);
+    if (!pen) ctx.moveTo(sa[0], sa[1]);
+    ctx.lineTo(sb[0], sb[1]);
+    pen = true;
+  }
+}
+// `preview`: una orilla que todavía no está en el mapa (Agregar borde).
+function drawJungle(p, poly, C, on, preview = false) {
+  if (!poly || poly.length < 3) return;
+  ctx.save(); pathLine(poly, true); ctx.clip();
+  ctx.fillStyle = p.ground_color || "#2c4519"; ctx.fill();
+  outlinePath(poly); ctx.strokeStyle = p.mud_color || "#4e3420"; ctx.lineJoin = "round";
+  ctx.lineWidth = 2 * (p.bank_width ?? 3) * cam.zoom; ctx.stroke();
+  // La grilla de las copas va de a saltos (así se guarda mientras se acerca o aleja).
+  const step = 9 * Math.pow(1.25, Math.max(0, Math.ceil(Math.log(14 / cam.zoom / 9) / Math.log(1.25) - 1e-9)));
+  ctx.fillStyle = hexA(p.leaf_color || "#1f5a1a", 0.9);
+  const rad = Math.max(2, step * 0.42 * cam.zoom);
+  ctx.beginPath();
+  for (const q of canopyDots(poly, step)) {
+    const s = toScreen(q);
+    if (s[0] < -rad || s[1] < -rad || s[0] > W + rad || s[1] > H + rad) continue;
+    ctx.moveTo(s[0] + rad, s[1]); ctx.arc(s[0], s[1], rad, 0, Math.PI * 2);
+  }
+  ctx.fill();
   ctx.restore();
-  pathLine(poly, true); ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.6)"; ctx.lineWidth = on ? 2.2 : 1.2; ctx.stroke();
+  outlinePath(poly);
+  if (preview) { ctx.strokeStyle = C.sel; ctx.lineWidth = 2; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]); return; }
+  ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.6)"; ctx.lineWidth = on ? 2.2 : 1.2; ctx.stroke();
   const c = toScreen(centroid(poly));
   ctx.font = "600 12px Outfit, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText("selva", c[0], c[1]); ctx.textAlign = "start";
 }
@@ -954,10 +995,17 @@ function drawSplit(p, line, C, on) {
   ctx.strokeStyle = C.out; ctx.lineWidth = Math.max(2, (p.width ?? 14) * cam.zoom); ctx.stroke();
   ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.75)"; ctx.lineWidth = on ? 2 : 1.2; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
 }
-function rockTouchesTrack(poly, line) {
-  for (let i = 0; i < line.length; i += 3) if (pointInPoly(line[i], poly) || distToLine(line[i], poly) < map.half_width + 4) return true;
+// Lo que se choca tiene que quedar a `margin` metros de la corchera (las rocas
+// a 4: más cerca son cuevas).
+function rockTouchesTrack(poly, line, margin = 4) {
+  for (let i = 0; i < line.length; i += 3) if (pointInPoly(line[i], poly) || distToLine(line[i], poly) < map.half_width + margin) return true;
   return false;
 }
+// La selva puede ir más pegada: el juego no deja que el surfista pase más allá
+// de la corchera (Course.EDGE_MARGIN) y la orilla lo tira recién a 1,5 m del
+// barro (JungleBankPiece.SHORE); a 1,5 m de la corchera nunca la alcanza.
+const JUNGLE_MARGIN = 1.5;
+const landMargin = (type) => (type === "jungle_bank" ? JUNGLE_MARGIN : 4);
 function centroid(poly) { let x = 0, z = 0; poly.forEach((p) => { x += p[0]; z += p[1]; }); return [x / poly.length, z / poly.length]; }
 function hexA(hex, a) {
   const h = hex.replace("#", "");
@@ -1611,6 +1659,440 @@ function paintPanel(box, title) {
 }
 
 // ---------------------------------------------------------------------------
+// Agregar borde: orillas de selva solas, siguiendo la pista
+// ---------------------------------------------------------------------------
+// La selva queda a `gap` metros de las corcheras de la pista y de todos los
+// caminos alternativos. Dos modos:
+//   "edge": una franja de `width` metros de cada lado (más lejos, agua).
+//   "all":  además, todo lo que queda encerrado entre caminos, hasta los
+//           huecos más chicos (agua queda solo la pista; afuera, `width` m).
+// Se calcula en una grilla de distancias a la pista, se sacan los bordes de la
+// tierra y cada zona pasa a ser una orilla de selva (puntos en esquina). Si una
+// zona rodea agua (el río), se dibuja de un solo trazo, con un salto de ida y
+// vuelta hasta el agujero, como la del Amazonas (ver LandRegion en el juego).
+// La tierra que ya está y se queda se respeta: la selva nueva rodea las islas
+// y las rocas, y no toca las orillas de selva que se dejan (las zonas que
+// llegan a una de esas quedan como están: ya tienen su selva).
+const borderOpts = { mode: "edge", width: 40, gap: 5, replace: true };
+// minGap: lo más cerca de la corchera que puede ir la orilla (ver
+// JUNGLE_MARGIN). tight: en "En todos lados", los huecos chicos entre caminos
+// (los que con el espacio de siempre quedarían casi sin selva) van con la
+// orilla a esto de la corchera. thin: se sacan las partes de menos del doble
+// de ancho (puntas finitas). minLand / minLake (m²): pedacitos de tierra que
+// no valen la pena y lagunitas que quedan entre la selva (se llenan). eps:
+// cuánto se puede apartar el borde simplificado del exacto (m).
+const BORDER = { minGap: 2.5, tight: 2.5, thin: 1.5, minLand: 25, minLake: 1200, eps: 0.45 };
+let borderView = null, borderTimer = 0;
+
+function scheduleBorderView() {
+  clearTimeout(borderTimer);
+  borderTimer = setTimeout(() => {
+    try { borderView = borderPlan(borderOpts); } catch (err) { borderView = null; console.error(err); }
+    draw(); if (tool === "border") refreshPanel();
+  }, 60);
+}
+
+// Lo que pondría el botón: { pieces, polys, around, pockets } o { error }.
+function borderPlan(o) {
+  const { line, branches, shapes } = computed();
+  if (line.length < 3) return { error: "Primero hace falta la pista: pintala (D) o dibujala (P)." };
+  if (line.open) return { error: "Primero cerrá la pista (herramienta Pista: tocá el primer punto o Enter)." };
+  const lines = [[line, true], ...branches.filter((l) => l.length > 1).map((l) => [l, false])];
+  const gap = Math.max(BORDER.minGap, o.gap), r = map.half_width + gap, R = r + Math.max(5, o.width);
+  // Tierra que ya está y se queda.
+  const keep = [];
+  map.pieces.forEach((p, i) => {
+    if (PIECES[p.type]?.solid && DRAWN[p.type]?.closed && shapes[i]?.length >= 3 && !(o.replace && p.type === "jungle_bank")) keep.push({ poly: shapes[i], jungle: p.type === "jungle_bank" });
+  });
+
+  // La grilla (un punto por metro; más separados si el mapa es enorme).
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [l] of lines) for (const p of l) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+  const pad = R + 6;
+  x0 -= pad; z0 -= pad; x1 += pad; z1 += pad;
+  let cell = 1;
+  while (((x1 - x0) / cell) * ((z1 - z0) / cell) > 1.6e6) cell *= 1.2;
+  const GW = Math.ceil((x1 - x0) / cell) + 1, GH = Math.ceil((z1 - z0) / cell) + 1, N = GW * GH;
+  // Distancia (al cuadrado) de cada punto de la grilla a la línea más cercana,
+  // solo hasta `reach` metros.
+  const stamp = (arr, a, b, reach) => {
+    const mx = Math.max(0, Math.floor((Math.min(a[0], b[0]) - reach - x0) / cell)), Mx = Math.min(GW - 1, Math.ceil((Math.max(a[0], b[0]) + reach - x0) / cell));
+    const mz = Math.max(0, Math.floor((Math.min(a[1], b[1]) - reach - z0) / cell)), Mz = Math.min(GH - 1, Math.ceil((Math.max(a[1], b[1]) + reach - z0) / cell));
+    const abx = b[0] - a[0], abz = b[1] - a[1], ll = abx * abx + abz * abz || 1e-9;
+    for (let y = mz; y <= Mz; y++) {
+      const pz = z0 + y * cell - a[1], row = y * GW;
+      for (let x = mx; x <= Mx; x++) {
+        const px = x0 + x * cell - a[0];
+        let t = (px * abx + pz * abz) / ll;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const dx = px - abx * t, dz = pz - abz * t, q = dx * dx + dz * dz;
+        if (q < arr[row + x]) arr[row + x] = q;
+      }
+    }
+  };
+  const d = new Float32Array(N).fill(1e12);
+  for (const [l, closed] of lines) for (let i = 0; i < (closed ? l.length : l.length - 1); i++) stamp(d, l[i], l[(i + 1) % l.length], R + 3 * cell);
+  for (let k = 0; k < N; k++) d[k] = Math.sqrt(d[k]);
+
+  // Adentro de la tierra que ya está (par-impar, como el juego) y a qué
+  // distancia de su borde (y cerca de cuáles orillas de selva que se quedan).
+  const occ = new Uint8Array(N), e = keep.length ? new Float32Array(N).fill(1e12) : null;
+  const nearOld = keep.some((q) => q.jungle) ? new Float32Array(N).fill(1e12) : null;
+  for (const { poly, jungle } of keep) {
+    let pz0 = Infinity, pz1 = -Infinity;
+    for (const p of poly) { pz0 = Math.min(pz0, p[1]); pz1 = Math.max(pz1, p[1]); }
+    const n = poly.length;
+    for (let y = Math.max(0, Math.floor((pz0 - z0) / cell)); y <= Math.min(GH - 1, Math.ceil((pz1 - z0) / cell)); y++) {
+      const zz = z0 + y * cell, xs = [];
+      for (let i = 0; i < n; i++) {
+        const a = poly[i], b = poly[(i + 1) % n];
+        if ((a[1] > zz) !== (b[1] > zz)) xs.push(a[0] + ((zz - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
+      }
+      xs.sort((u, v) => u - v);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const from = Math.max(0, Math.ceil((xs[k] - x0) / cell)), to = Math.min(GW - 1, Math.floor((xs[k + 1] - x0) / cell));
+        for (let x = from; x <= to; x++) occ[y * GW + x] = 1;
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      stamp(e, poly[i], poly[(i + 1) % n], 4);
+      if (jungle) stamp(nearOld, poly[i], poly[(i + 1) % n], 3);
+    }
+  }
+
+  // Afuera de todo: lejos de la pista y se llega desde el borde de la grilla.
+  const outside = floodFrom(d, r, GW, GH);
+  // Huecos chicos entre caminos: con la orilla más pegada a la corchera, así
+  // también tienen selva (un hueco es chico si con el espacio de siempre le
+  // quedaría menos de la mitad y algo).
+  const rT = map.half_width + Math.min(BORDER.tight, gap);
+  const tight = new Uint8Array(N);
+  if (o.mode === "all" && rT < r) {
+    const outT = floodFrom(d, rT, GW, GH), hole = new Uint8Array(N);
+    for (let k = 0; k < N; k++) hole[k] = d[k] > rT && !outT[k] ? 1 : 0;
+    gridComponents(hole, GW, GH, (cells) => {
+      let normal = 0;
+      for (const k of cells) if (d[k] > r) normal++;
+      if (normal >= 0.6 * cells.length) return;
+      for (const k of cells) {
+        tight[k] = 1;
+        const x = k % GW;
+        if (x > 0) tight[k - 1] = 1;
+        if (x < GW - 1) tight[k + 1] = 1;
+        if (k >= GW) tight[k - GW] = 1;
+        if (k + GW < N) tight[k + GW] = 1;
+      }
+    });
+  }
+
+  // Tierra donde phi > 0 (y phi, en metros, dice dónde pasa el borde exacto).
+  const phi = new Float32Array(N);
+  for (let k = 0; k < N; k++) {
+    let f = d[k] - (tight[k] ? rT : r);
+    if (o.mode !== "all" || outside[k]) f = Math.min(f, R - d[k]);
+    if (e) { const s = Math.sqrt(e[k]); f = Math.min(f, occ[k] ? -s : s); }
+    phi[k] = f === 0 ? -1e-4 : f;
+  }
+  // Puntas y tiritas finitas: afuera (en el juego quedarían como astillas).
+  const water = new Uint8Array(N);
+  for (let k = 0; k < N; k++) water[k] = phi[k] > 0 ? 0 : 1;
+  const toWater = chamferDistance(water, GW, GH, cell);
+  const core = new Uint8Array(N);
+  for (let k = 0; k < N; k++) core[k] = toWater[k] > BORDER.thin ? 1 : 0;
+  const toCore = chamferDistance(core, GW, GH, cell);
+  for (let k = 0; k < N; k++) if (phi[k] > 0 && toCore[k] > BORDER.thin + 1.5 * cell) phi[k] = -0.3 * cell;
+  // Lagunitas encerradas por la selva (sin pista ni tierra de antes): selva.
+  const isWater = new Uint8Array(N);
+  for (let k = 0; k < N; k++) isWater[k] = phi[k] > 0 ? 0 : 1;
+  gridComponents(isWater, GW, GH, (cells) => {
+    if (cells.length * cell * cell >= BORDER.minLake) return;
+    for (const k of cells) {
+      const x = k % GW, y = (k / GW) | 0;
+      if (d[k] <= r || occ[k] || x === 0 || y === 0 || x === GW - 1 || y === GH - 1) return;
+    }
+    for (const k of cells) phi[k] = 0.3 * cell;
+  });
+  // Pedacitos de tierra que no valen la pena, y zonas que llegan a una orilla
+  // de selva que se queda.
+  const isLand = new Uint8Array(N);
+  for (let k = 0; k < N; k++) isLand[k] = phi[k] > 0 ? 1 : 0;
+  gridComponents(isLand, GW, GH, (cells) => {
+    if (cells.length * cell * cell < BORDER.minLand || (nearOld && cells.some((k) => nearOld[k] < 6.25))) for (const k of cells) phi[k] = -0.3 * cell;
+  });
+
+  // Bordes: los de afuera (tierra a la izquierda, área negativa) y los de los
+  // agujeros; cada agujero va con la zona más chica que lo rodea.
+  const outers = [], holes = [];
+  for (const raw of gridContours(phi, GW, GH, x0, z0, cell)) {
+    const pts = simplifyLoop(raw, BORDER.eps);
+    if (pts.length < 3) continue;
+    const a = loopArea(pts);
+    if (a < 0 && -a >= BORDER.minLand) outers.push({ pts, area: -a, holes: [] });
+    else if (a > 2) holes.push({ pts, area: a });
+  }
+  outers.sort((p, q) => p.area - q.area);
+  for (const h of holes) {
+    const host = outers.find((q) => q.area > h.area && pointInPoly(h.pts[0], q.pts));
+    if (host) host.holes.push(h);
+  }
+  outers.reverse();
+
+  // Cada zona, una orilla de selva (con el mismo aspecto que la que ya había).
+  // Todas con la misma variante: en el juego comparten los modelos de las
+  // plantas (pesa menos que una variante por hueco).
+  const look = {};
+  const old = map.pieces.find((p) => p.type === "jungle_bank");
+  if (old) for (const [k] of PIECES.jungle_bank.params) if (old[k] !== undefined) look[k] = old[k];
+  look.shape_seed = old ? old.shape_seed ?? 1 : Math.floor(Math.random() * 99999) + 1;
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const pieces = [], polys = [];
+  let around = 0, failed = 0;
+  for (const z of outers) {
+    const poly = bridgeHoles(z.pts, z.holes.sort((p, q) => q.area - p.area).map((h) => h.pts));
+    if (!poly) { failed++; continue; }
+    if (pointInPoly(line[0], z.pts)) around++;
+    polys.push(poly);
+    pieces.push({ type: "jungle_bank", ...look, shape: poly.map((q) => ({ p: [r2(q[0]), r2(q[1])], in: [0, 0], out: [0, 0] })) });
+  }
+  return { pieces, polys, around, pockets: pieces.length - around, failed, kept: keep.length };
+}
+
+// Los puntos con d > thr a los que se llega desde el borde de la grilla.
+function floodFrom(d, thr, GW, GH) {
+  const N = GW * GH, out = new Uint8Array(N), stack = new Int32Array(N);
+  let top = 0;
+  const seed = (k) => { if (!out[k] && d[k] > thr) { out[k] = 1; stack[top++] = k; } };
+  for (let x = 0; x < GW; x++) { seed(x); seed((GH - 1) * GW + x); }
+  for (let y = 0; y < GH; y++) { seed(y * GW); seed(y * GW + GW - 1); }
+  while (top) {
+    const k = stack[--top], x = k % GW;
+    if (x > 0) seed(k - 1);
+    if (x < GW - 1) seed(k + 1);
+    if (k >= GW) seed(k - GW);
+    if (k + GW < N) seed(k + GW);
+  }
+  return out;
+}
+// Distancia (m, aproximada) de cada punto de la grilla al más cercano marcado en `seeds`.
+function chamferDistance(seeds, GW, GH, cell) {
+  const N = GW * GH, D = new Float32Array(N), a = cell, b = cell * Math.SQRT2;
+  for (let k = 0; k < N; k++) D[k] = seeds[k] ? 0 : 1e9;
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const k = y * GW + x;
+    let v = D[k];
+    if (!v) continue;
+    if (x > 0) v = Math.min(v, D[k - 1] + a);
+    if (y > 0) {
+      v = Math.min(v, D[k - GW] + a);
+      if (x > 0) v = Math.min(v, D[k - GW - 1] + b);
+      if (x < GW - 1) v = Math.min(v, D[k - GW + 1] + b);
+    }
+    D[k] = v;
+  }
+  for (let y = GH - 1; y >= 0; y--) for (let x = GW - 1; x >= 0; x--) {
+    const k = y * GW + x;
+    let v = D[k];
+    if (!v) continue;
+    if (x < GW - 1) v = Math.min(v, D[k + 1] + a);
+    if (y < GH - 1) {
+      v = Math.min(v, D[k + GW] + a);
+      if (x < GW - 1) v = Math.min(v, D[k + GW + 1] + b);
+      if (x > 0) v = Math.min(v, D[k + GW - 1] + b);
+    }
+    D[k] = v;
+  }
+  return D;
+}
+
+// Cada grupo de puntos marcados que se tocan (de costado), de a uno.
+function gridComponents(mask, GW, GH, visit) {
+  const N = GW * GH, seen = new Uint8Array(N), stack = new Int32Array(N);
+  for (let s = 0; s < N; s++) {
+    if (!mask[s] || seen[s]) continue;
+    const cells = [];
+    let top = 0;
+    stack[top++] = s; seen[s] = 1;
+    while (top) {
+      const k = stack[--top], x = k % GW;
+      cells.push(k);
+      for (const j of [x > 0 ? k - 1 : -1, x < GW - 1 ? k + 1 : -1, k - GW, k + GW]) {
+        if (j >= 0 && j < N && mask[j] && !seen[j]) { seen[j] = 1; stack[top++] = j; }
+      }
+    }
+    visit(cells);
+  }
+}
+
+// Bordes de la tierra (phi > 0) como lazos cerrados, con la tierra a la
+// izquierda (cuadrados que marchan, con el borde interpolado).
+function gridContours(phi, GW, GH, x0, z0, cell) {
+  const pts = new Map(), next = new Map();
+  const cross = (id, ku, kv) => {
+    if (!pts.has(id)) {
+      const fu = phi[ku], fv = phi[kv], t = fu / (fu - fv);
+      const ux = x0 + (ku % GW) * cell, uz = z0 + Math.floor(ku / GW) * cell, vx = x0 + (kv % GW) * cell, vz = z0 + Math.floor(kv / GW) * cell;
+      pts.set(id, [ux + (vx - ux) * t, uz + (vz - uz) * t]);
+    }
+    return id;
+  };
+  for (let y = 0; y < GH - 1; y++) for (let x = 0; x < GW - 1; x++) {
+    const a = y * GW + x, b = a + 1, c = a + GW + 1, dd = a + GW;
+    const ins = [phi[a] > 0, phi[b] > 0, phi[c] > 0, phi[dd] > 0];
+    if (ins[0] === ins[1] && ins[1] === ins[2] && ins[2] === ins[3]) continue;
+    // Lados del cuadrado en sentido horario (arriba, derecha, abajo, izquierda).
+    const ks = [a, b, c, dd], ids = [2 * a, 2 * b + 1, 2 * dd, 2 * a + 1], xs = [];
+    for (let s = 0; s < 4; s++) if (ins[s] !== ins[(s + 1) % 4]) xs.push([cross(ids[s], ks[s], ks[(s + 1) % 4]), !ins[s]]);
+    if (xs.length === 2) {
+      const [p, q] = xs[0][1] ? xs : [xs[1], xs[0]];
+      next.set(p[0], q[0]);
+    } else {
+      // Silla: si el medio es tierra, las dos esquinas de tierra se unen.
+      const center = phi[a] + phi[b] + phi[c] + phi[dd] > 0;
+      for (let s = 0; s < 4; s++) if (xs[s][1]) next.set(xs[s][0], xs[(s + (center ? 3 : 1)) % 4][0]);
+    }
+  }
+  const loops = [], seen = new Set();
+  for (const start of next.keys()) {
+    if (seen.has(start)) continue;
+    const loop = [];
+    let id = start;
+    while (id !== undefined && !seen.has(id)) { seen.add(id); loop.push(pts.get(id)); id = next.get(id); }
+    if (loop.length >= 3) loops.push(loop);
+  }
+  return loops;
+}
+
+// Un lazo con menos puntos, sin apartarse más de `eps` metros (Douglas-Peucker).
+function simplifyLoop(pts, eps) {
+  const n = pts.length;
+  if (n < 8) return pts;
+  let far = 0, fd = -1;
+  for (let i = 1; i < n; i++) { const q = dist(pts[0], pts[i]); if (q > fd) { fd = q; far = i; } }
+  const keep = new Uint8Array(n);
+  keep[0] = keep[far] = 1;
+  const todo = [[0, far], [far, n]];
+  while (todo.length) {
+    const [i, j] = todo.pop();
+    const A = pts[i], B = pts[j % n];
+    let best = -1, bi = -1;
+    for (let k = i + 1; k < j; k++) { const q = segDist(pts[k], A, B); if (q > best) { best = q; bi = k; } }
+    if (best > eps) { keep[bi] = 1; todo.push([i, bi], [bi, j]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+function loopArea(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  return a / 2;
+}
+function segsCross(a, b, c, d) {
+  const o = (p, q, s) => (q[0] - p[0]) * (s[1] - p[1]) - (q[1] - p[1]) * (s[0] - p[0]);
+  const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+}
+// La zona con sus agujeros como un solo trazo: de cada agujero sale un salto
+// (ida y vuelta por el mismo lugar) hasta el borde, por donde es tierra y sin
+// cruzar ningún borde. null si no se pudo.
+function bridgeHoles(outer, holes) {
+  let poly = outer.slice();
+  const rest = holes.slice();
+  while (rest.length) {
+    const h = rest.shift();
+    const edges = [];
+    for (const pts of [poly, h, ...rest]) for (let i = 0; i < pts.length; i++) edges.push(pts[i], pts[(i + 1) % pts.length]);
+    const visible = (a, b) => {
+      for (let k = 0; k < edges.length; k += 2) {
+        const p = edges[k], q = edges[k + 1];
+        if (p === a || q === a || p === b || q === b) continue;
+        if (segsCross(a, b, p, q)) return false;
+      }
+      return true;
+    };
+    const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2;
+    // Primero, cada punto del agujero con el punto del borde más cercano.
+    const near = [];
+    for (let i = 0; i < h.length; i++) {
+      let bj = 0, bd = Infinity;
+      for (let j = 0; j < poly.length; j++) { const q = d2(h[i], poly[j]); if (q < bd) { bd = q; bj = j; } }
+      near.push([bd, i, bj]);
+    }
+    near.sort((p, q) => p[0] - q[0]);
+    let found = near.find(([, i, j]) => visible(h[i], poly[j]));
+    if (!found) {
+      const all = [];
+      for (let i = 0; i < h.length; i++) for (let j = 0; j < poly.length; j++) all.push([d2(h[i], poly[j]), i, j]);
+      all.sort((p, q) => p[0] - q[0]);
+      found = all.find(([, i, j]) => visible(h[i], poly[j]));
+    }
+    if (!found) return null;
+    const [, i, j] = found;
+    poly = [...poly.slice(0, j + 1), ...h.slice(i), ...h.slice(0, i + 1), ...poly.slice(j)];
+  }
+  return poly;
+}
+
+// Pone las orillas (se puede deshacer con Ctrl+Z).
+function applyBorder() {
+  const v = borderPlan(borderOpts);
+  if (v.error) { toast(v.error); return; }
+  if (!v.pieces.length) { toast("No queda lugar para selva: todo lo que no es pista ya tiene tierra."); return; }
+  const removed = borderOpts.replace ? map.pieces.filter((p) => p.type === "jungle_bank").length : 0;
+  if (borderOpts.replace) map.pieces = map.pieces.filter((p) => p.type !== "jungle_bank");
+  map.pieces.unshift(...v.pieces);
+  borderView = null;
+  sel = { kind: "map" };
+  commit(); setTool("select");
+  toast(`Listo: ${borderSummary(v)}${removed ? ` (en lugar de ${removed === 1 ? "la que había" : `las ${removed} que había`})` : ""}. Ctrl+Z lo deshace.`);
+}
+function borderSummary(v) {
+  const n = v.pieces.length;
+  if (!n) return "no queda lugar para selva";
+  const parts = [];
+  if (v.around) parts.push(v.around === 1 ? "1 alrededor de la pista" : `${v.around} alrededor de la pista`);
+  if (v.pockets) parts.push(v.pockets === 1 ? "1 en un hueco entre caminos" : `${v.pockets} en los huecos entre caminos`);
+  return `${n === 1 ? "1 orilla de selva" : `${n} orillas de selva`} (${parts.join(" y ")})`;
+}
+
+function borderPanel(box, title) {
+  title.textContent = "Agregar borde";
+  const o = borderOpts;
+  const set = (k) => (v) => { o[k] = v; scheduleBorderView(); };
+  const modes = document.createElement("div"); modes.className = "row";
+  for (const [m, text] of [["edge", "Borde de la pista"], ["all", "En todos lados"]]) {
+    const b = btn(text, () => { o.mode = m; scheduleBorderView(); refreshPanel(); }, o.mode === m);
+    b.setAttribute("aria-pressed", String(o.mode === m));
+    modes.append(b);
+  }
+  box.append(modes);
+  box.append(note(o.mode === "all"
+    ? "Selva en todo lo que no es pista: alrededor de todo el recorrido y en cada hueco que queda entre los caminos, hasta los más chiquitos. Agua queda solo la pista."
+    : "Una franja de selva de los dos lados de la pista y de los caminos alternativos, siguiendo su forma. Más lejos sigue el agua (los huecos angostos entre caminos quedan llenos)."));
+  box.append(field(o.mode === "all" ? "Ancho de la selva de afuera (m)" : "Ancho de la selva (m)", "num", o.width, (v) => { o.width = Math.max(5, Math.min(200, v)); scheduleBorderView(); }, { id: "border_width", local: true }));
+  box.append(field("Espacio entre la corchera y la orilla (m)", "num", o.gap, (v) => { o.gap = Math.max(BORDER.minGap, Math.min(40, v)); scheduleBorderView(); }, { id: "border_gap", local: true }));
+  const banks = map.pieces.filter((p) => p.type === "jungle_bank").length;
+  if (banks) {
+    box.append(field(banks === 1 ? "Sacar la orilla de selva que ya hay" : `Sacar las ${banks} orillas de selva que ya hay`, "bool", o.replace, set("replace"), { id: "border_replace", local: true }));
+    box.append(note(o.replace ? "Se reemplazan por las nuevas (con los mismos colores y árboles)." : "Se quedan como están: la selva nueva va solo en los lugares que no tocan ninguna (por ejemplo, los huecos vacíos entre caminos)."));
+  }
+  const v = borderView;
+  if (v?.error) box.append(note(v.error));
+  else if (v) {
+    box.append(note(v.pieces.length ? `Así como se ve en el mapa: ${borderSummary(v)}.` : "No queda lugar para selva: todo lo que no es pista ya tiene tierra."));
+    if (v.failed) box.append(note("Ojo: una parte no se pudo armar y queda sin selva."));
+  } else box.append(note("Calculando…"));
+  if ((map.water || "mar") !== "rio") {
+    box.append(note("El agua del mapa es de mar. Para que parezca un río de selva, ponela de río."));
+    box.append(btn("Poner agua de río", () => { map.water = "rio"; commit(); refreshPanel(); }));
+  }
+  const row = document.createElement("div"); row.className = "row";
+  const go = btn("Agregar borde", applyBorder, true);
+  go.disabled = !v || !!v.error || !v.pieces.length;
+  row.append(go);
+  box.append(row);
+  box.append(note("Después cada orilla se puede mover y cambiar como cualquier otra. Ctrl+Z lo deshace."));
+}
+
+// ---------------------------------------------------------------------------
 // Tocar y arrastrar
 // ---------------------------------------------------------------------------
 let drag = null;
@@ -1710,7 +2192,7 @@ function onDown(e) {
   if (pointers.size === 2) { drag = { kind: "pinch", start: pinchState() }; return; }
   const s = [e.offsetX, e.offsetY], w = toWorld(s);
   // Clic derecho (o la rueda apretada) mueve la vista, con cualquier herramienta.
-  if (tool === "pan" || spaceDown || e.button === 1 || e.button === 2) { drag = { kind: "pan", s, cam: { ...cam } }; return; }
+  if (tool === "pan" || tool === "border" || spaceDown || e.button === 1 || e.button === 2) { drag = { kind: "pan", s, cam: { ...cam } }; return; }
   if (tool === "paint") {
     paintStroke = { erase: paintErase || e.shiftKey, pts: [[round(w[0]), round(w[1])]] };
     paintStrokes().push(paintStroke);
@@ -2025,6 +2507,7 @@ const HINTS = {
   track: "Clic: un punto (tramo recto). Clic y arrastrar: punto con manijas (curva). Tocá el primer punto o Enter para cerrar la vuelta. El primer punto es la largada.",
   branch: "Camino alternativo: tocá un punto de la pista (los cuadraditos, con su número) de donde sale. Después poné los puntos del camino y tocá el punto de la pista donde vuelve a entrar (más adelante).",
   start: "Tocá la pista para poner ahí la recta de la meta (40 m antes y 60 m después). Arrastrá sus puntas para alargarla o girarla.",
+  border: "Agregar borde: elegí en el panel de la derecha cómo querés la selva. Lo que se ve en el mapa es cómo va a quedar; tocá Agregar borde para ponerla. Arrastrá para mover la vista.",
   island: "Clic para poner una isla tropical redonda (con arena, palmeras y público). Después podés mover sus puntos para cambiarle el tamaño o la forma.",
 };
 function setHint() {
@@ -2052,8 +2535,9 @@ function setTool(t) {
   tool = t;
   syncPathDrawing();
   if (t === "paint") schedulePaintView();
+  if (t === "border") scheduleBorderView();
   document.querySelectorAll(".tool").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tool === t)));
-  cv.style.cursor = t === "pan" ? "grab" : t === "select" ? "default" : "crosshair";
+  cv.style.cursor = t === "pan" || t === "border" ? "grab" : t === "select" ? "default" : "crosshair";
   if (t === "track" && map.path.length) sel = { kind: "path", node: -1 };
   setHint(); refreshPanel(); draw();
 }
@@ -2072,7 +2556,7 @@ function cancelDrawing() {
 // no tiene se esconden.
 (function pieceButtons() {
   const nav = document.querySelector(".tools");
-  const own = ["select", "pan", "paint", "track", "branch", "start", "island"];
+  const own = ["select", "pan", "paint", "track", "branch", "start", "island", "border"];
   nav.querySelectorAll(".tool").forEach((b) => { if (!own.includes(b.dataset.tool) && !PIECES[b.dataset.tool]) b.hidden = true; });
   for (const c of CATALOG) {
     if (nav.querySelector(`.tool[data-tool="${c.type}"]`)) continue;
@@ -2179,7 +2663,7 @@ window.addEventListener("keydown", (e) => {
   if (mod && isV) { e.preventDefault(); pasteClipboard(mouseWorld); return; }
   if (mod && isD) { e.preventDefault(); if (copySelection()) pasteClipboard(null); return; }
   if (selectedShape() && (k === "q" || k === "e")) { rotateSelection(k === "q" ? -15 : 15); return; }
-  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser" };
+  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", o: "border", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser" };
   if (map_[k]) setTool(map_[k]);
   if (k === "f") fit();
   if (k === "+" || k === "=") zoomAt([W / 2, H / 2], 1.25);
@@ -2225,7 +2709,8 @@ function field(label, kind, value, onChange, opts = {}) {
     let v = kind === "bool" ? inp.checked : kind === "numbool" ? (inp.checked ? 1 : 0) : kind === "color" || kind === "text" || kind === "choice" ? inp.value : Number(inp.value);
     if ((kind === "num" || kind === "int") && !Number.isFinite(v)) return;
     if (kind === "int") v = Math.round(v);
-    onChange(v); commit(); refreshPanel();
+    // `local`: algo de la herramienta, no del mapa (no va al historial).
+    onChange(v); if (!opts.local) commit(); refreshPanel();
   });
   inp.dataset.bind = opts.bind || "";
   wrap.append(l, inp);
@@ -2238,6 +2723,7 @@ function refreshPanel() {
   const title = $("selTitle");
   const s = sel || { kind: "map" };
   if (tool === "paint") { paintPanel(box, title); refreshReview(); updateButtons(); return; }
+  if (tool === "border") { borderPanel(box, title); refreshReview(); updateButtons(); return; }
   if (s.kind === "map" || (s.kind === "path" && !map.path.length)) {
     title.textContent = "Mapa";
     for (const [k, label, kind] of MAP_FIELDS) {
@@ -2414,7 +2900,7 @@ function review() {
       // Lo que se choca no puede pisar la pista.
       const c = PIECES[p.type];
       if (!c) out.push(["bad", `Pieza desconocida: "${p.type}" (el juego no la tiene).`]);
-      else if (c.solid && c.place === "shape" && shapes[i]?.length >= 3 && rockTouchesTrack(shapes[i], line))
+      else if (c.solid && c.place === "shape" && shapes[i]?.length >= 3 && rockTouchesTrack(shapes[i], line, landMargin(p.type)))
         out.push(["bad", `${c.name}: pisa la pista.`]);
       else if (c.solid && c.place === "point" && distToLine([p.x, p.z], line) < map.half_width + 2)
         out.push(["bad", `${c.name}: pisa la pista.`]);
@@ -2460,7 +2946,7 @@ function review() {
       map.pieces.forEach((p, k) => {
         const c = PIECES[p.type];
         if (!c?.solid || bl.length < 2) return;
-        if (c.place === "shape" && shapes[k]?.length >= 3 && rockTouchesTrack(shapes[k], bl)) out.push(["bad", `${c.name}: pisa ${name.toLowerCase()}.`]);
+        if (c.place === "shape" && shapes[k]?.length >= 3 && rockTouchesTrack(shapes[k], bl, landMargin(p.type))) out.push(["bad", `${c.name}: pisa ${name.toLowerCase()}.`]);
         else if (c.place === "point" && distToLine([p.x, p.z], bl, false) < map.half_width + 2) out.push(["bad", `${c.name}: pisa ${name.toLowerCase()}.`]);
       });
     });
