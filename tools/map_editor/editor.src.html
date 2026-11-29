@@ -160,6 +160,7 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="start" title="Meta: una recta con la largada (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 21V4"/><path d="M6 4h12l-2 4 2 4H6"/><path d="M10 4v8M14 4v8" stroke-dasharray="2 2"/></svg><span class="key">M</span></button>
     <button class="tool" data-tool="tropical_island" title="Isla tropical: dibujá la figura (T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 18c3-3 6-2 9-3s6-3 9-1"/><path d="M8 15V9m0 0c-2-2-4-1.5-5 0m5 0c1.5-2 3.5-2 5-.5M15 14V8m0 0c-1.5-1.8-3.5-1.5-4.5 0m4.5 0c1.5-2 3.5-1.8 4.5-.2" stroke-linecap="round"/></svg><span class="key">T</span></button>
     <button class="tool" data-tool="jungle_bank" title="Orilla de selva: dibujá la figura (J). Tierra con árboles de jungla y bambú, para los lados del río"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M7 20v-7M17 20v-9"/><path d="M7 13c-3 0-4-2-3-4s4-2 5-1c1-2 4-2 5 0s0 4-3 5H7z"/><path d="M17 11c-2 0-3-1.5-2.5-3S17 5 18 6s3 1 3 3-2 2-4 2z"/><path d="M11 20V9M11 12l-2-1M11 15l2-1"/></svg><span class="key">J</span></button>
+    <button class="tool" data-tool="jungle_canopy" title="Techo de selva: dibujá la zona del río que queda bajo los árboles (no se ve el cielo y se salta más bajo)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c0-6 2-11 9-11s9 5 9 11"/><path d="M2 21h20" stroke-dasharray="2 2"/><circle cx="6" cy="8" r="3" fill="currentColor" stroke="none"/><circle cx="12" cy="5.5" r="3.4" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="3" fill="currentColor" stroke="none"/></svg></button>
     <button class="tool" data-tool="border" title="Agregar borde: selva sola alrededor de la pista, siguiendo su forma (O). Tiene dos modos: borde de la pista o en todos lados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="6.5" width="11" height="11" rx="4.5" stroke-dasharray="2.4 2.2"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.6" cy="3.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.4" cy="4.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.8" cy="20.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.2" cy="19.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="2.6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="21.4" r="1.4" fill="currentColor" stroke="none"/></svg><span class="key">O</span></button>
     <button class="tool" data-tool="island_split" title="Dividir isla: dibujá una línea que cruce una isla tropical y queda partida en dos, con mar en el medio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c2-4 5-5 7-4v14c-3 1-6 0-7-4z"/><path d="M14 5c2-1 5 0 7 4v6c-1 4-4 5-7 4z"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg></button>
     <button class="tool" data-tool="light_string" title="Guirnalda de luces: tocá una isla tropical y después otra (de noche se prenden)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6c5 6 13 6 18 0"/><circle cx="7" cy="10" r="1.6" fill="currentColor"/><circle cx="12" cy="11.5" r="1.6" fill="currentColor"/><circle cx="17" cy="10" r="1.6" fill="currentColor"/><path d="M3 4v16M21 4v16"/></svg></button>
@@ -839,6 +840,14 @@ function pieceLabel(p, s, dy) {
 // Pieza nueva dibujada con puntos (sin dibujo propio): su figura o su línea.
 function drawShapeGeneric(p, poly, C, on) {
   if (!poly || poly.length < 2) return;
+  // Una zona grande (el techo de selva): solo el contorno, así no tapa el mapa.
+  if (PIECES[p.type]?.zone) {
+    pathLine(poly, true); ctx.fillStyle = "rgba(120,200,90,0.06)"; ctx.fill();
+    ctx.strokeStyle = on ? C.sel : "rgba(170,230,140,0.85)"; ctx.lineWidth = on ? 2.6 : 1.8; ctx.setLineDash([10, 6]); ctx.stroke(); ctx.setLineDash([]);
+    const top = poly.reduce((a, q) => (q[1] < a[1] ? q : a), poly[0]);
+    pieceLabel(p, add(toScreen(top), [70, 18]), 0);
+    return;
+  }
   const closed = isClosed(p);
   pathLine(poly, closed);
   if (closed) { ctx.fillStyle = "rgba(255,255,255,0.28)"; ctx.fill(); }
@@ -1673,7 +1682,7 @@ function paintPanel(box, title) {
 // La tierra que ya está y se queda se respeta: la selva nueva rodea las islas
 // y las rocas, y no toca las orillas de selva que se dejan (las zonas que
 // llegan a una de esas quedan como están: ya tienen su selva).
-const borderOpts = { mode: "edge", width: 40, gap: 5, replace: true };
+const borderOpts = { mode: "edge", width: 40, gap: 5, replace: true, canopy: false };
 // minGap: lo más cerca de la corchera que puede ir la orilla (ver
 // JUNGLE_MARGIN). tight: en "En todos lados", los huecos chicos entre caminos
 // (los que con el espacio de siempre quedarían casi sin selva) van con la
@@ -2039,10 +2048,23 @@ function applyBorder() {
   const removed = borderOpts.replace ? map.pieces.filter((p) => p.type === "jungle_bank").length : 0;
   if (borderOpts.replace) map.pieces = map.pieces.filter((p) => p.type !== "jungle_bank");
   map.pieces.unshift(...v.pieces);
+  const roof = borderOpts.canopy && PIECES.jungle_canopy && !map.pieces.some((p) => p.type === "jungle_canopy");
+  if (roof) map.pieces.push(canopyZone());
   borderView = null;
   sel = { kind: "map" };
   commit(); setTool("select");
-  toast(`Listo: ${borderSummary(v)}${removed ? ` (en lugar de ${removed === 1 ? "la que había" : `las ${removed} que había`})` : ""}. Ctrl+Z lo deshace.`);
+  toast(`Listo: ${borderSummary(v)}${removed ? ` (en lugar de ${removed === 1 ? "la que había" : `las ${removed} que había`})` : ""}${roof ? ", con techo de selva" : ""}. Ctrl+Z lo deshace.`);
+}
+// Techo de selva sobre todo el mapa: una zona que rodea la pista, la selva y
+// un poco más.
+function canopyZone() {
+  const { line, branches } = computed();
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  const pts = [...line, ...branches.flat()];
+  map.pieces.forEach((p) => { if (DRAWN[p.type]) nodesOf(p).forEach((n) => pts.push(n.p)); });
+  for (const q of pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+  const m = 30, r = (v) => Math.round(v);
+  return { type: "jungle_canopy", shape: [[x0 - m, z0 - m], [x1 + m, z0 - m], [x1 + m, z1 + m], [x0 - m, z1 + m]].map((q) => ({ p: [r(q[0]), r(q[1])], in: [0, 0], out: [0, 0] })) };
 }
 function borderSummary(v) {
   const n = v.pieces.length;
@@ -2080,6 +2102,13 @@ function borderPanel(box, title) {
     box.append(note(v.pieces.length ? `Así como se ve en el mapa: ${borderSummary(v)}.` : "No queda lugar para selva: todo lo que no es pista ya tiene tierra."));
     if (v.failed) box.append(note("Ojo: una parte no se pudo armar y queda sin selva."));
   } else box.append(note("Calculando…"));
+  if (PIECES.jungle_canopy) {
+    if (map.pieces.some((p) => p.type === "jungle_canopy")) box.append(note("Ya tiene techo de selva: los árboles de las orillas nuevas también lo sostienen."));
+    else {
+      box.append(field("Con techo de selva", "bool", o.canopy, (v) => (o.canopy = v), { id: "border_canopy", local: true }));
+      box.append(note("Árboles gigantes de las orillas que cruzan por arriba del río y tapan el cielo, con agujeros de luz. Se salta más bajo (como en las cuevas)."));
+    }
+  }
   if ((map.water || "mar") !== "rio") {
     box.append(note("El agua del mapa es de mar. Para que parezca un río de selva, ponela de río."));
     box.append(btn("Poner agua de río", () => { map.water = "rio"; commit(); refreshPanel(); }));
@@ -2175,7 +2204,11 @@ function hitTest(s) {
     const p = map.pieces[i];
     if (DRAWN[p.type] && !isClosed(p) && shapes[i]?.length >= 2 && distToLine(w, shapes[i], false) < Math.max((p.width ?? 14) / 2 + 2, 8 / cam.zoom)) return { kind: "piece", i };
   }
-  for (let i = map.pieces.length - 1; i >= 0; i--) if (shapes[i] && isClosed(map.pieces[i]) && pointInPoly(w, shapes[i])) return { kind: "piece", i };
+  // Lo de adentro de una figura la elige; una zona grande (techo de selva), solo su borde.
+  for (let i = map.pieces.length - 1; i >= 0; i--) {
+    if (!shapes[i] || !isClosed(map.pieces[i])) continue;
+    if (PIECES[map.pieces[i].type]?.zone ? distToLine(w, shapes[i]) < 10 / cam.zoom : pointInPoly(w, shapes[i])) return { kind: "piece", i };
+  }
   const { branches } = computed();
   for (let i = branches.length - 1; i >= 0; i--) if (branches[i].length > 1 && distToLine(w, branches[i], false) < map.half_width) {
     // En la parte que comparte con la pista (donde se abre) gana la pista.

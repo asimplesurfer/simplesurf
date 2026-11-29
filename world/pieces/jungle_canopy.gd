@@ -23,8 +23,8 @@ extends MapPiece
 ## tapa el mar, árboles altos y al fondo una pared de copas que se pierde en
 ## la bruma. Así no se ve que el mapa es una isla: estás adentro de la selva.
 ##
-## Para que no pese: pocos modelos de árbol (JungleMesh.overhang y far_tree)
-## repetidos con MultiMesh, en pedazos del mapa (así se dibuja solo lo que se
+## Los árboles están hechos con Blender (tools/models/jungle.py, ver
+## JungleModels). Para que no pese: pocos modelos repetidos con MultiMesh, en pedazos del mapa (así se dibuja solo lo que se
 ## ve).
 
 const REQUIRED := ["shape"]
@@ -34,8 +34,6 @@ const EDITOR := {
 	"name": "Techo de selva", "place": "shape", "zone": true, "what": "un techo de selva",
 	"hint": "Dibujá la zona del río que queda bajo la selva y cerrala tocando el primer punto. Ahí los árboles de las orillas cruzan por arriba de la pista y tapan el cielo. No se puede saltar más alto que sus hojas.",
 	"fields": {
-		"openness": {"label": "Agujeros de luz", "kind": "level", "options": [[0.06, "Pocos"], [0.14, "Normal"], [0.26, "Muchos"]]},
-		"vines": {"label": "Lianas", "kind": "level", "options": [[0, "Ninguna"], [1, "Algunas"], [2, "Muchas"]]},
 		"shape_seed": {"label": "Variante", "kind": "variant"},
 	},
 }
@@ -44,10 +42,6 @@ const EDITOR := {
 var shape: Array = []
 ## Altura del techo (m): lo más bajo de las hojas sobre el agua. Se salta hasta 4 m menos.
 var ceiling: float = 13.5
-## Cuánto cielo se ve entre las hojas (0 nada).
-var openness: float = 0.14
-## Cuántas lianas: 0 ninguna, 1 algunas, 2 muchas.
-var vines: float = 1.0
 ## Color de las hojas
 var leaf_color: Color = Color("1f5a1a")
 ## Selva hasta el horizonte (alrededor de la tierra que rodea el río)
@@ -63,14 +57,8 @@ const STEP := 10.0
 const SEARCH := 48.0
 ## Cuánto adentro de la orilla va el tronco (m): detrás del barro.
 const INLAND := 3.5
-## Ancho de la copa a lo largo del río (m, la mitad).
-const HALF_SPAN := 13.0
-## Largos de copa de los modelos (m): cada árbol usa el más parecido y se
-## estira un poco.
-const REACHES := [20.0, 28.0, 38.0]
-const VARIANTS := 3
 ## Pedazos del mapa (m): cada uno se dibuja aparte (si se ve).
-const CHUNK := 90.0
+const CHUNK := 150.0
 ## Lo más lejos que se dibuja un árbol (m).
 const VIEW := 320.0
 
@@ -153,14 +141,23 @@ func build(course: Course) -> void:
 	var ground: Array = course.registered("ground")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = shape_seed
-	# Los modelos: por cada largo de copa, un par de variantes.
+	# Los modelos (hechos con Blender, ver JungleModels): varios largos de
+	# copa, con algunas variantes cada uno. Se hicieron para un techo; si el
+	# de este mapa es otro, se estiran para arriba.
+	var info := JungleModels.canopy_info()
+	var lift := ceiling / float(info.ceiling)
 	var models: Array = []
-	for k in REACHES.size():
-		for v in VARIANTS:
-			var blobs: Array = []
-			var gaps: Array = []
-			var mesh := JungleMesh.overhang(shape_seed * 61 + k * 7 + v, ceiling, REACHES[k], HALF_SPAN, leaf_color, openness, vines, blobs, gaps)
-			models.append({"mesh": mesh, "reach": REACHES[k], "blobs": blobs, "gaps": gaps})
+	var reaches: Array[float] = []
+	for d in info.models:
+		var blobs: Array = []
+		for c in d.clumps:
+			blobs.append([Vector3(c[0], c[1], c[2]), Vector3(c[3], c[4], c[5])])
+		var gaps: Array = []
+		for g in d.gaps:
+			gaps.append(Vector3(g[0], g[1], g[2]))
+		models.append({"parts": JungleModels.parts(d.name, leaf_color), "reach": float(d.reach), "blobs": blobs, "gaps": gaps})
+		if not reaches.has(float(d.reach)):
+			reaches.append(float(d.reach))
 	# Dónde va cada árbol.
 	var placed: Array = []
 	var bases := {}
@@ -221,17 +218,21 @@ func build(course: Course) -> void:
 		var dir: Vector2 = t[1]
 		var reach: float = t[2]
 		var y: float = t[3]
-		var best := 0
-		for k in REACHES.size():
-			if absf(REACHES[k] - reach) < absf(REACHES[best] - reach):
-				best = k
-		var mi := best * VARIANTS + rng.randi() % VARIANTS
+		var best := reaches[0]
+		for r in reaches:
+			if absf(r - reach) < absf(best - reach):
+				best = r
+		var options: Array[int] = []
+		for k in models.size():
+			if models[k].reach == best:
+				options.append(k)
+		var mi := options[rng.randi() % options.size()]
 		var model: Dictionary = models[mi]
 		var stretch := reach / float(model.reach)
 		var turn := rng.randf_range(-0.3, 0.3)
 		var d := dir.rotated(turn)
 		var xa := Vector3(d.x, 0.0, d.y)
-		var xf := Transform3D(Basis(xa * stretch, Vector3.UP, xa.cross(Vector3.UP)), Vector3(base.x, y - 0.2, base.y))
+		var xf := Transform3D(Basis(xa * stretch, Vector3.UP * lift, xa.cross(Vector3.UP)), Vector3(base.x, y - 0.2, base.y))
 		var key := Vector2i(floori(base.x / CHUNK), floori(base.y / CHUNK))
 		if not chunks.has(key):
 			chunks[key] = {}
@@ -249,22 +250,30 @@ func build(course: Course) -> void:
 			var w: Vector3 = xf * (g as Vector3)
 			holes.append(Vector2(w.x, w.z))
 		_trees += 1
+	# Cada pedazo, cada modelo en dos partes (madera y hojas). El techo no
+	# hace sombra de verdad: la luz de abajo ya es de sombra (ver _shade) y lo
+	# que entra por los agujeros son las manchas de sol y los haces. Así se ve
+	# igual cerca y lejos (las sombras de verdad llegan solo a 50 m) y pesa
+	# mucho menos.
 	for key in chunks:
 		for mi in chunks[key]:
 			var items: Array[Transform3D] = chunks[key][mi]
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = models[mi].mesh
-			mm.instance_count = items.size()
-			for i in items.size():
-				mm.set_instance_transform(i, items[i])
-			var mmi := MultiMeshInstance3D.new()
-			mmi.name = "Trees_%d_%d_%d" % [key.x, key.y, mi]
-			mmi.multimesh = mm
-			mmi.visibility_range_end = VIEW
-			mmi.visibility_range_end_margin = 30.0
-			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-			root.add_child(mmi)
+			for part in 2:
+				var part_mesh: Mesh = models[mi].parts[part]
+				if part_mesh == null:
+					continue
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = part_mesh
+				mm.instance_count = items.size()
+				for i in items.size():
+					mm.set_instance_transform(i, items[i])
+				var mmi := MultiMeshInstance3D.new()
+				mmi.name = "%s_%d_%d_%d" % ["Leaves" if part == 1 else "Wood", key.x, key.y, mi]
+				mmi.multimesh = mm
+				mmi.visibility_range_end = VIEW
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(mmi)
 	_add_beams(course, root, holes, rng)
 	if horizon:
 		_add_far_jungle(course, root, rng)
@@ -293,7 +302,7 @@ func _shade(course: Course) -> void:
 		env.fog_light_color = env.fog_light_color.lerp(FOG.darkened(0.6 * dark), 0.85)
 		env.fog_density = maxf(env.fog_density, FOG_DENSITY)
 		env.ambient_light_color = env.ambient_light_color.lerp(AMBIENT, 0.7)
-		env.ambient_light_energy *= 1.15
+		env.ambient_light_energy *= 1.4
 		if env.sky and env.sky.sky_material is ShaderMaterial:
 			env.sky = env.sky.duplicate() as Sky
 			var sky := env.sky.sky_material.duplicate() as ShaderMaterial
@@ -373,7 +382,7 @@ func _add_far_jungle(course: Course, root: Node3D, rng: RandomNumberGenerator) -
 			band = b
 	var models: Array[Mesh] = []
 	for k in 3:
-		models.append(JungleMesh.far_tree(shape_seed * 71 + k, rng.randf_range(24.0, 30.0), leaf_color))
+		models.append(JungleModels.mesh("far_tree_%d" % k, leaf_color))
 	var chunks := {}
 	var spacing := 19.0
 	var x := lo.x - FAR_BAND
@@ -392,7 +401,7 @@ func _add_far_jungle(course: Course, root: Node3D, rng: RandomNumberGenerator) -
 	# La pared del fondo: dos filas de selva tupida, del suelo para arriba.
 	var wall_models: Array[Mesh] = []
 	for k in 2:
-		wall_models.append(JungleMesh.far_wall(shape_seed * 83 + k, rng.randf_range(30.0, 38.0), leaf_color))
+		wall_models.append(JungleModels.mesh("far_wall_%d" % k, leaf_color))
 	var wall := {}
 	for row in 2:
 		for ring in Geometry2D.offset_polygon(edge, FAR_BAND + 30.0 + row * 18.0, Geometry2D.JOIN_ROUND):
@@ -516,13 +525,24 @@ func _add_beams(course: Course, root: Node3D, holes: Array, rng: RandomNumberGen
 	if down.y > -0.3:
 		# Sol muy bajo: los haces irían casi acostados.
 		down = Vector3(down.x, -0.3, down.z).normalized()
+	# Los agujeros que de verdad quedan abiertos sobre el río: en todos, una
+	# mancha de sol en el agua; en algunos (separados), además un haz.
+	var open: Array[Vector2] = []
 	var picked: Array[Vector2] = []
 	for h in holes:
 		var p: Vector2 = h
 		if shaded(p) or not covers(p.x, p.y):
 			continue
-		if absf(course.track.locate_route(Vector3(p.x, 0.0, p.y)).y) > course.half_width + 6.0:
+		if absf(course.track.locate_route(Vector3(p.x, 0.0, p.y)).y) > course.half_width + 10.0:
 			continue
+		var near_spot := false
+		for q in open:
+			if p.distance_to(q) < 6.0:
+				near_spot = true
+				break
+		if near_spot:
+			continue
+		open.append(p)
 		var near := false
 		for q in picked:
 			if p.distance_to(q) < 24.0:
@@ -557,9 +577,9 @@ func _add_beams(course: Course, root: Node3D, holes: Array, rng: RandomNumberGen
 	var spots := MultiMesh.new()
 	spots.transform_format = MultiMesh.TRANSFORM_3D
 	spots.mesh = _spot_mesh(0.22 * strength)
-	spots.instance_count = picked.size()
-	for i in picked.size():
-		var p := picked[i] + Vector2(down.x, down.z) * length
+	spots.instance_count = open.size()
+	for i in open.size():
+		var p := open[i] + Vector2(down.x, down.z) * length
 		var s := rng.randf_range(1.0, 1.5)
 		spots.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s * 1.4, 1.0, s)).rotated(Vector3.UP, rng.randf() * TAU), Vector3(p.x, 0.12, p.y)))
 	var smi := MultiMeshInstance3D.new()

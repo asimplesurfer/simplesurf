@@ -379,18 +379,19 @@ func _models(course: Course) -> Dictionary:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = shape_seed
 		var m := {"giants": [], "rounds": [], "smalls": [], "canes": [], "ferns": [], "leaves": [], "bush": _bush_mesh()}
+		# Árboles y plantas hechos con Blender (ver JungleModels); el bambú, acá.
 		for i in GIANT_MODELS:
-			m.giants.append(JungleMesh.tree(shape_seed * 31 + i, rng.randf_range(20.0, 26.0), JungleMesh.GIANT, leaf_color))
+			m.giants.append(JungleModels.mesh("tree_giant_%d" % ((shape_seed + i) % GIANT_MODELS), leaf_color))
 		for i in ROUND_MODELS:
-			m.rounds.append(JungleMesh.tree(shape_seed * 37 + i, rng.randf_range(11.0, 15.0), JungleMesh.ROUND, leaf_color))
+			m.rounds.append(JungleModels.mesh("tree_round_%d" % ((shape_seed + i) % ROUND_MODELS), leaf_color))
 		for i in SMALL_MODELS:
-			m.smalls.append(JungleMesh.tree(shape_seed * 43 + i, rng.randf_range(5.0, 7.5), JungleMesh.SMALL, leaf_color))
+			m.smalls.append(JungleModels.mesh("tree_small_%d" % ((shape_seed + i) % SMALL_MODELS), leaf_color))
 		for i in BAMBOO_MODELS:
 			m.canes.append(JungleMesh.bamboo(shape_seed * 47 + i, rng.randf_range(8.0, 11.0), rng.randi_range(9, 14)))
 		for i in FERN_MODELS:
-			m.ferns.append(PalmMesh.build(shape_seed * 41 + i, rng.randf_range(2.0, 3.0), 0.0, 0.3, false))
+			m.ferns.append(JungleModels.mesh("fern_%d" % ((shape_seed + i) % FERN_MODELS), leaf_color))
 		for i in LEAF_MODELS:
-			m.leaves.append(JungleMesh.big_leaves(shape_seed * 53 + i, rng.randf_range(1.6, 2.4)))
+			m.leaves.append(JungleModels.mesh("big_leaves_%d" % ((shape_seed + i) % LEAF_MODELS), leaf_color))
 		cache[key] = m
 		course.set_meta(&"jungle_models", cache)
 	return cache[key]

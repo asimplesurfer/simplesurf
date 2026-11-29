@@ -115,6 +115,7 @@ pieza se puede repetir todas las veces que haga falta.
 | `shipwreck` | Barco hundido de paisaje | `x`, `z`; `angle` (grados), `size` |
 | `waterfall` | Cascada que se atraviesa: moja la pantalla y frena un poco | `x`, `z`; `angle` (grados), `width`, `height`, `color`, `drag` |
 | `tropical_island` | Isla tropical dibujada como figura: arena, selva, palmeras, helechos y arbustos. Se choca | `shape`; `beach_width`, `palm_density`, `rocks`, `crowd`, `sand_color`, `grass_color`, `leaf_color`, `shape_seed` |
+| `jungle_canopy` | Techo de selva dibujado como zona: árboles gigantes de las orillas que cruzan por arriba del río y tapan el cielo (con agujeros de luz, haces y manchas de sol). Bajo el techo no se salta más que sus hojas. Si toda la pista va abajo, luz y bruma de selva en todo el mapa y selva hasta el horizonte (ver abajo) | `shape`; `ceiling`, `leaf_color`, `horizon`, `shape_seed` |
 | `jungle_bank` | Orilla de selva dibujada como figura: barro que entra al agua, suelo de selva con árboles de jungla, bambú, helechos y plantas de hojas grandes (para mapas de río). Se choca. Puede rodear todo el río (ver abajo) | `shape`; `bank_width`, `tree_density`, `bamboo`, `mud_color`, `ground_color`, `leaf_color`, `shape_seed` |
 | `light_string` | Guirnalda de luces entre dos islas tropicales: cables atados a palmeras de cada una, con focos que se prenden de noche (y al atardecer) | `a`, `b` (un punto en cada isla); `lines` (1 a 20), `style` (`"calida"`, `"fria"` o `"navidad"`) |
 | `island_split` | Dividir isla: línea abierta que parte en dos (o más) las islas tropicales que cruza, con mar en el medio | `path`; `width` |
@@ -201,6 +202,35 @@ Sale una orilla por zona (la de afuera, con el salto al agujero del río) y
 todas con la misma variante, así comparten los modelos de las plantas. Las
 orillas que ya había se reemplazan (con sus colores) o se dejan, y entonces la
 selva nueva va solo donde no toca ninguna. Las islas y rocas se rodean.
+
+Con **Con techo de selva** además pone un techo de selva sobre todo el mapa.
+
+### Techo de selva (`jungle_canopy`)
+
+Una zona (figura cerrada, como una isla) donde el río va bajo la selva. Cada
+pocos metros de pista, de un lado o del otro, crece en la orilla más cercana
+(orilla de selva, isla o roca) un árbol gigante que se tira sobre el agua:
+el tronco sube inclinado, las ramas cruzan por arriba de la pista y la copa
+se junta con la de enfrente. Sin orilla cerca no hay árbol.
+
+- **Techo** (`ceiling`, 13,5 m): lo más bajo de las hojas sobre el agua. Como
+  en las cuevas, bajo el techo el salto llega hasta 4 m menos (la cámara, que
+  va arriba del surfista, tampoco toca las hojas).
+- **Luz**: los agujeros entre las copas dejan pasar haces de sol y manchas de
+  sol en el agua. Si toda la pista va bajo el techo, todo el mapa tiene la
+  luz de selva: el sol entra apenas, la luz de alrededor es verdosa, la
+  bruma es verde oscura y el horizonte del cielo también.
+- **Selva hasta el horizonte** (`horizon`, sí por defecto): alrededor de la
+  tierra que rodea el río (el borde de tierra más grande que encierra la
+  pista), suelo de selva que tapa el mar, árboles altos y al fondo una pared
+  de selva. Así no parece una isla.
+
+En el editor la zona se dibuja con su herramienta, se ve solo el contorno
+(punteado) y se elige tocando el borde, no adentro.
+
+Los árboles y plantas de la selva (los del techo, los de las orillas, los
+helechos y las hojas grandes) están hechos con Blender: ver
+`tools/models/jungle.py`.
 
 La selva puede ir hasta 1,5 m de la corchera (el surfista no pasa de la
 corchera y la orilla lo tira recién a 1,5 m del barro); lo demás que se

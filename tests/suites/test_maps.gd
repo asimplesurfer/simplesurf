@@ -1142,7 +1142,8 @@ func _test_jungle_canopy() -> void:
 	var lowest := INF
 	var root3d := course.get_node("JungleCanopy")
 	for mmi in root3d.get_children():
-		if not (mmi is MultiMeshInstance3D) or mmi.name == "Sunbeams":
+		# Los haces y las manchas de sol son luz (se atraviesan).
+		if not (mmi is MultiMeshInstance3D) or String(mmi.name).begins_with("Sun"):
 			continue
 		var mm := (mmi as MultiMeshInstance3D).multimesh
 		var verts := PackedVector3Array()
