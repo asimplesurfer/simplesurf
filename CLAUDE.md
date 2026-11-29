@@ -28,6 +28,14 @@ https://asimplesurfer.github.io/simplesurf/ por GitHub Actions ("Web build").
   de los tests.
 - Nada de force-push: si la rama quedó atrás, mergeá `origin/main`.
 
+## Modelos 3D
+
+- Los árboles y plantas de la selva salen de Blender por código:
+  `tools/models/jungle.py` (y la textura de hojas, `tools/models/leaves.py`).
+  Para rehacerlos: `pip install bpy pillow numpy` (Blender como módulo de
+  Python) y `python tools/models/jungle.py`; escribe `assets/models/jungle/`.
+- Revisalos con capturas en el juego (de frente, desde abajo y de costado).
+
 ## Reglas del juego
 
 - Textos de la interfaz: solo caracteres Latin-1 (la fuente web no tiene ◀ ▶ ← → etc.;

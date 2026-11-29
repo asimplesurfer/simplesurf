@@ -131,6 +131,9 @@ func update(_course: Course, _delta: float) -> void:
 ## - "key": para "shape" y "path", la variable con los puntos (por defecto
 ##   "shape" o "path").
 ## - "solid": true si se choca (el editor avisa si pisa la pista).
+## - "zone": true si la figura es una zona grande (el techo de selva) y no una
+##   cosa: en el editor se elige tocando su borde (no adentro) y se dibuja solo
+##   el contorno, para que no tape el mapa.
 ## - "what": cómo se nombra mientras se dibuja ("una isla").
 ## - "hint": la ayuda que se ve al elegir la herramienta.
 ## - "fields": opcional, por parámetro, cuando lo automático no alcanza: un
@@ -198,7 +201,7 @@ func editor_entry() -> Dictionary:
 		"type": type, "name": str(ed.get("name", type.capitalize())), "place": place,
 		"solid": bool(ed.get("solid", false)), "what": str(ed.get("what", "")),
 		"hint": str(ed.get("hint", "")), "required": consts.get("REQUIRED", []), "params": rows,
-		"auto": autos,
+		"auto": autos, "zone": bool(ed.get("zone", false)),
 	}
 	if place == "shape" or place == "path":
 		entry["key"] = key
