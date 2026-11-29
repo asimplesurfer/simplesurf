@@ -7,6 +7,14 @@ render_mode specular_schlick_ggx, cull_disabled;
 #include "res://effects/shaders/noise.gdshaderinc"
 
 #include "res://world/water/water_surface.gdshaderinc"
+// Manchas de sol de un techo de selva (ver JungleCanopyPiece): la luz que entra
+// por los agujeros de las hojas, pintada en el agua (así sigue las olas).
+#include "res://world/pieces/lib/light_holes.gdshaderinc"
+// El color de esa luz (ya con su fuerza; negro = no hay).
+uniform vec3 light_spot = vec3(0.0);
+// Cuánto refleja el agua el sol (bajo un techo de selva, casi nada; donde
+// entra la luz por un agujero, un poco: unos brillitos, no un espejo).
+uniform float sun_specular = 1.0;
 // Pista (centro x, centro z, radio de adentro, radio de afuera). 0 = sin pista.
 uniform vec4 track_band = vec4(0.0);
 uniform vec3 outside_color : source_color = vec3(0.03, 0.15, 0.27);
@@ -288,6 +296,12 @@ void fragment() {
 	// adentro no quedan en sombra, como en una ola de verdad).
 	BACKLIGHT = col * v_tube * 0.9;
 	EMISSION = vec3(sparkle * 0.7 * (1.0 - haze));
+	float spot = 0.0;
+	if (light_holes_rect.z > 0.0) {
+		// Más fuerte en el medio de la mancha; la espuma la tapa un poco.
+		spot = light_hole_at(v_world);
+		EMISSION += light_spot * spot * spot * (1.0 - 0.5 * clamp(foam, 0.0, 1.0)) * (1.0 - haze);
+	}
 	if (lamp_count > 0) {
 		vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		// Una onda chica y lenta para que el reflejo se estire y se mueva (sin puntitos).
@@ -328,4 +342,5 @@ void fragment() {
 	float inner = v_tube * smoothstep(-0.5, 1.5, v_flow.y);
 	ROUGHNESS = mix(ROUGHNESS, 0.75, inner);
 	SPECULAR = mix(SPECULAR, 0.15, inner);
+	SPECULAR *= mix(sun_specular, 0.4, spot);
 }

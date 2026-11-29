@@ -4,10 +4,10 @@ extends MapPiece
 ## gigantes que crecen en las orillas (en las orillas de selva y en cualquier
 ## tierra: islas, rocas) se tiran sobre el agua: el tronco sube inclinado,
 ## las ramas cruzan por arriba de la pista y la copa se junta con la de los
-## árboles de la otra orilla. Arriba no se ve el cielo: solo agujeritos por
-## donde entra el sol, con sus haces de luz, y la sombra de las hojas en el
-## agua. De las ramas cuelgan lianas (largas sobre la orilla, cortas sobre el
-## agua).
+## árboles de la otra orilla. Arriba no se ve el cielo: solo los agujeros por
+## donde entra el sol, cada uno con su haz de luz y su mancha de sol en el
+## agua (ver _add_light). De las ramas cuelgan lianas (largas sobre la orilla,
+## cortas sobre el agua).
 ##
 ## Como en las cuevas, hay techo: debajo no se puede saltar hasta las hojas
 ## (se sube más despacio y se frena antes), y la cámara tampoco llega.
@@ -18,7 +18,8 @@ extends MapPiece
 ##
 ## Bajo el techo la luz es de selva: el sol entra apenas (manchas de sol en el
 ## agua y haces por los agujeros, cerca y lejos), la bruma es verde oscura y
-## el horizonte del cielo también. Y la selva sigue hasta el horizonte
+## de lejos, entre los troncos, no se ve cielo sino esa bruma (ver _shade). Y
+## la selva sigue hasta el horizonte
 ## (`horizon`): alrededor de la tierra que rodea el río, suelo de selva que
 ## tapa el mar, árboles altos y al fondo una pared de copas que se pierde en
 ## la bruma. Así no se ve que el mapa es una isla: estás adentro de la selva.
@@ -71,6 +72,14 @@ var _beams: int = 0
 ## en una grilla de COVER_CELL metros (para buscar rápido).
 var _cover: Dictionary = {}
 const COVER_CELL := 12.0
+## Lo que se armó, para los tests (sin pantalla, un MultiMesh no guarda
+## dónde va cada copia): cada árbol ([partes, transformación]) y cada haz.
+var _placed: Array = []
+var _beam_xforms: Array[Transform3D] = []
+## La máscara de los agujeros de luz (ver _add_light) y cómo se lee.
+var _light_mask: Image
+var _light_rect := Rect2()
+var _light_slant := Vector2.ZERO
 
 
 func prepare(_course: Course) -> void:
@@ -121,6 +130,30 @@ func beam_count() -> int:
 	return _beams
 
 
+## Cada árbol del techo: [[malla de madera, malla de hojas], transformación].
+func placed_trees() -> Array:
+	return _placed
+
+
+## Cada haz de luz: va de la mancha en el agua (el origen) hasta adentro de
+## las hojas (origen + eje y).
+func beam_transforms() -> Array[Transform3D]:
+	return _beam_xforms
+
+
+## Cuánta luz de los agujeros pasa por el punto `w` (0 a 1): lo mismo que
+## light_hole_at en light_holes.gdshaderinc (más de 0,5: ahí no hay hojas).
+func light_at(w: Vector3) -> float:
+	if _light_mask == null:
+		return 0.0
+	var q := Vector2(w.x, w.z) + _light_slant * w.y
+	var uv := (q - _light_rect.position) / _light_rect.size
+	if uv.x <= 0.0 or uv.y <= 0.0 or uv.x >= 1.0 or uv.y >= 1.0:
+		return 0.0
+	var px := Vector2i(int(uv.x * _light_mask.get_width()), int(uv.y * _light_mask.get_height()))
+	return _light_mask.get_pixelv(px).r
+
+
 ## true si las hojas tapan el cielo arriba de (x, z).
 func shaded(p: Vector2) -> bool:
 	var k := Vector2i(floori(p.x / COVER_CELL), floori(p.y / COVER_CELL))
@@ -152,10 +185,7 @@ func build(course: Course) -> void:
 		var blobs: Array = []
 		for c in d.clumps:
 			blobs.append([Vector3(c[0], c[1], c[2]), Vector3(c[3], c[4], c[5])])
-		var gaps: Array = []
-		for g in d.gaps:
-			gaps.append(Vector3(g[0], g[1], g[2]))
-		models.append({"parts": JungleModels.parts(d.name, leaf_color), "reach": float(d.reach), "blobs": blobs, "gaps": gaps})
+		models.append({"parts": JungleModels.parts(d.name, leaf_color), "reach": float(d.reach), "blobs": blobs})
 		if not reaches.has(float(d.reach)):
 			reaches.append(float(d.reach))
 	# Dónde va cada árbol.
@@ -212,7 +242,6 @@ func build(course: Course) -> void:
 	root.name = "JungleCanopy"
 	course.add_child(root, true)
 	var chunks := {}
-	var holes: Array = []
 	for t in placed:
 		var base: Vector2 = t[0]
 		var dir: Vector2 = t[1]
@@ -239,6 +268,7 @@ func build(course: Course) -> void:
 		if not chunks[key].has(mi):
 			chunks[key][mi] = [] as Array[Transform3D]
 		chunks[key][mi].append(xf)
+		_placed.append([models[mi].parts, xf])
 		for bl in model.blobs:
 			var w: Vector3 = xf * (bl[0] as Vector3)
 			var r: Vector3 = bl[1]
@@ -246,9 +276,6 @@ func build(course: Course) -> void:
 			if not _cover.has(ck):
 				_cover[ck] = []
 			_cover[ck].append([Vector2(w.x, w.z), minf(r.x * stretch, r.z) * 0.85])
-		for g in model.gaps:
-			var w: Vector3 = xf * (g as Vector3)
-			holes.append(Vector2(w.x, w.z))
 		_trees += 1
 	# Cada pedazo, cada modelo en dos partes (madera y hojas). El techo no
 	# hace sombra de verdad: la luz de abajo ya es de sombra (ver _shade) y lo
@@ -274,7 +301,7 @@ func build(course: Course) -> void:
 				mmi.visibility_range_end = VIEW
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				root.add_child(mmi)
-	_add_beams(course, root, holes, rng)
+	_add_light(course, root, rng)
 	if horizon:
 		_add_far_jungle(course, root, rng)
 	_shade(course)
@@ -282,10 +309,12 @@ func build(course: Course) -> void:
 
 ## Si toda la pista va bajo el techo, la luz de todo el mapa es de selva: el
 ## sol entra apenas (lo que llega por los agujeros son las manchas de sol y
-## los haces), la luz de alrededor es verdosa (la que rebota en las hojas), la
-## bruma es verde oscura (de lejos todo se pierde entre las hojas) y el
-## horizonte del cielo también (no hay mar). El agua casi no refleja el cielo
-## ni brilla con el sol. Sobre lo que ya puso la hora (atardecer, noche).
+## los haces), la luz de alrededor es verdosa y tenue (la que rebota en las
+## hojas: es un lugar cerrado), la bruma es verde oscura y de lejos todo se
+## pierde en ella. El cielo también: abajo, entre los troncos, es esa bruma
+## (no se ve el horizonte); arriba, por los agujeros, es el de la hora que
+## sea (celeste de día, con estrellas de noche). El agua casi no refleja el
+## cielo. Sobre lo que ya puso la hora (atardecer, noche).
 func _shade(course: Course) -> void:
 	var n := 48
 	for i in n:
@@ -296,34 +325,41 @@ func _shade(course: Course) -> void:
 	if main == null:
 		return
 	var dark := DayTime.darkness(course)
+	var fog := FOG.darkened(0.55 * dark)
 	var world_env := main.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world_env and world_env.environment:
 		var env := world_env.environment.duplicate() as Environment
-		env.fog_light_color = env.fog_light_color.lerp(FOG.darkened(0.6 * dark), 0.85)
+		env.fog_light_color = env.fog_light_color.lerp(fog, 0.9)
 		env.fog_density = maxf(env.fog_density, FOG_DENSITY)
 		env.ambient_light_color = env.ambient_light_color.lerp(AMBIENT, 0.7)
-		env.ambient_light_energy *= 1.4
+		env.ambient_light_energy *= AMBIENT_ENERGY
 		if env.sky and env.sky.sky_material is ShaderMaterial:
 			env.sky = env.sky.duplicate() as Sky
 			var sky := env.sky.sky_material.duplicate() as ShaderMaterial
 			env.sky.sky_material = sky
-			sky.set_shader_parameter("ocean_color", FOG.darkened(0.2 + 0.6 * dark))
+			sky.set_shader_parameter("ocean_color", fog)
+			sky.set_shader_parameter("forest", 1.0)
+			sky.set_shader_parameter("forest_color", fog)
 		world_env.environment = env
 	var sun := main.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
 		sun.light_energy *= SUN
 	var water := main.get_node_or_null("Water") as Water
 	if water and water.shader_material():
-		var wm := water.shader_material()
-		wm.set_shader_parameter("sun_glitter", 0.15)
-		wm.set_shader_parameter("sky_tint", FOG.lightened(0.15))
+		water.shader_material().set_shader_parameter("sky_tint", fog.lightened(0.1))
+		# El sol no se refleja en el agua (las hojas lo tapan), salvo en las
+		# manchas de luz.
+		water.shader_material().set_shader_parameter("sun_specular", 0.1)
 
 
-const FOG := Color(0.17, 0.26, 0.16)
-const FOG_DENSITY := 0.0085
+## La bruma de la selva (de día; de noche, más oscura).
+const FOG := Color(0.1, 0.16, 0.1)
+const FOG_DENSITY := 0.009
+## La luz de alrededor: verdosa, y cuánta (sobre la de la hora).
 const AMBIENT := Color(0.6, 0.85, 0.55)
+const AMBIENT_ENERGY := 1.05
 ## Cuánto sol pasa por las hojas (el resto lo tapan).
-const SUN := 0.45
+const SUN := 0.36
 
 
 ## Selva de lejos, alrededor de la tierra que rodea el río (el borde de tierra
@@ -510,131 +546,210 @@ func _take(grid: Dictionary, p: Vector2) -> void:
 	grid[k].append(p)
 
 
-## Haces de sol por los agujeros que de verdad quedan abiertos (que ninguna
-## otra copa tapa) y que caen sobre el río. Inclinados como viene el sol; de
-## noche, apenas (la luna).
-func _add_beams(course: Course, root: Node3D, holes: Array, rng: RandomNumberGenerator) -> void:
-	var sun: DirectionalLight3D = null
-	if course.get_parent():
-		sun = course.get_parent().get_node_or_null("Sun") as DirectionalLight3D
+## La luz que entra por las hojas: agujeros en el techo, cada pocos metros de
+## río, cada uno con su mancha de sol en el agua y su haz de luz. Los tres
+## salen de lo mismo: una máscara vista desde arriba con las manchas (ver
+## light_holes.gdshaderinc). El agua la pinta (así la mancha sigue las olas),
+## las hojas y la madera de la selva no se dibujan donde pasa esa luz (el
+## agujero queda justo arriba de la mancha, inclinado como viene el sol, y
+## por ahí se ve el cielo), y el haz baja por el agujero hasta la mancha, del
+## mismo ancho. De noche, apenas (la luna).
+func _add_light(course: Course, root: Node3D, rng: RandomNumberGenerator) -> void:
+	var main := course.get_parent()
+	var sun: DirectionalLight3D = main.get_node_or_null("Sun") as DirectionalLight3D if main else null
 	var down := Vector3(0.25, -1.0, 0.15).normalized()
 	var strength := 1.0
+	var tone := Color(1.0, 0.93, 0.72)
 	if sun:
 		down = -sun.global_transform.basis.z
 		strength = clampf(sun.light_energy, 0.0, 1.2)
-	if down.y > -0.3:
-		# Sol muy bajo: los haces irían casi acostados.
-		down = Vector3(down.x, -0.3, down.z).normalized()
-	# Los agujeros que de verdad quedan abiertos sobre el río: en todos, una
-	# mancha de sol en el agua; en algunos (separados), además un haz.
-	var open: Array[Vector2] = []
-	var picked: Array[Vector2] = []
-	for h in holes:
-		var p: Vector2 = h
-		if shaded(p) or not covers(p.x, p.y):
-			continue
-		if absf(course.track.locate_route(Vector3(p.x, 0.0, p.y)).y) > course.half_width + 10.0:
-			continue
-		var near_spot := false
-		for q in open:
-			if p.distance_to(q) < 6.0:
-				near_spot = true
-				break
-		if near_spot:
-			continue
-		open.append(p)
-		var near := false
-		for q in picked:
-			if p.distance_to(q) < 24.0:
-				near = true
-				break
-		if not near:
-			picked.append(p)
-	if picked.is_empty():
+		tone = tone * sun.light_color
+	if down.y > -0.45:
+		# Sol bajo: la luz igual baja bastante parada (si no, los agujeros
+		# quedarían muy lejos de su mancha).
+		down = Vector3(down.x, -0.45, down.z).normalized()
+	var slant := Vector2(down.x, down.z) / -down.y
+	# Dónde cae cada mancha (en el agua, sobre la pista o sus caminos).
+	var spots: Array = []
+	for route in _routes(course):
+		var pts: PackedVector2Array = route[0]
+		var closed: bool = route[1]
+		var n := pts.size()
+		var along := rng.randf_range(0.0, HOLE_STEP)
+		for i in range(1, n):
+			along += pts[i].distance_to(pts[i - 1])
+			if along < HOLE_STEP:
+				continue
+			along = rng.randf_range(-HOLE_STEP * 0.25, HOLE_STEP * 0.25)
+			var a := pts[i - 1]
+			var b := pts[(i + 1) % n] if closed or i < n - 1 else pts[i]
+			var t := (b - a).normalized()
+			var p := pts[i] + Vector2(-t.y, t.x) * rng.randf_range(-1.0, 1.0) * maxf(course.half_width - 4.0, 0.0)
+			if not covers(p.x, p.y):
+				continue
+			var near := false
+			for q in spots:
+				if p.distance_to(q[0]) < HOLE_STEP * 0.6:
+					near = true
+					break
+			if near:
+				continue
+			# Cada claro distinto: casi siempre uno mediano; a veces uno finito,
+			# uno ancho o un grupo de dos o tres finitos juntos.
+			var roll := rng.randf()
+			if roll < 0.2:
+				spots.append([p, rng.randf_range(1.1, 1.6)])
+			elif roll < 0.35:
+				spots.append([p, rng.randf_range(3.4, 4.2)])
+			elif roll < 0.55:
+				var turn := rng.randf() * TAU
+				for k in rng.randi_range(2, 3):
+					var q2 := p + Vector2.RIGHT.rotated(turn + k * 2.1 + rng.randf_range(-0.4, 0.4)) * rng.randf_range(1.8, 3.2) * float(k > 0)
+					spots.append([q2, rng.randf_range(0.9, 1.5)])
+			else:
+				spots.append([p, rng.randf_range(HOLE_SIZE.x, HOLE_SIZE.y)])
+	if spots.is_empty():
 		return
+	# Cada haz baja un poco distinto (las hojas desvían la luz): unos grados
+	# para cualquier lado de la dirección del sol.
+	var dirs: Array[Vector3] = []
+	for sp in spots:
+		var axis := down.cross(Vector3.UP if absf(down.y) < 0.99 else Vector3.RIGHT).normalized().rotated(down, rng.randf() * TAU)
+		dirs.append(down.rotated(axis, deg_to_rad(rng.randf_range(0.0, BEAM_SPREAD))))
+	# La máscara: cada mancha es un círculo y un par más chicos corridos (así
+	# el agujero no es redondo perfecto); 1 en el medio y 0 en el borde.
+	var lo: Vector2 = spots[0][0]
+	var hi: Vector2 = spots[0][0]
+	for sp in spots:
+		lo = lo.min(sp[0])
+		hi = hi.max(sp[0])
+	lo -= Vector2.ONE * (HOLE_SIZE.y * 1.6)
+	hi += Vector2.ONE * (HOLE_SIZE.y * 1.6)
+	var size := hi - lo
+	var texel := clampf(maxf(size.x, size.y) / 1024.0, 0.35, 2.0)
+	var w := int(ceil(size.x / texel))
+	var h := int(ceil(size.y / texel))
+	var img := Image.create(w, h, false, Image.FORMAT_L8)
+	var data := PackedByteArray()
+	data.resize(w * h)
+	for i in spots.size():
+		var c: Vector2 = spots[i][0]
+		var r: float = spots[i][1]
+		var blobs := [[c, r]]
+		for k in 2:
+			var dir := Vector2.RIGHT.rotated(rng.randf() * TAU)
+			blobs.append([c + dir * r * rng.randf_range(0.35, 0.55), r * rng.randf_range(0.55, 0.75)])
+		# Si este haz baja un poco torcido, el agujero lo sigue por las hojas
+		# (en la máscara, eso es correrse un poco por cada metro de altura).
+		var own := Vector2(dirs[i].x, dirs[i].z) / -dirs[i].y
+		for f in [ceiling, ceiling + 4.0, ceiling + 8.0]:
+			blobs.append([c + (slant - own) * f, r * 0.85])
+		for bl in blobs:
+			_stamp(data, w, h, ((bl[0] as Vector2) - lo) / texel, (bl[1] as float) / texel)
+	img.set_data(w, h, false, Image.FORMAT_L8, data)
+	_light_mask = img
+	_light_rect = Rect2(lo, Vector2(w * texel, h * texel))
+	_light_slant = slant
+	var params := {
+		"light_holes": ImageTexture.create_from_image(img),
+		"light_holes_rect": Vector4(lo.x, lo.y, w * texel, h * texel),
+		"light_holes_slant": slant,
+		"light_holes_from": ceiling - 1.0,
+	}
+	JungleModels.set_light_holes(self, params)
+	root.tree_exiting.connect(JungleModels.clear_light_holes.bind(self))
+	var water := main.get_node_or_null("Water") as Water if main else null
+	if water and water.shader_material():
+		var wm := water.shader_material()
+		for k in params:
+			wm.set_shader_parameter(k, params[k])
+		var spot := tone * SPOT_LIGHT * strength
+		wm.set_shader_parameter("light_spot", Vector3(spot.r, spot.g, spot.b))
+	# Los haces: de la mancha para arriba, hacia el sol, hasta adentro de las
+	# hojas (pasan por el agujero). Del ancho del agujero (lo de la máscara
+	# que pasa de 0,5: un poco menos que el círculo grande).
+	# Cada uno con su brillo (unos apenas se ven, otros fuertes) y su ritmo
+	# (ver sunbeam.gdshader).
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = _beam_mesh(0.07 * strength)
-	mm.instance_count = picked.size()
-	var top_y := ceiling + 1.0
-	var length := top_y / -down.y
-	for i in picked.size():
-		var p := picked[i]
-		var y := -down
-		var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
-		var z := x.cross(y)
-		var w := rng.randf_range(0.8, 1.3)
-		var basis := Basis(x * w, y * length, z * w)
-		mm.set_instance_transform(i, Transform3D(basis, Vector3(p.x, top_y, p.y) + down * length))
+	mm.use_colors = true
+	mm.mesh = _beam_mesh(BEAM_LIGHT * strength, tone)
+	mm.instance_count = spots.size()
+	var top_y := ceiling + BEAM_INTO_LEAVES
+	for i in spots.size():
+		var c: Vector2 = spots[i][0]
+		var r: float = spots[i][1] * 0.72 * rng.randf_range(0.9, 1.0)
+		var up := -dirs[i]
+		var x := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+		var z := x.cross(up)
+		var beam := Transform3D(Basis(x * r, up * (top_y / up.y), z * r), Vector3(c.x, 0.0, c.y))
+		mm.set_instance_transform(i, beam)
+		_beam_xforms.append(beam)
+		# Los finitos, más tenues; los anchos, más fuertes (y todos, distintos).
+		var k := clampf(r / 2.0, 0.55, 1.2) * rng.randf_range(0.45, 1.25)
+		mm.set_instance_color(i, Color(k, k, k, 1.0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Sunbeams"
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mmi)
-	_beams = picked.size()
-	# Donde cae cada haz, una mancha de sol en el agua (también lejos, donde
-	# ya no llegan las sombras de verdad).
-	var spots := MultiMesh.new()
-	spots.transform_format = MultiMesh.TRANSFORM_3D
-	spots.mesh = _spot_mesh(0.22 * strength)
-	spots.instance_count = open.size()
-	for i in open.size():
-		var p := open[i] + Vector2(down.x, down.z) * length
-		var s := rng.randf_range(1.0, 1.5)
-		spots.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(s * 1.4, 1.0, s)).rotated(Vector3.UP, rng.randf() * TAU), Vector3(p.x, 0.12, p.y)))
-	var smi := MultiMeshInstance3D.new()
-	smi.name = "SunSpots"
-	smi.multimesh = spots
-	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(smi)
+	_beams = spots.size()
 
 
-## Una mancha de sol en el agua: un círculo de 3 m que se apaga hacia el borde.
-func _spot_mesh(alpha: float) -> ArrayMesh:
+## Cada cuántos metros de río hay un agujero de luz, y de qué radio es su
+## mancha (m; el agujero y el haz son un poco más angostos).
+const HOLE_STEP := 21.0
+const HOLE_SIZE := Vector2(2.4, 3.3)
+## Cuánto aclara la mancha del agua y cuánto se ve el haz (con sol de día).
+const SPOT_LIGHT := 0.42
+const BEAM_LIGHT := 0.08
+## Cuánto entra el haz en las hojas (m arriba del techo).
+const BEAM_INTO_LEAVES := 6.0
+## Cuánto se puede torcer cada haz de la dirección del sol (grados).
+const BEAM_SPREAD := 3.5
+
+const BEAM_SHADER := preload("res://world/pieces/lib/sunbeam.gdshader")
+
+
+## Una mancha en la máscara: un círculo de radio `r` (en texels) en `c`, 1 en
+## el medio y 0 en el borde (se queda con el más alto donde se pisan).
+func _stamp(data: PackedByteArray, w: int, h: int, c: Vector2, r: float) -> void:
+	for y in range(maxi(0, int(c.y - r)), mini(h, int(c.y + r) + 2)):
+		for x in range(maxi(0, int(c.x - r)), mini(w, int(c.x + r) + 2)):
+			var d2 := (Vector2(x + 0.5, y + 0.5) - c).length_squared() / (r * r)
+			if d2 >= 1.0:
+				continue
+			var v := int((1.0 - d2) * 255.0)
+			var i := y * w + x
+			if v > data[i]:
+				data[i] = v
+
+
+## Un haz de luz: un cono abierto, de radio 1,25 abajo (y = 0, en el agua) a 1
+## arriba (y = 1, en las hojas), que se apaga hacia abajo y en las puntas.
+func _beam_mesh(alpha: float, tone: Color) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sides := 12
-	var center := Color(1.0, 0.95, 0.75, alpha)
-	var rim := Color(1.0, 0.95, 0.75, 0.0)
-	for k in sides:
-		var a0 := TAU * k / sides
-		var a1 := TAU * (k + 1) / sides
-		for v in [[Vector3.ZERO, center], [Vector3(cos(a1), 0.0, sin(a1)) * 3.0, rim], [Vector3(cos(a0), 0.0, sin(a0)) * 3.0, rim]]:
-			st.set_color(v[1])
-			st.add_vertex(v[0])
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
-	return st.commit()
-
-
-## Un haz de luz: un cono abierto de 1 de alto (de y = 0, en el agua, a y = 1,
-## en las hojas), que se apaga hacia abajo y en los bordes.
-func _beam_mesh(alpha: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sides := 10
-	for k in sides:
-		var a0 := TAU * k / sides
-		var a1 := TAU * (k + 1) / sides
-		var b0 := Vector3(cos(a0) * 2.6, 0.0, sin(a0) * 2.6)
-		var b1 := Vector3(cos(a1) * 2.6, 0.0, sin(a1) * 2.6)
-		var t0 := Vector3(cos(a0) * 1.5, 1.0, sin(a0) * 1.5)
-		var t1 := Vector3(cos(a1) * 1.5, 1.0, sin(a1) * 1.5)
-		var top := Color(1.0, 0.93, 0.72, alpha)
-		var bottom := Color(1.0, 0.93, 0.72, alpha * 0.15)
-		for v in [[b0, bottom], [t0, top], [t1, top], [b0, bottom], [t1, top], [b1, bottom]]:
-			st.set_color(v[1])
-			st.add_vertex(v[0])
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Anillos: abajo (casi nada), un poco más arriba (lo más fuerte) y arriba
+	# (se apaga adentro de las hojas).
+	var rings := [[0.0, 1.25, 0.25], [0.35, 1.15, 0.8], [0.8, 1.05, 1.0], [1.0, 1.0, 0.0]]
+	for j in rings.size() - 1:
+		var r0: Array = rings[j]
+		var r1: Array = rings[j + 1]
+		for k in sides:
+			var a0 := TAU * k / sides
+			var a1 := TAU * (k + 1) / sides
+			var b0 := Vector3(cos(a0) * r0[1], r0[0], sin(a0) * r0[1])
+			var b1 := Vector3(cos(a1) * r0[1], r0[0], sin(a1) * r0[1])
+			var t0 := Vector3(cos(a0) * r1[1], r1[0], sin(a0) * r1[1])
+			var t1 := Vector3(cos(a1) * r1[1], r1[0], sin(a1) * r1[1])
+			var cb := Color(tone.r, tone.g, tone.b, alpha * float(r0[2]))
+			var ct := Color(tone.r, tone.g, tone.b, alpha * float(r1[2]))
+			for v in [[b0, cb], [t0, ct], [t1, ct], [b0, cb], [t1, ct], [b1, cb]]:
+				st.set_color(v[1])
+				st.add_vertex(v[0])
+	var mat := ShaderMaterial.new()
+	mat.shader = BEAM_SHADER
 	st.set_material(mat)
 	return st.commit()

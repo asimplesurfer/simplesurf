@@ -1136,25 +1136,51 @@ func _test_jungle_canopy() -> void:
 	_check(canopy.tree_count() > 60 and shaded > n * 0.85,
 		"los árboles de las orillas tapan el cielo de la pista (%d árboles, %d%% tapado)" % [canopy.tree_count(), 100 * shaded / n])
 	_check(canopy.beam_count() > 0, "por los agujeros entran haces de sol (%d)" % canopy.beam_count())
+	# Cada haz baja por un agujero de verdad: donde las hojas lo cruzan, la
+	# máscara de agujeros dice que ahí no hay hojas (ver light_holes.gdshaderinc),
+	# y las hojas y la madera de la selva usan esa máscara.
+	var holes := JungleModels.light_holes()
+	var beams := canopy.beam_transforms()
+	var open_beams := 0
+	if not holes.is_empty():
+		for xf in beams:
+			var ok := true
+			# Por el medio del haz, desde el techo hasta donde entra en las hojas.
+			for f in [canopy.ceiling, canopy.ceiling + 3.0, canopy.ceiling + 5.5]:
+				var at: Vector3 = xf.origin + xf.basis.y * (f / xf.basis.y.y)
+				if canopy.light_at(at) <= 0.5:
+					ok = false
+			if ok:
+				open_beams += 1
+	_check(beams.size() == canopy.beam_count() and open_beams == beams.size(),
+		"cada haz de sol baja por un agujero de las hojas (%d de %d)" % [open_beams, beams.size()])
+	var leaf_mat := JungleModels.leaf_material()
+	var water_mat := (m.get_node("Water") as Water).shader_material()
+	_check(not holes.is_empty() and leaf_mat.get_shader_parameter("light_holes_rect") == holes.light_holes_rect
+		and JungleModels.bark_material().get_shader_parameter("light_holes_rect") == holes.light_holes_rect,
+		"las hojas y la madera de la selva se abren donde pasa la luz")
+	_check(water_mat.get_shader_parameter("light_holes_rect") == holes.get("light_holes_rect") and (water_mat.get_shader_parameter("light_spot") as Vector3).length() > 0.05,
+		"las manchas de sol están pintadas en el agua (siguen las olas)")
+	# Entre los troncos no se ve el horizonte: el cielo de abajo es la bruma de la selva.
+	var sky_mat := ((m.get_node("WorldEnvironment") as WorldEnvironment).environment.sky.sky_material as ShaderMaterial)
+	_check(sky_mat.get_shader_parameter("forest") == 1.0, "bajo el techo, el horizonte es bruma de selva")
 	# Sobre el agua de la pista, nada del techo más abajo de donde llega la
 	# cámara en el salto más alto (el surfista hasta ceiling - CLEAR, la
 	# cámara 2,7 m más arriba).
 	var lowest := INF
-	var root3d := course.get_node("JungleCanopy")
-	for mmi in root3d.get_children():
-		# Los haces y las manchas de sol son luz (se atraviesan).
-		if not (mmi is MultiMeshInstance3D) or String(mmi.name).begins_with("Sun"):
-			continue
-		var mm := (mmi as MultiMeshInstance3D).multimesh
-		var verts := PackedVector3Array()
-		for sfc in mm.mesh.get_surface_count():
-			verts.append_array(mm.mesh.surface_get_arrays(sfc)[Mesh.ARRAY_VERTEX])
-		for k in mm.instance_count:
-			var xf := mm.get_instance_transform(k)
-			for vi in range(0, verts.size(), 5):
+	var checked := 0
+	for tree in canopy.placed_trees():
+		var xf: Transform3D = tree[1]
+		for part in tree[0]:
+			if part == null:
+				continue
+			var verts: PackedVector3Array = (part as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for vi in range(0, verts.size(), 3):
 				var v := xf * verts[vi]
+				checked += 1
 				if v.y < canopy.ceiling - 3.0 and absf(course.track.locate_route(v).y) < course.half_width:
 					lowest = minf(lowest, v.y)
+	_check(checked > 10000, "se revisan los árboles del techo (%d puntos)" % checked)
 	var cam_top := canopy.ceiling - JungleCanopyPiece.CLEAR + 2.7
 	_check(lowest > cam_top, "nada del techo baja hasta la cámara sobre la pista (lo más bajo: %.1f m; la cámara llega a %.1f)" % [minf(lowest, 99.0), cam_top])
 	# Aunque algo lo lance fuerte, no sube más que el techo.
@@ -1176,6 +1202,8 @@ func _test_jungle_canopy() -> void:
 	_check(canopy.blocks_track(PackedVector2Array([Vector2(p.x, p.z)])) == null, "el techo no tapa la pista (se pasa por abajo)")
 	m.queue_free()
 	await process_frame
+	_check(JungleModels.light_holes().is_empty() and JungleModels.leaf_material().get_shader_parameter("light_holes_rect") == Vector4.ZERO,
+		"al irse del mapa, los agujeros de luz no quedan en la selva de otros mapas")
 
 
 ## En ningún mapa hay tierra sobre la pista ni sobre sus caminos alternativos

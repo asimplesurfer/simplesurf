@@ -10,10 +10,11 @@ Genera en assets/models/jungle/:
   (0, 0, 0) y el río hacia +x. La copa queda arriba de CEILING (lo más bajo
   de las hojas sobre el agua) y sobre el agua no hay nada más abajo que
   CEILING - CLEAR_BELOW (la cámara en el salto más alto no lo toca).
-- canopy.json: de cada uno, su largo, dónde tapa el cielo (masas de hojas)
-  y dónde deja agujeros (por ahí entra el sol).
-- tree_giant_<v>, tree_round_<v>, tree_small_<v>: los árboles de las
-  orillas de selva (JungleBankPiece).
+- canopy.json: de cada uno, su largo y dónde tapa el cielo (masas de
+  hojas). La copa es cerrada: los agujeros por donde entra el sol los abre
+  el juego (ver JungleCanopyPiece).
+- tree_giant_<v>, tree_round_<v>: los árboles de las orillas de selva
+  (JungleBankPiece).
 - fern_<v>, big_leaves_<v>: helechos y plantas de hojas grandes.
 - far_tree_<v>, far_wall_<v>: la selva de lejos (alrededor del mapa).
 
@@ -22,10 +23,11 @@ las copas, con color por vértice) y "leaves" (tarjetas de hojas con la
 textura, recortadas, con color por vértice). El juego les pone sus propios
 materiales (ver world/pieces/lib/jungle_models.gd).
 
-Cómo se ven bien las copas: cada masa de hojas es un relleno oscuro y,
-encima, muchas tarjetas con racimos de hojas dibujados; las tarjetas llevan
-la normal de la masa (como si fuera una bola), así la luz las pinta como un
-volumen suave y no como papelitos sueltos.
+Cómo se ven bien las copas: cada masa de hojas es un relleno (del mismo
+verde que las hojas, así no se ve como un bloque aparte) y, encima, muchas
+tarjetas con racimos de hojas; las tarjetas llevan la normal de la masa
+(como si fuera una bola), así la luz las pinta como un volumen suave y no
+como papelitos sueltos.
 
 Ejes: en Blender x = hacia el río, y = a lo largo del río, z = arriba. En el
 .glb (y en Godot) queda x = hacia el río, y = arriba, z = a lo largo.
@@ -66,7 +68,10 @@ BROAD, SMALL, FERN, HEART = 0, 1, 2, 3
 BARK_DARK = (0.18, 0.13, 0.09)
 BARK_LIGHT = (0.33, 0.25, 0.18)
 MOSS = (0.24, 0.36, 0.14)
-CORE = (0.13, 0.27, 0.09)
+# El relleno de las copas: el verde de la textura de las hojas como se ve en
+# el juego (las tarjetas lo oscurecen un poco con su tinte), así se confunde
+# con ellas y no se ve como un bloque oscuro.
+CORE = tuple(sum(g[i] for g in leaves.GREENS) / len(leaves.GREENS) / 255 * 0.88 for i in range(3))
 
 
 def lin(c):
@@ -223,7 +228,7 @@ def ellipsoid_normal(q, c, r):
 
 
 def clump(b, c, r, cards, size, tiles, tint, rng, min_z=None, core=True, under=0.65):
-    """Una masa de hojas: un relleno oscuro (para que no se vea a través) y
+    """Una masa de hojas: un relleno (para que no se vea a través) y
     `cards` tarjetas de hojas sobre su superficie, con la normal de la masa.
     Abajo más oscuras (`under`). Ninguna punta baja de `min_z`."""
     c = Vector(c)
@@ -231,7 +236,7 @@ def clump(b, c, r, cards, size, tiles, tint, rng, min_z=None, core=True, under=0
     if core:
         # El relleno: un icosaedro (20 caras; queda tapado por las hojas).
         pts, faces, _ = ico()
-        rc = r * 0.62
+        rc = r * 0.58
         for f in faces:
             q = [c + Vector((pts[i].x * rc.x, pts[i].y * rc.y, max(pts[i].z, -0.7) * rc.z)) for i in f]
             if min_z is not None:
@@ -330,7 +335,7 @@ def canopy_tree(seed, reach):
     top = Vector((min(reach * rng.uniform(0.1, 0.2), TRUNK_REACH), rng.uniform(-2, 2), C * rng.uniform(0.9, 0.95)))
     tube(b, [(0, 0, -0.6), (0.3, 0, C * 0.3), (top.x * 0.55, top.y * 0.5, C * 0.62), top], [r * 1.4, r * 1.0, r * 0.8, r * 0.6], 7, rng, sub=2)
     roots(b, r, 4, rng, spread=3.1)
-    clumps, gaps = [], []
+    clumps = []
     # Ramas que cruzan por arriba del agua, en abanico; suben enseguida.
     limbs = 4
     tips = []
@@ -345,7 +350,8 @@ def canopy_tree(seed, reach):
         f = mid + (tip - mid) * 0.3
         side = Vector((rng.uniform(-1, 1) * 3, rng.choice([-1, 1]) * rng.uniform(3, 5), rng.uniform(0.8, 2.0)))
         tube(b, [f, f + side * 0.5 + Vector((0, 0, 0.4)), f + side], [r * 0.18, r * 0.12, r * 0.06], 4, rng, sub=1)
-    # Copa sobre el agua: masas de hojas en grilla, con agujeros entre algunas.
+    # Copa sobre el agua: masas de hojas en grilla (cerrada: los agujeros por
+    # donde entra el sol los abre el juego, justo donde baja cada haz).
     step = 9.8
     nx = max(math.ceil(reach * 1.05 / step), 2)
     ny = max(math.ceil(HALF_SPAN * 2 / step), 2)
@@ -353,9 +359,6 @@ def canopy_tree(seed, reach):
         for j in range(ny):
             x = reach * 1.05 * (i + 0.5) / nx + rng.uniform(-1.5, 1.5)
             y = -HALF_SPAN + HALF_SPAN * 2 * (j + 0.5) / ny + rng.uniform(-1.5, 1.5)
-            if rng.random() < 0.14 and x > TRUNK_REACH + 2:
-                gaps.append((x, y))
-                continue
             rad = Vector((rng.uniform(6.2, 8.0), rng.uniform(6.2, 8.0), rng.uniform(2.8, 3.6)))
             c = Vector((x, y, C + 0.6 + rad.z * 0.62 + rng.uniform(0.0, 1.6)))
             clump(b, c, rad, 17, (3.4, 4.6), [SMALL, SMALL, BROAD], green(rng), rng, min_z=C)
@@ -389,23 +392,21 @@ def canopy_tree(seed, reach):
             vine(b, (rng.uniform(TRUNK_REACH + 1.5, reach), rng.uniform(-HALF_SPAN, HALF_SPAN), C + 0.9), rng.uniform(0.4, 1.4), rng)
     low = b.lowest_over_water(WATER_FROM)
     assert low >= C - CLEAR_BELOW - 0.01, f"canopy {seed}: algo baja a {low:.2f} sobre el agua"
-    return b, clumps, gaps
+    return b, clumps
 
 
 def bank_tree(seed, kind):
     """Árbol de la orilla de selva: "giant" (alto y finito, copa ancha y chata
-    arriba, con lianas), "round" (mediano, copa redonda) o "small" (bajito y
-    tupido)."""
+    arriba, con lianas) o "round" (mediano, copa redonda)."""
     rng = random.Random(seed)
     b = Builder()
-    h = {"giant": 23.0, "round": 13.0, "small": 6.2}[kind]
+    h = {"giant": 23.0, "round": 13.0}[kind]
     r = h * (0.03 if kind == "giant" else 0.045)
     bend = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), 0)) * h * 0.05
     top = Vector((bend.x, bend.y, h * (0.8 if kind == "giant" else 0.6)))
-    tube(b, [(0, 0, -0.4), (bend.x * 0.3, bend.y * 0.3, top.z * 0.5), top], [r * 1.3, r * 0.85, r * 0.5], 7 if kind != "small" else 5, rng)
-    if kind != "small":
-        roots(b, r, 5 if kind == "giant" else 3, rng, spread=3.4, height=4.5)
-    crown_r = h * (0.3 if kind == "giant" else 0.3 if kind == "round" else 0.42)
+    tube(b, [(0, 0, -0.4), (bend.x * 0.3, bend.y * 0.3, top.z * 0.5), top], [r * 1.3, r * 0.85, r * 0.5], 7, rng)
+    roots(b, r, 5 if kind == "giant" else 3, rng, spread=3.4, height=4.5)
+    crown_r = h * 0.3
     branches = 4 if kind == "giant" else 3
     centers = []
     for k in range(branches):
@@ -417,7 +418,7 @@ def bank_tree(seed, kind):
         centers.append(end)
     flat = 0.45 if kind == "giant" else 0.7
     center = top + Vector((0, 0, crown_r * (0.18 if kind == "giant" else 0.35)))
-    count = {"giant": 6, "round": 5, "small": 3}[kind]
+    count = {"giant": 6, "round": 5}[kind]
     tiles = [BROAD, SMALL] if kind == "giant" else [SMALL, SMALL, BROAD]
     for k in range(count):
         if k < len(centers):
@@ -427,7 +428,7 @@ def bank_tree(seed, kind):
             c = center + Vector((math.cos(a), math.sin(a), 0)) * crown_r * rng.uniform(0.15, 0.55) + Vector((0, 0, rng.uniform(-0.1, 0.25) * crown_r * flat))
         w = crown_r * rng.uniform(0.5, 0.68)
         rad = Vector((w, w * rng.uniform(0.85, 1.1), w * flat * rng.uniform(0.85, 1.1)))
-        clump(b, c, rad, {"giant": 22, "round": 18, "small": 16}[kind], (w * 0.45, w * 0.7), tiles, green(rng), rng)
+        clump(b, c, rad, {"giant": 22, "round": 18}[kind], (w * 0.45, w * 0.7), tiles, green(rng), rng)
     if kind == "giant":
         for k in range(5):
             a = rng.uniform(0, math.tau)
@@ -542,17 +543,16 @@ def main():
     report = []
     for reach in CANOPY_REACHES:
         for v in range(2):
-            b, clumps, gaps = canopy_tree(1000 + reach * 10 + v, reach)
+            b, clumps = canopy_tree(1000 + reach * 10 + v, reach)
             name = f"canopy_{reach}_{v}"
             report.append((name, export(b, name)))
             info["models"].append({
                 "name": name, "reach": reach,
                 "clumps": [to_game(c) + [round(r.x, 2), round(r.z, 2), round(r.y, 2)] for c, r in clumps],
-                "gaps": [to_game((x, y, CEILING)) for x, y in gaps],
             })
     with open(os.path.join(OUT, "canopy.json"), "w") as f:
         json.dump(info, f, indent=1)
-    for kind, count in (("giant", 2), ("round", 3), ("small", 3)):
+    for kind, count in (("giant", 2), ("round", 3)):
         for v in range(count):
             name = f"tree_{kind}_{v}"
             report.append((name, export(bank_tree(2000 + v * 17 + len(kind), kind), name)))
