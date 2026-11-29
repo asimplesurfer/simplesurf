@@ -5,7 +5,9 @@ extends SceneTree
 ## Uso (con pantalla, o con xvfb-run):
 ##   godot --path . --rendering-driver opengl3 --script res://tools/shot_pause.gd -- carpeta [dia|atardecer|noche] [sol|tormenta] [mapa] [jugadores] [video]
 ## Deja en la carpeta: pausa_0_juego.png, pausa_1_abriendo.png,
-## pausa_2_abierta.png, pausa_3_fondo.png (sin el panel) y pausa_4_cerrando.png.
+## pausa_2_abierta.png, pausa_5_reiniciar.png y pausa_6_volumen.png (la
+## píldora en otras opciones), pausa_3_fondo.png (sin el menú) y
+## pausa_4_cerrando.png.
 ##
 ## Con "video" (y --fixed-fps 30), guarda cuadro por cuadro ~9 s: el juego,
 ## abrir la pausa, el fondo moviéndose (sin el panel a la mitad) y cerrarla.
@@ -58,6 +60,17 @@ func _run() -> void:
 	for i in 20:
 		await process_frame
 	await _shot(out.path_join("pausa_2_abierta.png"))
+	# La píldora en otras opciones: "Reiniciar" y la barra de la música.
+	var restart := menu.get_node("Menu").find_child("Reiniciar", true, false) as Control
+	if restart:
+		restart.grab_focus()
+		for i in 30:
+			await process_frame
+		await _shot(out.path_join("pausa_5_reiniciar.png"))
+	menu.music_slider.grab_focus()
+	for i in 30:
+		await process_frame
+	await _shot(out.path_join("pausa_6_volumen.png"))
 	(menu.get_node("Menu") as Control).visible = false
 	await _shot(out.path_join("pausa_3_fondo.png"))
 	(menu.get_node("Menu") as Control).visible = true
