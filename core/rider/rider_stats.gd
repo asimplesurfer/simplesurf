@@ -51,6 +51,11 @@ extends Resource
 @export var wave_launch_boost: float = 1.12
 ## Multiplicador de giro en el aire.
 @export var air_turn_factor: float = 0.5
+## Apretando abajo en el aire: cae más rápido. Aceleración hacia abajo que se
+## suma a la gravedad (m/s²; si iba subiendo, frena la subida enseguida)...
+@export var dive_accel: float = 45.0
+## ...hasta esta velocidad de caída (m/s; después sigue solo la gravedad).
+@export var dive_max_speed: float = 20.0
 
 @export_group("Truco")
 ## Tiempo manteniendo A en el aire antes de que empiece a girar la tabla (s).

@@ -205,6 +205,9 @@ var trick_releasing: bool = false
 ## Trucos LIMPIO_JUSTO: segundos que le faltan para acomodarse después de
 ## cortar un truco a la mitad (mientras, no puede empezar otro).
 var trick_recover: float = 0.0
+## Apretando abajo en el aire: cae más rápido (ver update_air). Lo pone el
+## estado del aire.
+var diving: bool = false
 ## Lado del derrape: -1 izquierda, 1 derecha, 0 sin derrapar.
 var drift_side: int = 0
 ## Entrada del frame actual (la leen los estados al entrar).
@@ -899,7 +902,19 @@ func crest_soon() -> bool:
 ## Segundos hasta tocar el agua si sigue cayendo así (estimado, agua quieta).
 func time_to_land() -> float:
 	var above := maxf(position.y - water_height(), 0.0)
-	return (vertical_speed + sqrt(vertical_speed * vertical_speed + 2.0 * stats.gravity * above)) / stats.gravity
+	var g := stats.gravity
+	var v := vertical_speed
+	if diving and v > -stats.dive_max_speed:
+		# Cayendo rápido: primero acelera más (gravedad + dive_accel) hasta
+		# dive_max_speed; después, solo la gravedad.
+		var a := g + stats.dive_accel
+		var t1 := (v + stats.dive_max_speed) / a
+		var left := above + v * t1 - 0.5 * a * t1 * t1
+		if left <= 0.0:
+			return (v + sqrt(v * v + 2.0 * a * above)) / a
+		var vm := stats.dive_max_speed
+		return t1 + (-vm + sqrt(vm * vm + 2.0 * g * left)) / g
+	return (v + sqrt(v * v + 2.0 * g * above)) / g
 
 
 ## Segundos hasta tocar el agua mirando el agua de verdad: sigue el vuelo
@@ -918,7 +933,7 @@ func time_to_land_ahead(max_t: float = 3.0) -> float:
 	var t := 0.0
 	while t < max_t:
 		t += dt
-		vy -= stats.gravity * dt
+		vy = _air_fall(vy, dt)
 		y += vy * dt
 		var p := position + f * t
 		if y <= water.height_ahead(p.x, p.z, t) + BODY_IN_WATER:
@@ -979,7 +994,7 @@ func pop_speed(speed: float) -> float:
 
 ## Mueve en el aire. Devuelve true cuando toca el agua.
 func update_air(delta: float) -> bool:
-	vertical_speed -= stats.gravity * delta
+	vertical_speed = _air_fall(vertical_speed, delta)
 	position.y += vertical_speed * delta
 	var h := water_height()
 	# Toca el agua al bajar. En el saltito, también si una ola lo alcanza
@@ -995,6 +1010,15 @@ func update_air(delta: float) -> bool:
 			hard_landed.emit(clampf((impact - HARD_LAND_SPEED) / 12.0, 0.15, 1.0))
 		return true
 	return false
+
+
+## Velocidad vertical después de `delta` en el aire: la gravedad y, si está
+## apretando abajo, la caída rápida.
+func _air_fall(vy: float, delta: float) -> float:
+	vy -= stats.gravity * delta
+	if diving and vy > -stats.dive_max_speed:
+		vy = maxf(vy - stats.dive_accel * delta, -stats.dive_max_speed)
+	return vy
 
 
 ## Multiplicador del nitro que se gana por el handicap.

@@ -39,6 +39,7 @@ Ojo: ese zip no funciona con doble clic en `index.html`, necesita un servidor we
 | Girar | A / D (o flechas) | Stick o cruceta |
 | Saltar · truco (en el aire, mantener) | Espacio | Botón de abajo (A / ✕) |
 | Derrapar (mantener) | S | Botón izquierdo (X / □) o RB |
+| Caer rápido (en el aire, mantener abajo) | S (o flecha abajo) | Stick o cruceta hacia abajo (el botón de derrape no) |
 | Turbo (tocar: una ráfaga) | E | Botón derecho (B / ○) |
 | Levantarse (spamear) | Espacio | Botón de abajo |
 | Mirar atrás (mantener) | Q | Gatillo izquierdo (LT / L2) |
@@ -90,6 +91,10 @@ Si el teclado no responde, haz clic dentro del juego.
   (hasta ~70 ms antes o ~100 ms después) es **limpio**. Soltar en otro momento te deja
   desequilibrado un ratito (0,2 a 0,45 s): si caés así, es **justo** (perdés velocidad y
   parte del nitro).
+- **Caer rápido:** en el aire, abajo te lleva hacia el agua mucho más rápido (si ibas subiendo,
+  frena la subida enseguida): para pasar abajo del techo de un arco o no quedar en el derrape
+  de otro. Menos tiempo en el aire, menos trucos. Si venías con abajo apretado desde antes de
+  saltar (derrapando con S), hay que soltarlo y volver a apretarlo en el aire.
 - **Derrape:** tabla de costado, frena y tira una cortina de agua hacia atrás que hace caer a quien esté detrás.
 - **Rebufo:** yendo por la estela de otro (el recorrido que dejó sobre el agua, con sus
   curvas, mientras no se disolvió: unos 2,6 s, y se va abriendo), la velocidad sube de a

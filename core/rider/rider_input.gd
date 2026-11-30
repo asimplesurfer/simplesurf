@@ -13,6 +13,9 @@ var jump_pressed: bool = false
 var trick: bool = false
 ## Botón de derrape mantenido.
 var drift: bool = false
+## Abajo mantenido (stick o cruceta hacia abajo, S o flecha abajo; no el botón
+## de derrape del mando): en el aire, cae más rápido.
+var dive: bool = false
 ## Botón B mantenido (turbo). Todavía no se usa.
 var turbo: bool = false
 ## Cuántas veces se pulsó A desde el frame anterior (para levantarse spameando).
