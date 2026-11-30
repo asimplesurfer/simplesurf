@@ -89,9 +89,7 @@ Si el teclado no responde, haz clic dentro del juego.
   Cada x del contador (×1, ×2...) suena un **"cling"** que sube de tono: soltar en el cling
   (hasta ~70 ms antes o ~100 ms después) es **limpio**. Soltar en otro momento te deja
   desequilibrado un ratito (0,2 a 0,45 s): si caés así, es **justo** (perdés velocidad y
-  parte del nitro). En el HUD, el anillo del contador se va dibujando con cada tiempo
-  (como un reloj): al cerrarse suena el cling y se aleja como una onda (soltá ahí). A medio
-  dibujar todavía no terminaste; si volvió a arrancar, ya empezaste otro.
+  parte del nitro).
 - **Derrape:** tabla de costado, frena y tira una cortina de agua hacia atrás que hace caer a quien esté detrás.
 - **Rebufo:** yendo por la estela de otro (el recorrido que dejó sobre el agua, con sus
   curvas, mientras no se disolvió: unos 2,6 s, y se va abriendo), la velocidad sube de a
