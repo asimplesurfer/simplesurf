@@ -825,6 +825,54 @@ func _test_tropical_island() -> void:
 		"puntos de fiesta (%d) y la gente sabe dónde están los surfistas" % parties)
 	_check(spots > 4 and far_from_shore == 0 and crowd_meshes <= 2 * (BeachCrowd.STANDING + BeachCrowd.SITTING + 5),
 		"público en la orilla que da a la pista (%d cosas, %d lejos del agua, %d mallas)" % [spots, far_from_shore, crowd_meshes])
+	# Nada del público encima de una piedra, y la gente parada no se toca (con
+	# las manos arriba no le pega en la cabeza al de al lado).
+	var on_stone := 0
+	var too_close := 0
+	var stand_room: float = TropicalIslandPiece.CROWD_ROOM["stand"]
+	for p in parts:
+		for k in p._crowd_spots.size():
+			var q: Vector2 = p._crowd_spots[k]
+			for stone in p._stones:
+				if (stone[0] as Vector2).distance_to(q) < float(stone[1]) + p._crowd_room[k]:
+					on_stone += 1
+			for j in range(k + 1, p._crowd_spots.size()):
+				if p._crowd_room[k] == stand_room and p._crowd_room[j] == stand_room \
+						and q.distance_to(p._crowd_spots[j]) < 2.0 * stand_room - 0.01:
+					too_close += 1
+	_check(on_stone == 0 and too_close == 0,
+		"el público esquiva las piedras (%d encima) y la gente no se toca (%d pegados)" % [on_stone, too_close])
+	# Los que toman sol apoyan el cuerpo en la toalla (no flotan).
+	var lowest := []
+	for model in ["lie0", "lie1", "sitground0"]:
+		var aabb: AABB = (BeachCrowd.models()[model] as Mesh).get_aabb()
+		lowest.append(snappedf(aabb.position.y, 0.001))
+	var resting := true
+	for y in lowest:
+		resting = resting and y >= -0.005 and y <= BeachCrowd.TOWEL_TOP + 0.03
+	_check(resting, "los acostados apoyan en la toalla (lo más bajo: %s m)" % str(lowest))
+	# La gente: remeras y shorts de muchos colores (de una lista, no un tono
+	# pastel por grupo).
+	var people_mat := BeachCrowd.material("stand0")
+	_check(float(people_mat.get_shader_parameter("people")) == 1.0 and BeachCrowd.SHIRT_COLORS.size() >= 16
+		and (people_mat.get_shader_parameter("shirt_colors") as PackedVector3Array).size() == BeachCrowd.SHIRT_COLORS.size(),
+		"la gente tiene remeras de %d colores" % BeachCrowd.SHIRT_COLORS.size())
+	# La tribuna: las olas grandes se apagan antes de llegar, pero no en la pista.
+	if director and director.has_stand:
+		var sx := director.stand_xf
+		var c := sx.origin
+		var front := sx * Vector3(0.0, 0.0, BeachCrowd.stand_front() + 0.6)
+		var q3 := course.track.locate(c)
+		var lane := course.track.position_at(q3.x)
+		var outline := PackedVector2Array()
+		for o in BeachCrowd.stand_outline():
+			var w := sx * Vector3(o.x, 0.0, o.y)
+			outline.append(Vector2(w.x, w.z))
+		var reach := BezierShape.distance_to_edge(outline, Vector2(lane.x, lane.z))
+		_check(water.calm_count() >= 1 and water.land_fade(Vector2(c.x, c.z)) < 0.01
+			and water.land_fade(Vector2(front.x, front.z)) < 0.05 and reach > CrowdDirector.STAND_CALM,
+			"las olas grandes se apagan en la tribuna (%.2f) y no en la pista de al lado (a %.1f m)" % [
+				water.land_fade(Vector2(c.x, c.z)), reach])
 	# Público automático (si el mapa no lo dice): cerca de la pista hay, lejos no.
 	var edge := course.track.position_at(0.5, course.half_width + 6.0)
 	var out := (edge - course.track.position_at(0.5, 0.0)).normalized() * 30.0

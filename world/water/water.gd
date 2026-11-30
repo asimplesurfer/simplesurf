@@ -722,20 +722,30 @@ var _land_w: int = 0
 var _land_h: int = 0
 var _land_lo := Vector2.ZERO
 var _land_texel: float = LAND_TEXEL
+## La tierra que se pasó a set_land (para rehacer la máscara si hace falta).
+var _land_polys: Array[PackedVector2Array] = []
+## Construcciones en el agua (la tribuna): cada una [figura, franja en m]. Ver
+## add_calm.
+var _calm: Array = []
 
 
 ## Pone la tierra (figuras cerradas, vistas desde arriba). Vacío = sin tierra.
 func set_land(polys: Array[PackedVector2Array]) -> void:
 	_land_w = 0
-	if polys.is_empty():
+	_land_polys = polys
+	if polys.is_empty() and _calm.is_empty():
 		_material.set_shader_parameter("land_rect", Vector4.ZERO)
 		return
-	var lo := polys[0][0]
-	var hi := polys[0][0]
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
 	for poly in polys:
 		for q in poly:
 			lo = lo.min(q)
 			hi = hi.max(q)
+	for c in _calm:
+		for q in c[0] as PackedVector2Array:
+			lo = lo.min(q - Vector2.ONE * float(c[1]))
+			hi = hi.max(q + Vector2.ONE * float(c[1]))
 	# Alrededor, mar: lo bastante para que frente a cualquier orilla se llegue
 	# a mar abierto (ROOM_OPEN) sin salir de la grilla.
 	var margin := ROOM_OPEN + 4.0
@@ -815,9 +825,66 @@ func set_land(polys: Array[PackedVector2Array]) -> void:
 	_land_h = h
 	_land_lo = lo
 	_land_texel = texel
-	var img := Image.create_from_data(w, h, false, Image.FORMAT_L8, _land)
+	for c in _calm:
+		_stamp_calm(c[0], c[1])
+	_upload_land()
+
+
+func _upload_land() -> void:
+	var img := Image.create_from_data(_land_w, _land_h, false, Image.FORMAT_L8, _land)
 	_material.set_shader_parameter("land_mask", ImageTexture.create_from_image(img))
-	_material.set_shader_parameter("land_rect", Vector4(lo.x, lo.y, w * texel, h * texel))
+	_material.set_shader_parameter("land_rect", Vector4(_land_lo.x, _land_lo.y, _land_w * _land_texel,
+		_land_h * _land_texel))
+
+
+## Una construcción en el agua (la tribuna, vista desde arriba): las olas
+## grandes se apagan antes de llegar, de `band` metros a nada contra la figura
+## (como en la orilla, pero en una franja angosta: así no se meten entre los
+## pilotes ni atraviesan las gradas, y la pista de al lado no pierde sus olas).
+## Se suma a la tierra de set_land, en la misma máscara (la física y el dibujo
+## ven lo mismo).
+func add_calm(poly: PackedVector2Array, band: float) -> void:
+	if poly.size() < 3:
+		return
+	_calm.append([poly, band])
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q in poly:
+		lo = lo.min(q - Vector2.ONE * band)
+		hi = hi.max(q + Vector2.ONE * band)
+	var grid_hi := _land_lo + Vector2(_land_w, _land_h) * _land_texel
+	if _land_w == 0 or lo.x < _land_lo.x or lo.y < _land_lo.y or hi.x > grid_hi.x or hi.y > grid_hi.y:
+		# La máscara no llega hasta ahí: se rehace (con la tierra y las
+		# construcciones adentro).
+		set_land(_land_polys)
+		return
+	_stamp_calm(poly, band)
+	_upload_land()
+
+
+## Cuántas construcciones apagan las olas (ver add_calm).
+func calm_count() -> int:
+	return _calm.size()
+
+
+func _stamp_calm(poly: PackedVector2Array, band: float) -> void:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q in poly:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	lo -= Vector2.ONE * (band + _land_texel)
+	hi += Vector2.ONE * (band + _land_texel)
+	var i0 := clampi(int(floor((lo.x - _land_lo.x) / _land_texel)), 0, _land_w - 1)
+	var i1 := clampi(int(ceil((hi.x - _land_lo.x) / _land_texel)), 0, _land_w - 1)
+	var j0 := clampi(int(floor((lo.y - _land_lo.y) / _land_texel)), 0, _land_h - 1)
+	var j1 := clampi(int(ceil((hi.y - _land_lo.y) / _land_texel)), 0, _land_h - 1)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var p := _land_lo + (Vector2(i, j) + Vector2(0.5, 0.5)) * _land_texel
+			var d := 0.0 if Geometry2D.is_point_in_polygon(p, poly) else BezierShape.distance_to_edge(poly, p)
+			var k := j * _land_w + i
+			_land[k] = mini(_land[k], roundi(smoothstep(band * 0.2, band, d) * 255.0))
 
 
 ## El "ancho" del agua en cada celda (m, hasta ROOM_OPEN): qué tan lejos de la
