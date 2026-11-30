@@ -227,48 +227,156 @@ func _points_of(mm: MultiMesh) -> PackedVector2Array:
 	return pts
 
 
-## Meta en el ángulo 0: dos postes y una bandera a cuadros que cruza el circuito.
+## Meta en el ángulo 0, minimalista: dos postes blancos y finos (con un
+## flotador rojo abajo, una franja roja y una bolita arriba), una bandera a
+## cuadros de tela que cruza la pista (cae un poco en el medio y flamea), un
+## banderín rojo arriba de cada poste y la línea marcada en el agua con
+## flotadores negros y blancos. Sin contorno (es del mapa, no un personaje).
+const FINISH_RED := Color(0.94, 0.32, 0.28)
+const FINISH_WHITE := Color(0.96, 0.96, 0.96)
+const FINISH_POLE_HEIGHT := 11.0
+const FLAG_SHADER := preload("res://world/shaders/finish_flag.gdshader")
+
+
 func _build_finish_line() -> void:
 	var inner := track.position_at(0.0, -half_width)
 	var outer := track.position_at(0.0, half_width)
+	var across := (outer - inner)
+	across.y = 0.0
+	across = across.normalized()
+	var heading := track.heading_at(0.0)
+	var white := ToonMaterial.make(FINISH_WHITE, 0.0)
+	var red := ToonMaterial.make(FINISH_RED, 0.0)
 	var pole_mesh := CylinderMesh.new()
-	pole_mesh.top_radius = 0.5
-	pole_mesh.bottom_radius = 0.6
-	pole_mesh.height = 11.0
-	pole_mesh.material = ToonMaterial.make(Color(0.95, 0.95, 0.95), 0.0)
-	for p in [inner, outer]:
-		var pole := MeshInstance3D.new()
-		pole.mesh = pole_mesh
-		pole.position = p + Vector3(0.0, 4.5, 0.0)
+	pole_mesh.top_radius = 0.26
+	pole_mesh.bottom_radius = 0.38
+	pole_mesh.height = FINISH_POLE_HEIGHT
+	pole_mesh.radial_segments = 16
+	pole_mesh.material = white
+	var band := CylinderMesh.new()
+	band.top_radius = 0.33
+	band.bottom_radius = 0.35
+	band.height = 0.45
+	band.radial_segments = 16
+	band.material = red
+	var cap := SphereMesh.new()
+	cap.radius = 0.38
+	cap.height = 0.76
+	cap.material = red
+	var float_mesh := CylinderMesh.new()
+	float_mesh.top_radius = 0.75
+	float_mesh.bottom_radius = 0.95
+	float_mesh.height = 0.7
+	float_mesh.radial_segments = 20
+	float_mesh.material = red
+	var top := FINISH_POLE_HEIGHT - 1.0
+	for k in 2:
+		var p: Vector3 = inner if k == 0 else outer
+		var pole := Node3D.new()
+		pole.name = "FinishPole%d" % k
+		pole.position = p
+		pole.rotation.y = heading
 		add_child(pole)
+		_finish_part(pole, pole_mesh, Vector3(0.0, top - FINISH_POLE_HEIGHT * 0.5, 0.0))
+		_finish_part(pole, float_mesh, Vector3(0.0, 0.05, 0.0))
+		_finish_part(pole, band, Vector3(0.0, 6.2, 0.0))
+		_finish_part(pole, cap, Vector3(0.0, top + 0.25, 0.0))
+		# Banderín rojo arriba, hacia afuera de la pista.
+		var out := -1.0 if k == 0 else 1.0
+		var pennant := MeshInstance3D.new()
+		pennant.name = "Pennant"
+		pennant.mesh = _flag_mesh(1.9, 0.9, 8, 2, true)
+		pennant.material_override = _flag_material(1.9, 0.0, 0.0, 0.12, 0.0, 1.0)
+		pennant.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pennant.position = Vector3(0.2 * out, top - 0.25, 0.0)
+		# El banderín se arma hacia +X (que en el poste mira hacia adentro de la
+		# pista desde el de afuera): se da vuelta el que haga falta.
+		pennant.rotation.y = PI if out > 0.0 else 0.0
+		pole.add_child(pennant)
 
-	var banner_mesh := BoxMesh.new()
-	banner_mesh.size = Vector3(inner.distance_to(outer), 2.4, 0.3)
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://world/shaders/checker.gdshader")
-	banner_mesh.material = mat
+	# La bandera: tela entre los dos postes, cuadros parejos de 3 filas.
+	var width := inner.distance_to(outer) - 0.5
+	var height := 2.4
 	var banner := MeshInstance3D.new()
 	banner.name = "FinishBanner"
-	banner.mesh = banner_mesh
+	banner.mesh = _flag_mesh(width, height, maxi(int(width / 0.8), 8), 3, false)
+	banner.material_override = _flag_material(width, 1.0, 0.45, 0.18, roundf(width / (height / 3.0)), 3.0)
 	# Sin sombra: si no, deja una franja oscura enorme justo en la largada.
 	banner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	banner.position = (inner + outer) * 0.5 + Vector3(0.0, 9.0, 0.0)
-	# El banner va a lo ancho del circuito: mirando en el sentido de la carrera.
-	banner.rotation.y = track.heading_at(0.0)
+	banner.position = (inner + outer) * 0.5 + Vector3(0.0, top - 0.6 - height * 0.5, 0.0)
+	# A lo ancho del circuito: mirando en el sentido de la carrera.
+	banner.rotation.y = heading
 	add_child(banner)
 
-	# Boyas a cuadros sobre el agua marcando la línea.
-	var small := SphereMesh.new()
-	small.radius = 0.35
-	small.height = 0.7
-	small.material = mat
-	var steps := int(half_width * 2.0 / 4.0)
-	for i in steps + 1:
+	# La línea en el agua: flotadores negros y blancos, intercalados.
+	var black_float := SphereMesh.new()
+	black_float.radius = 0.32
+	black_float.height = 0.5
+	black_float.material = ToonMaterial.make(Color(0.08, 0.08, 0.1), 0.0)
+	var white_float := SphereMesh.new()
+	white_float.radius = 0.32
+	white_float.height = 0.5
+	white_float.material = white
+	var steps := int(half_width * 2.0 / 2.0)
+	for i in range(1, steps):
 		var buoy := MeshInstance3D.new()
-		buoy.mesh = small
-		buoy.position = track.position_at(0.0, -half_width + i * 4.0)
+		buoy.mesh = black_float if i % 2 == 0 else white_float
+		buoy.position = track.position_at(0.0, -half_width + i * 2.0)
 		add_child(buoy)
 		_buoys.append(buoy)
+
+
+func _finish_part(parent: Node3D, mesh: Mesh, at: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = at
+	parent.add_child(mi)
+
+
+## Una tela de `width` x `height` (m) en el plano XY, mirando a +Z, con su
+## borde de arriba en y = 0 si `pennant` (banderín: sale de x = 0 y termina en
+## punta) o centrada si no. UV.x de punta a punta, UV.y de arriba a abajo.
+static func _flag_mesh(width: float, height: float, cols: int, rows: int, pennant: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in cols:
+		for j in rows:
+			var u0 := float(i) / cols
+			var u1 := float(i + 1) / cols
+			var v0 := float(j) / rows
+			var v1 := float(j + 1) / rows
+			var pts: Array[Vector3] = []
+			for uv in [Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)]:
+				var x: float = uv.x * width
+				var y: float
+				if pennant:
+					# Se angosta hasta la punta (un triángulo).
+					var half: float = 0.5 * height * (1.0 - uv.x)
+					y = -height * 0.5 + half - uv.y * half * 2.0
+				else:
+					x -= width * 0.5
+					y = height * 0.5 - uv.y * height
+				pts.append(Vector3(x, y, 0.0))
+			var uvs := [Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1)]
+			for n in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3.BACK)
+				st.set_uv(uvs[n])
+				st.add_vertex(pts[n])
+	return st.commit()
+
+
+static func _flag_material(width: float, pin_both: float, sag: float, sway: float, columns: float, rows: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = FLAG_SHADER
+	mat.set_shader_parameter("width", width)
+	mat.set_shader_parameter("pin_both", pin_both)
+	mat.set_shader_parameter("sag", sag)
+	mat.set_shader_parameter("sway", sway)
+	mat.set_shader_parameter("columns", columns)
+	mat.set_shader_parameter("rows", rows)
+	mat.set_shader_parameter("checker", 1.0 if columns > 0.0 else 0.0)
+	mat.set_shader_parameter("solid", FINISH_RED)
+	return mat
 
 
 func _build_cells() -> void:
