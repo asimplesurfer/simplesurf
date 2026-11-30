@@ -25,7 +25,7 @@ func build(course: Course) -> void:
 	ship.position = Vector3(x, 0.0, z)
 	ship.rotation = Vector3(0.18, deg_to_rad(angle), 0.35)
 	ship.scale = Vector3.ONE * size
-	var wood := ToonMaterial.make(Color(0.42, 0.27, 0.15), 0.12)
+	var wood := ToonMaterial.make(Color(0.42, 0.27, 0.15), 0.0)
 	var hull := MeshInstance3D.new()
 	var cap := CapsuleMesh.new()
 	cap.radius = 3.0
@@ -48,7 +48,7 @@ func build(course: Course) -> void:
 	var sail := MeshInstance3D.new()
 	var quad := BoxMesh.new()
 	quad.size = Vector3(5.0, 4.0, 0.1)
-	quad.material = ToonMaterial.make(Color(0.92, 0.88, 0.78), 0.08)
+	quad.material = ToonMaterial.make(Color(0.92, 0.88, 0.78), 0.0)
 	sail.mesh = quad
 	sail.position = Vector3(0.6, 7.0, -1.5)
 	sail.rotation = Vector3(0.0, 0.3, 0.3)

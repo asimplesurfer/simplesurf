@@ -3,19 +3,42 @@ extends RingLook
 ## Delfines que saltan en arco por arriba del lugar por donde se pasa (cruzan
 ## la pista de costado: el que llega los ve de perfil). Cada salto sale del
 ## agua y vuelve a entrar con un chapuzón; abajo del agua no se ven.
+## Para que se sienta que hay que pasar por adentro: saltos grandes (el centro
+## por donde se pasa es más ancho que el del aro), varios delfines que se
+## turnan (casi siempre hay uno en el aire) y cada uno con su estela de rocío
+## atrás, que lo sigue por el arco y gotas que caen de la cola. La estela se
+## corta antes de llegar a otro delfín: nunca atraviesa a nadie (ver
+## `_fit_trail`).
+## Sin contorno (regla de los mapas: el contorno es solo para los personajes).
+##
+## En un mismo arco, los delfines se turnan: uno sale cuando el anterior ya
+## está cayendo (así siempre hay uno en el aire, con lugar para su estela).
+## Los que saltan a la vez van en arcos separados (unos 2 m).
 ##
 ## Diseños (`variant`):
-## 1. Uno: un delfín que salta de un lado al otro, ida y vuelta.
-## 2. Se cruzan: dos que saltan a la vez desde los dos lados y se cruzan arriba.
-## 3. Trencito: tres seguidos, todos para el mismo lado (casi siempre hay uno
-##    en el aire: el arco se ve entero).
+## 1. Uno tras otro: dos que saltan para el mismo lado, por turnos.
+## 2. Se cruzan: de a dos, uno de cada lado a la vez, que se cruzan arriba
+##    (dos parejas que se turnan).
+## 3. Manada: tres que saltan casi juntos, uno al lado del otro.
 ## 4. Rosados: dos delfines rosados de río (pico largo, sin aleta alta), que
-##    saltan uno después del otro.
+##    saltan para el mismo lado, por turnos.
 ## 5. Acróbatas: dos que cruzan más alto, uno de cada lado y por turnos, dando
 ##    una vuelta entera en el aire (tirabuzón).
 
 ## Cuánto bajo el agua empieza y termina cada salto (m).
 const DEPTH := 0.8
+## Media distancia de punta a punta de un salto (m) y radio del centro por
+## donde se pasa (m; el del aro es 1.8).
+const SPAN := 4.8
+const CATCH := 2.6
+## Tamaño de los delfines (el modelo mide 2.2 m).
+const DOLPHIN_SCALE := 1.15
+## Estela: largo máximo (en partes del arco), desde dónde empieza (detrás del
+## cuerpo) y a cuántos metros de otro delfín se corta.
+const TRAIL_MAX := 0.45
+const TRAIL_FROM := 0.06
+const TRAIL_CLEAR := 1.5
+const TRAIL_SHADER := preload("res://world/ring_looks/dolphin_trail.gdshader")
 
 ## Un salto: de `from` a `to` (al nivel del agua), con la panza a `height` m.
 class Jump:
@@ -34,6 +57,13 @@ class Jump:
 	var spins: float = 0.0
 	var splash_out: CPUParticles3D
 	var splash_in: CPUParticles3D
+	## La estela (el arco del salto) y las gotas de la cola.
+	var trail: ShaderMaterial
+	var drops: CPUParticles3D
+	## Dónde está en el arco (0..1 de `from` a `to`; más de 1 o menos de 0:
+	## abajo del agua) y para qué lado va.
+	var head: float = -10.0
+	var dir: float = 1.0
 	var was_up: bool = false
 	var last_u: float = 0.0
 	var last_cycle: int = -1
@@ -42,26 +72,30 @@ static var _meshes := {}
 
 
 func build() -> void:
-	label_height = 5.8
+	label_height = 7.2
+	catch_radius = CATCH
+	var s := SPAN
+	# (Todos para el mismo lado o en arcos separados: así nunca chocan entre ellos.)
 	match variant:
 		1:
-			_jump(Vector3(-3.3, 0, 0), Vector3(3.3, 0, 0), 3.4, 1.2, 0.45, 0.0)
+			for k in 2:
+				_jump(Vector3(-s, 0, 0), Vector3(s, 0, 0), 5.0, 1.5, 0.5, 1.0 * k)
 		2:
-			_jump(Vector3(-3.3, 0, 0.5), Vector3(3.3, 0, 0.5), 3.5, 1.2, 0.45, 0.0)
-			_jump(Vector3(3.3, 0, -0.5), Vector3(-3.3, 0, -0.5), 3.1, 1.2, 0.45, 0.0)
+			for k in 2:
+				_jump(Vector3(-s, 0, 1.0), Vector3(s, 0, 1.0), 5.2, 1.5, 0.5, 1.0 * k)
+				_jump(Vector3(s, 0, -1.0), Vector3(-s, 0, -1.0), 4.6, 1.5, 0.5, 1.0 * k)
 		3:
 			for k in 3:
-				var j := _jump(Vector3(-3.3, 0, 0.35 * (k - 1)), Vector3(3.3, 0, 0.35 * (k - 1)),
-					3.3 + 0.15 * (k % 2), 1.2, 0.4, 0.4 * k)
-				j.back_and_forth = false
+				_jump(Vector3(-s, 0, 1.8 * (k - 1)), Vector3(s, 0, 1.8 * (k - 1)),
+					4.8 + 0.3 * (k % 2), 1.5, 0.5, 0.2 * k)
 		4:
-			_jump(Vector3(-3.2, 0, 0.3), Vector3(3.2, 0, 0.3), 3.0, 1.1, 0.9, 0.0, true)
-			_jump(Vector3(3.2, 0, -0.3), Vector3(-3.2, 0, -0.3), 3.2, 1.1, 0.9, 1.0, true)
+			for k in 2:
+				_jump(Vector3(-s * 0.95, 0, 0), Vector3(s * 0.95, 0, 0), 4.5, 1.4, 0.5, 0.95 * k, true)
 		5:
 			for k in 2:
 				var side := -1.0 if k == 0 else 1.0
-				var j := _jump(Vector3(3.6 * side, 0, 0.3 * side), Vector3(-3.6 * side, 0, 0.3 * side), 4.2, 1.45, 0.95, 1.2 * k)
-				j.back_and_forth = false
+				var j := _jump(Vector3(s * 1.05 * side, 0, 1.0 * side), Vector3(-s * 1.05 * side, 0, 1.0 * side),
+					6.0, 1.7, 0.6, 1.15 * k)
 				j.spins = side
 
 
@@ -77,19 +111,99 @@ func _jump(from: Vector3, to: Vector3, height: float, air: float, under: float, 
 	j.air = air
 	j.under = under
 	j.offset = offset
+	j.back_and_forth = false
 	j.node = MeshInstance3D.new()
 	j.node.name = "Dolphin%d" % _jumps.size()
 	j.node.mesh = dolphin_mesh(pink)
 	add_child(j.node)
 	j.splash_out = _splash()
 	j.splash_in = _splash()
+	j.trail = _trail(j)
+	# Gotas que caen de la cola (quedan en el aire, atrás: la estela).
+	j.drops = particles(36, 0.9, 0.17, Color(0.93, 0.98, 1.0))
+	j.drops.name = "Drops%d" % _jumps.size()
+	j.drops.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	j.drops.emission_sphere_radius = 0.25
+	j.drops.direction = Vector3.DOWN
+	j.drops.spread = 40.0
+	j.drops.initial_velocity_min = 0.2
+	j.drops.initial_velocity_max = 1.0
+	j.drops.gravity = Vector3(0.0, -7.0, 0.0)
+	j.drops.emitting = false
 	_jumps.append(j)
 	return j
+
+
+## El arco del salto: un tubo finito por donde pasa el delfín, pintado con la
+## estela (dolphin_trail.gdshader).
+func _trail(j: Jump) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = TRAIL_SHADER
+	var pts: Array[Vector3] = []
+	var segs := 48
+	for i in segs + 1:
+		pts.append(_arc_point(j.from, j.to, j.height, float(i) / segs))
+	var sides := 6
+	var radius := 0.32
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array = []
+	for i in pts.size():
+		var t := (pts[mini(i + 1, segs)] - pts[maxi(i - 1, 0)]).normalized()
+		var nrm := Vector3.FORWARD.cross(t).normalized()
+		var bin := t.cross(nrm).normalized()
+		var ring: Array = []
+		for k in sides:
+			var a := TAU * k / sides
+			ring.append(pts[i] + (nrm * cos(a) + bin * sin(a)) * radius)
+		rings.append(ring)
+	for i in segs:
+		for k in sides:
+			var k2 := (k + 1) % sides
+			var quad_pts: Array = [rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k], rings[i + 1][k2], rings[i][k2]]
+			var uvs := [Vector2(float(i) / segs, k), Vector2(float(i + 1) / segs, k), Vector2(float(i + 1) / segs, k + 1),
+				Vector2(float(i) / segs, k), Vector2(float(i + 1) / segs, k + 1), Vector2(float(i) / segs, k + 1)]
+			for n in 6:
+				st.set_uv(uvs[n])
+				st.add_vertex(quad_pts[n])
+	st.generate_normals()
+	st.set_material(mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "Trail%d" % _jumps.size()
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mat
+
+
+## Punto del salto de `a` a `b` (con la panza a `height` m) en `u` (0..1).
+static func _arc_point(a: Vector3, b: Vector3, height: float, u: float) -> Vector3:
+	var rise := height + DEPTH
+	return a.lerp(b, u) + Vector3.UP * (-DEPTH + rise * 4.0 * u * (1.0 - u))
 
 
 func animate(_delta: float) -> void:
 	for j in _jumps:
 		_place(j)
+	for j in _jumps:
+		_fit_trail(j)
+
+
+## La estela, del largo justo: desde atrás del delfín hacia atrás por el arco,
+## hasta TRAIL_MAX o hasta antes de llegar a otro delfín que esté en el aire.
+func _fit_trail(j: Jump) -> void:
+	var length := TRAIL_MAX
+	var back := TRAIL_FROM
+	while back < TRAIL_MAX and length == TRAIL_MAX:
+		var u := j.head - back * j.dir
+		if u >= 0.0 and u <= 1.0:
+			var p := _arc_point(j.from, j.to, j.height, u)
+			for o in _jumps:
+				if o != j and o.node.visible and p.distance_to(o.node.position) < TRAIL_CLEAR:
+					length = maxf(back - TRAIL_FROM, 0.0)
+					break
+		back += 0.02
+	j.trail.set_shader_parameter("tail_len", length)
 
 
 func _place(j: Jump) -> void:
@@ -99,24 +213,34 @@ func _place(j: Jump) -> void:
 	var local := t - cycle * period
 	var a := j.from
 	var b := j.to
-	if j.back_and_forth and cycle % 2 == 1:
+	var reverse := j.back_and_forth and cycle % 2 == 1
+	if reverse:
 		a = j.to
 		b = j.from
+	var u := local / j.air
+	# La estela sigue al delfín (y después del chapuzón se termina de apagar).
+	j.head = 1.0 - u if reverse else u
+	j.dir = -1.0 if reverse else 1.0
+	j.trail.set_shader_parameter("head", j.head)
+	j.trail.set_shader_parameter("forward", j.dir)
 	if local > j.air:
 		j.node.visible = false
+		j.drops.emitting = false
 		j.was_up = false
 		return
-	var u := local / j.air
 	var rise := j.height + DEPTH
-	var p := a.lerp(b, u) + Vector3.UP * (-DEPTH + rise * 4.0 * u * (1.0 - u))
+	var p := _arc_point(a, b, j.height, u)
 	var vel := (b - a) + Vector3.UP * rise * 4.0 * (1.0 - 2.0 * u)
 	j.node.visible = true
 	var basis := Basis.looking_at(vel.normalized(), Vector3.UP)
 	if j.spins != 0.0:
 		basis = basis * Basis(Vector3(0, 0, 1), TAU * j.spins * smoothstep(0.15, 0.85, u))
-	j.node.transform = Transform3D(basis, p)
+	j.node.transform = Transform3D(basis.scaled(Vector3.ONE * DOLPHIN_SCALE), p)
+	# Las gotas salen de la cola mientras está fuera del agua.
+	j.drops.position = p + basis * Vector3(0.0, 0.0, 1.0 * DOLPHIN_SCALE)
 	# Chapuzones al salir y al entrar (donde el arco cruza el agua).
 	var cross := 0.5 * (1.0 - sqrt(maxf(1.0 - DEPTH / rise, 0.0)))
+	j.drops.emitting = u > cross and u < 1.0 - cross
 	if not j.was_up and u >= cross and u < 0.5:
 		j.splash_out.position = a.lerp(b, cross)
 		j.splash_out.restart()
@@ -131,16 +255,16 @@ func _place(j: Jump) -> void:
 
 
 func _splash() -> CPUParticles3D:
-	var s := particles(26, 0.7, 0.24, Color(0.95, 0.99, 1.0))
+	var s := particles(40, 0.8, 0.3, Color(0.95, 0.99, 1.0))
 	s.local_coords = true
 	s.one_shot = true
 	s.explosiveness = 0.85
 	s.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	s.emission_sphere_radius = 0.35
+	s.emission_sphere_radius = 0.45
 	s.direction = Vector3.UP
 	s.spread = 30.0
-	s.initial_velocity_min = 2.5
-	s.initial_velocity_max = 5.0
+	s.initial_velocity_min = 3.0
+	s.initial_velocity_max = 6.0
 	s.gravity = Vector3(0.0, -12.0, 0.0)
 	s.emitting = false
 	return s
@@ -272,7 +396,7 @@ static func dolphin_mesh(pink: bool = false) -> ArrayMesh:
 		fpts.append(Vector3(p.x, ty, tz + p.y))
 	_slab(st, fpts, Vector3.UP, 0.03, fin_col)
 	st.generate_normals()
-	st.set_material(vertex_color_material(0.025))
+	st.set_material(vertex_color_material())
 	var mesh := st.commit()
 	_meshes[key] = mesh
 	return mesh

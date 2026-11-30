@@ -85,6 +85,9 @@ var _was_airborne: bool = false
 var _ring_choice: Dictionary = {}
 ## Lado elegido para esquivar cada roca (-1 / 1), hasta pasarla.
 var _rock_side: Dictionary = {}
+## Arcos que se chocan: por dónde pasa cada uno (0 por el medio, -1/+1 por
+## afuera de ese lado), decidido una vez hasta pasarlo.
+var _arch_plan: Dictionary = {}
 ## Frenar un poco (hay una roca cerca).
 var _brake: bool = false
 var _path_phase: float = 0.0
@@ -122,6 +125,10 @@ var debug_reason: String = ""
 var _on_line: bool = false
 ## Para ir a un aro: metros de costado que puede moverse por metro de avance.
 const RING_REACH_SLOPE := 0.45
+## Arcos que se chocan: desde cuántos metros los tiene en cuenta y cuánto lugar
+## les deja de más al rodearlos (m).
+const ARCH_LOOK := 45.0
+const ARCH_MARGIN := 1.5
 ## Metros de más que vale la pena hacer para agarrar un aro (nitro y sprint).
 const RING_WORTH := 5.0
 const RING_LEG := 25.0
@@ -684,6 +691,13 @@ func _think(angle: float, lateral: float) -> void:
 				_drift_timer = 0.6
 
 
+	# Arcos que se chocan: por el medio (o por afuera, si ya no llega al medio).
+	var arch := _arch_target(angle, lateral, target, lane)
+	if not is_nan(arch):
+		target = arch
+		_on_line = false
+		debug_reason = "arco"
+
 	# Rocas: la más cercana que quede en el camino (entre donde está y adonde
 	# va) se esquiva por el lado elegido, y se mantiene ese lado hasta pasarla.
 	_brake = false
@@ -872,6 +886,41 @@ func _inside_line(angle: float, lane: float) -> float:
 func _arc_ahead(from_angle: float, to_angle: float, lateral: float) -> float:
 	var d := wrapf(to_angle - from_angle, -PI, PI)
 	return d * (_track.radius + lateral)
+
+
+## Adónde ir por un arco que se choca (un círculo con arco) que queda en el
+## camino: al medio (el único lugar por donde se pasa sin caerse, y además da
+## la velocidad) o, si ya no le da el giro para llegar, por afuera. NAN si no
+## hay ninguno en el camino. Se mantiene la decisión hasta pasarlo (de cerca el
+## aro ya no es "el próximo" y no tiene que volver a su línea a mitad de camino).
+func _arch_target(angle: float, lateral: float, target: float, lane: float) -> float:
+	var best := NAN
+	var best_ahead := INF
+	for ring in course.rings:
+		var id := ring.get_instance_id()
+		if not ring.visible or ring.solid_half_width() <= 0.0:
+			_arch_plan.erase(id)
+			continue
+		var ahead := _arc_ahead(angle, _track.angle_of(ring.position), lateral)
+		if ahead < -ring.solid_half_depth() - 1.0 or ahead > ARCH_LOOK:
+			_arch_plan.erase(id)
+			continue
+		var ring_lat := _track.lateral_of(ring.position)
+		var half := ring.solid_half_width() + ARCH_MARGIN
+		var in_path := maxf(lateral, target) > ring_lat - half and minf(lateral, target) < ring_lat + half
+		if (not in_path and not _arch_plan.has(id)) or ahead >= best_ahead:
+			continue
+		if not _arch_plan.has(id):
+			var plan := 0
+			if absf(ring_lat - lateral) > maxf(ahead, 0.0) * RING_REACH_SLOPE + 0.5:
+				plan = 1 if lateral > ring_lat else -1
+				if absf(ring_lat + plan * half) > lane:
+					plan = -plan
+			_arch_plan[id] = plan
+		var p: int = _arch_plan[id]
+		best = ring_lat if p == 0 else ring_lat + p * half
+		best_ahead = ahead
+	return best
 
 
 func _next_ring(angle: float) -> NitroRing:

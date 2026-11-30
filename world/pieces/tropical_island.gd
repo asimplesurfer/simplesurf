@@ -892,5 +892,5 @@ func _stone_mesh() -> Mesh:
 	m.height = 2.0
 	m.radial_segments = 6
 	m.rings = 3
-	m.material = ToonMaterial.make(Color("8d8a86"), 0.05)
+	m.material = ToonMaterial.make(Color("8d8a86"), 0.0)
 	return m

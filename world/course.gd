@@ -222,6 +222,14 @@ func _apply_to_rider(rider: Rider) -> void:
 			_crash(rider, _safe_position_beside(rock, rider, at), at)
 			return
 
+	# Los círculos con arco se chocan: por el centro se pasa (y da la velocidad);
+	# cualquier otra parte tira de la tabla.
+	for ring in rings:
+		if ring.visible and not rider.is_fallen() and ring.is_hitting(rider):
+			var at := track.locate_route(rider.position)
+			_crash(rider, _safe_position_past(ring, rider), at)
+			return
+
 	if not rider.is_fallen():
 		for ring in rings:
 			if ring.visible:
@@ -394,6 +402,16 @@ func _safe_position_beside(rock: Rock, rider: Rider, at: Vector3) -> Vector3:
 
 
 
+
+
+## Después de chocar un arco: pasando el arco (en el sentido de la carrera), en
+## el mismo costado. Así, al levantarse, ya lo dejó atrás y no lo vuelve a chocar.
+func _safe_position_past(ring: NitroRing, rider: Rider) -> Vector3:
+	var f := -ring.global_transform.basis.z
+	var fwd := Vector2(f.x, f.z).normalized()
+	var rel := Vector2(rider.position.x - ring.position.x, rider.position.z - ring.position.z)
+	var move := ring.solid_half_depth() + 2.0 - rel.dot(fwd)
+	return Vector3(rider.position.x + fwd.x * move, rider.position.y, rider.position.z + fwd.y * move)
 
 
 ## Zona sin obstáculos alrededor de la salida.
