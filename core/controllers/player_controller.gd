@@ -99,6 +99,8 @@ func get_input(delta: float) -> RiderInput:
 	# los de atrás. Más lento que el derrape, frena (ver StateRiding).
 	var back := Input.get_action_strength(_prefix + "down") > 0.5
 	input.drift = (Input.is_action_pressed(_prefix + "drift") or back) and not free
+	# En el aire, abajo (no el botón de derrape) lo hace caer más rápido.
+	input.dive = back
 	input.turbo = Input.is_action_pressed(_prefix + "b")
 	input.look_back = Input.is_action_pressed(_prefix + "look_back")
 	input.jump_pressed = _pending_mash > 0

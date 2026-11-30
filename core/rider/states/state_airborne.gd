@@ -26,6 +26,9 @@ var _prev_turbo_time: float = 0.0
 var _pending_nitro: float = 0.0
 ## Ya llegó al aire fino en este salto.
 var _reached_thin_air: bool = false
+## Caída rápida: vale apretando abajo ya en el aire. Si venía con abajo
+## apretado desde antes (derrapando con S y saltó), hasta que lo suelte no.
+var _dive_armed: bool = false
 
 
 func enter(_previous: StringName) -> void:
@@ -34,6 +37,7 @@ func enter(_previous: StringName) -> void:
 	_prev_turbo_time = rider.turbo_time
 	_pending_nitro = 0.0
 	_reached_thin_air = false
+	_dive_armed = not rider.input.dive
 	rider.trick_angle = 0.0
 	# Trucos nuevos al azar para este salto.
 	rider.trick_kinds.clear()
@@ -45,6 +49,7 @@ func enter(_previous: StringName) -> void:
 
 
 func exit() -> void:
+	rider.diving = false
 	rider.end_trick_preview()
 	rider.trick_angle = 0.0
 	rider.live_spins = 0
@@ -59,6 +64,11 @@ func exit() -> void:
 func update(delta: float, input: RiderInput) -> void:
 	var stats := rider.stats
 	var release := Rider.release_tricks()
+	# Abajo: cae más rápido (para esquivar un arco o no quedar en el derrape
+	# de otro; menos tiempo en el aire, menos trucos).
+	if not input.dive:
+		_dive_armed = true
+	rider.diving = input.dive and _dive_armed and not rider.trick_preview
 	# Pop tardío: A apenas la ola lo lanzó.
 	if (
 		input.jump_pressed
