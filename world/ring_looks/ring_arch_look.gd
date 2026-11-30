@@ -10,14 +10,14 @@ extends RingLook
 ## Diseños (`variant`):
 ## 1. Roca con musgo: piedras de arenisca (no grises como las que tiran) en
 ##    semicírculo, musgo arriba, lianas colgando y flores.
-## 2. Coral: un arco de coral rosado con bultitos, corales de colores en las
-##    patas (cerebro, abanico, esponjas) y estrellas de mar.
 ## 3. Palmeras cruzadas: dos islitas de arena con palmeras que se inclinan una
 ##    hacia la otra y se cruzan arriba, con una guirnalda de flores entre las dos.
 ## 4. Raíz: un tronco viejo retorcido que sale del agua y vuelve a entrar, con
 ##    raíces como patas, lianas con hojas y flores.
-## 5. Roca con ventana: una roca alta con un agujero abajo por donde se pasa,
-##    con capas de colores, plantas y una palmerita arriba y gaviotas volando.
+## 5. Roca con ventana: una roca alta de arenisca con un agujero abajo por
+##    donde se pasa (modelo hecho con Blender: tools/models/sea_arch.py), con
+##    helechos y una palmerita arriba y gaviotas volando.
+## (El 2, de coral, se sacó: pedido del usuario.)
 
 var _birds: Array[Node3D] = []
 var _sway: Array[Node3D] = []
@@ -30,9 +30,6 @@ func build() -> void:
 		1:
 			label_height = 9.8
 			_rock_arch()
-		2:
-			label_height = 9.4
-			_coral_arch()
 		3:
 			label_height = 13.6
 			_palm_arch()
@@ -250,134 +247,6 @@ static func _tube(st: SurfaceTool, pts: Array, radii: Array, sides: int, col: Va
 			quad(st, rings[i][k], rings[i + 1][k], rings[i + 1][k2], rings[i][k2], c, axis)
 
 
-## Bolita (puntas del coral).
-static func _blob(st: SurfaceTool, c: Vector3, r: float, col: Color) -> void:
-	var lat := 4
-	var lon := 7
-	for i in lat:
-		var a0 := PI * i / lat
-		var a1 := PI * (i + 1) / lat
-		for j in lon:
-			var b0 := TAU * j / lon
-			var b1 := TAU * (j + 1) / lon
-			quad(st, c + Vector3(sin(a0) * cos(b0), cos(a0), sin(a0) * sin(b0)) * r,
-				c + Vector3(sin(a1) * cos(b0), cos(a1), sin(a1) * sin(b0)) * r,
-				c + Vector3(sin(a1) * cos(b1), cos(a1), sin(a1) * sin(b1)) * r,
-				c + Vector3(sin(a0) * cos(b1), cos(a0), sin(a0) * sin(b1)) * r, col, c)
-
-
-# --- 2. Coral ------------------------------------------------------------------
-
-func _coral_arch() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2207
-	var pink := Color(0.98, 0.48, 0.5)
-	var light := Color(1.0, 0.74, 0.62)
-	var st := _begin()
-	# El arco: un tubo grueso y con bultos.
-	var pts: Array = []
-	var radii: Array = []
-	var n := 28
-	for i in n + 1:
-		var a := PI * i / n
-		var bump := 0.12 * sin(i * 2.3) + 0.08 * cos(i * 4.1)
-		pts.append(Vector3(cos(a) * 4.1, sin(a) * 7.2 - 0.4, 0.25 * sin(a * 3.0)))
-		radii.append(lerpf(0.95, 0.55, sin(a)) + bump)
-	# Franjas suaves a lo largo (más claro y más oscuro), sin cuadritos.
-	_tube(st, pts, radii, 10, func(i: int, _k: int) -> Color:
-		return pink.lerp(light, 0.3 + 0.3 * sin(i * 0.8)))
-	add_tube(pts, radii)
-	# Ramitas gorditas con la punta redonda y más clara (coral cuerno de ciervo).
-	for i in range(2, n - 1, 2):
-		var a := PI * i / n
-		var base: Vector3 = pts[i]
-		var out := Vector3(cos(a), sin(a), 0.0)
-		for k in 2:
-			var dir := (out + Vector3(rng.randf_range(-0.4, 0.4), rng.randf_range(0.0, 0.5), rng.randf_range(-0.8, 0.8))).normalized()
-			var r0: float = radii[i] * 0.8
-			var start := base + dir * r0
-			var mid := start + dir * rng.randf_range(0.25, 0.4)
-			var tip := mid + (dir + Vector3(0, 0.5, 0)).normalized() * rng.randf_range(0.15, 0.3)
-			_tube(st, [start, mid, tip], [0.2, 0.17, 0.15], 6, pink.lerp(light, 0.4))
-			_blob(st, tip, 0.17, light)
-	_add_mesh(st, "Coral")
-	# Corales de colores en las patas.
-	var deco := _begin()
-	for side in [-1.0, 1.0]:
-		var foot := Vector3(side * 4.1, 0.0, 0.0)
-		# Coral cerebro (bola con surcos).
-		_brain(deco, foot + Vector3(side * 1.2, 0.1, 1.0), 0.75, Color(0.95, 0.75, 0.3), Color(0.8, 0.55, 0.2))
-		add_ellipsoid(foot + Vector3(side * 1.2, 0.1, 1.0), Vector3(0.75, 0.6, 0.75))
-		# Abanico violeta.
-		_fan(deco, foot + Vector3(side * 0.4, 0.4, -1.1), 1.4, side, Color(0.62, 0.35, 0.85))
-		add_sphere(foot + Vector3(side * 0.4, 0.9, -1.1), 0.85)
-		# Esponjas tubo amarillas.
-		for k in 3:
-			var b := foot + Vector3(side * (1.1 + 0.35 * k), -0.2, -0.6 + 0.4 * k)
-			_tube(deco, [b, b + Vector3(0, 0.9 + 0.3 * k, 0)], [0.18, 0.2], 7, Color(1.0, 0.85, 0.2))
-			add_capsule(b, b + Vector3(0, 0.9 + 0.3 * k, 0), 0.2)
-	# Estrellas de mar sobre el arco.
-	for k in 3:
-		var a := PI * (0.22 + 0.28 * k)
-		var p: Vector3 = Vector3(cos(a) * 4.1, sin(a) * 7.2 - 0.4, 0.0)
-		var r := lerpf(0.95, 0.55, sin(a))
-		_starfish(deco, p + Vector3(0, 0, r * 0.95), Vector3(0, 0, 1), 0.38, [Color(1.0, 0.45, 0.15), Color(0.3, 0.45, 0.95), Color(1.0, 0.85, 0.2)][k])
-	_add_mesh(deco, "Deco")
-
-
-## Coral cerebro: media bola con surcos (franjas de dos colores).
-static func _brain(st: SurfaceTool, c: Vector3, r: float, col: Color, groove: Color) -> void:
-	var lat := 6
-	var lon := 12
-	for i in lat:
-		var a0 := PI * 0.5 * i / lat
-		var a1 := PI * 0.5 * (i + 1) / lat
-		for j in lon:
-			var b0 := TAU * j / lon
-			var b1 := TAU * (j + 1) / lon
-			var q := [
-				c + Vector3(sin(a0) * cos(b0), cos(a0) * 0.8, sin(a0) * sin(b0)) * r,
-				c + Vector3(sin(a1) * cos(b0), cos(a1) * 0.8, sin(a1) * sin(b0)) * r,
-				c + Vector3(sin(a0) * cos(b1), cos(a0) * 0.8, sin(a0) * sin(b1)) * r,
-				c + Vector3(sin(a1) * cos(b1), cos(a1) * 0.8, sin(a1) * sin(b1)) * r,
-			]
-			# Surcos que dan la vuelta (franjas, no cuadritos).
-			var face := groove if i % 2 == 1 else col
-			quad(st, q[0], q[1], q[3], q[2], face, c)
-
-
-## Coral abanico: medio disco parado, de dos caras, con borde ondulado.
-static func _fan(st: SurfaceTool, base: Vector3, r: float, side: float, col: Color) -> void:
-	var segs := 10
-	var face := Vector3(1.0, 0.0, 0.3 * side).normalized()
-	var across := face.cross(Vector3.UP).normalized()
-	for k in segs:
-		var a0 := PI * k / segs
-		var a1 := PI * (k + 1) / segs
-		var r0 := r * (0.85 + 0.15 * sin(k * 2.0))
-		var r1 := r * (0.85 + 0.15 * sin((k + 1) * 2.0))
-		var p0 := base + (across * cos(a0) + Vector3.UP * sin(a0)) * r0
-		var p1 := base + (across * cos(a1) + Vector3.UP * sin(a1)) * r1
-		var c := col if k % 2 == 0 else col.lightened(0.15)
-		tri(st, base, p0, p1, c, face)
-		tri(st, base, p0, p1, c, -face)
-
-
-## Estrella de mar de cinco puntas, apoyada mirando hacia `n`.
-static func _starfish(st: SurfaceTool, c: Vector3, n: Vector3, r: float, col: Color) -> void:
-	var u := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
-	var w := n.cross(u).normalized()
-	var top := c + n * 0.08
-	for k in 10:
-		var a0 := TAU * k / 10.0 + PI / 2.0
-		var a1 := TAU * (k + 1) / 10.0 + PI / 2.0
-		var r0 := r if k % 2 == 0 else r * 0.4
-		var r1 := r if (k + 1) % 2 == 0 else r * 0.4
-		var p0 := c + (u * cos(a0) + w * sin(a0)) * r0
-		var p1 := c + (u * cos(a1) + w * sin(a1)) * r1
-		tri(st, top, p0, p1, col, n)
-
-
 # --- 3. Palmeras cruzadas ------------------------------------------------------
 
 func _palm_arch() -> void:
@@ -540,92 +409,60 @@ func _root_arch() -> void:
 
 # --- 5. Roca con ventana -------------------------------------------------------
 
+## El modelo de la roca con ventana, hecho con Blender (tools/models/sea_arch.py):
+## la malla y lo que dice su .json (el corte de la roca para chocar, las
+## piedras sueltas y la altura de arriba). Se carga una vez y se reusa.
+const SEA_ARCH_FOLDER := "res://assets/models/sea_arch/"
+static var _sea_arch_mesh: Mesh
+static var _sea_arch_info: Dictionary
+
+
+static func sea_arch_model() -> Array:
+	if _sea_arch_mesh == null:
+		var scene := load(SEA_ARCH_FOLDER + "sea_arch.glb") as PackedScene
+		var node := scene.instantiate()
+		var found := node.find_children("*", "MeshInstance3D", true, false)
+		var src: Mesh = (node as MeshInstance3D).mesh if node is MeshInstance3D else (found[0] as MeshInstance3D).mesh
+		var out := ArrayMesh.new()
+		for i in src.get_surface_count():
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(i))
+			# El material del juego: color por vértice, sin contorno.
+			out.surface_set_material(i, vertex_color_material())
+		node.free()
+		_sea_arch_mesh = out
+		_sea_arch_info = JSON.parse_string(FileAccess.get_file_as_string(SEA_ARCH_FOLDER + "sea_arch.json"))
+	return [_sea_arch_mesh, _sea_arch_info]
+
+
 func _window_rock() -> void:
-	# Contorno (de frente): la roca por afuera y el agujero, en un solo trazo
-	# (una U al revés), de pata a pata.
-	var outline := PackedVector2Array([
-		Vector2(-6.7, -1.0), Vector2(-6.5, 2.0), Vector2(-6.05, 4.75), Vector2(-5.6, 7.4),
-		Vector2(-4.75, 9.75), Vector2(-3.35, 11.5), Vector2(-1.5, 12.4), Vector2(0.45, 12.8),
-		Vector2(2.4, 12.3), Vector2(4.0, 11.1), Vector2(5.2, 9.1), Vector2(5.95, 6.45),
-		Vector2(6.35, 3.45), Vector2(6.7, -1.0),
-		Vector2(2.9, -1.0), Vector2(3.0, 1.2), Vector2(2.9, 3.45), Vector2(2.45, 5.25),
-		Vector2(1.7, 6.6), Vector2(0.55, 7.3), Vector2(-0.65, 7.2), Vector2(-1.8, 6.4),
-		Vector2(-2.6, 4.95), Vector2(-2.95, 3.0), Vector2(-3.0, 0.9), Vector2(-2.9, -1.0),
-	])
-	var n := outline.size()
-	# Normal de cada punto hacia afuera de la roca (en el agujero, hacia el agujero).
-	var ccw := LandRegion.area(outline) > 0.0
-	var normals := PackedVector2Array()
-	for i in n:
-		var a := outline[(i + n - 1) % n]
-		var b := outline[i]
-		var c := outline[(i + 1) % n]
-		var e1 := (b - a).normalized()
-		var e2 := (c - b).normalized()
-		var n1 := Vector2(e1.y, -e1.x)
-		var n2 := Vector2(e2.y, -e2.x)
-		var nv := (n1 + n2).normalized()
-		normals.append(nv if ccw else -nv)
-	# Cortes a lo hondo: el canto se redondea (adelante y atrás se mete hacia
-	# adentro y se achica), con un poco de relieve.
-	var depth := 4.6
-	add_profile(outline, depth * 0.5 + 0.15)
-	var slices := [[1.0, 0.55], [0.8, 0.12], [0.3, -0.05], [-0.3, -0.05], [-0.8, 0.12], [-1.0, 0.55]]
+	var model := sea_arch_model()
+	var info: Dictionary = model[1]
+	var rock := MeshInstance3D.new()
+	rock.name = "Rock"
+	rock.mesh = model[0]
+	add_child(rock)
+	# Se choca igual que se ve: el corte de la roca por el medio (a lo hondo
+	# de toda la roca) y las piedras sueltas del pie.
+	var profile := PackedVector2Array()
+	for q in info.profile:
+		profile.append(Vector2(q[0], q[1]))
+	add_profile(profile, info.half_depth)
+	for b in info.boulders:
+		add_sphere(Vector3(b[0], b[1], b[2]), b[3])
+	# Arriba: helechos y una palmerita.
+	var top: float = info.top
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5501
-	var rows: Array = []
-	for sl in slices:
-		var row := PackedVector3Array()
-		for i in n:
-			var p := outline[i]
-			# Las patas no se meten (entran derecho al agua).
-			var inset: float = sl[1] * smoothstep(-1.0, 0.5, p.y)
-			var q := p - normals[i] * inset + normals[i] * 0.25 * sin(p.y * 1.7 + p.x * 0.9 + float(sl[0]) * 2.0)
-			row.append(Vector3(q.x, q.y, float(sl[0]) * depth * 0.5 + rng.randf_range(-0.12, 0.12)))
-		rows.append(row)
-	var st := _begin()
-	st.set_smooth_group(0xFFFFFFFF)
-	# Adelante y atrás: el contorno del primer y el último corte, rellenos.
-	for end in [0, slices.size() - 1]:
-		var row: PackedVector3Array = rows[end]
-		var flat := PackedVector2Array()
-		for v in row:
-			flat.append(Vector2(v.x, v.y))
-		var tris := Geometry2D.triangulate_polygon(flat)
-		var out := Vector3.BACK if end == 0 else Vector3.FORWARD
-		for i in range(0, tris.size(), 3):
-			var a := row[tris[i]]
-			var b := row[tris[i + 1]]
-			var c := row[tris[i + 2]]
-			tri(st, a, b, c, _strata((a.y + b.y + c.y) / 3.0, (a.x + b.x) * 0.5), out)
-	# Los costados y el túnel, de corte a corte.
-	for k in slices.size() - 1:
-		var r0: PackedVector3Array = rows[k]
-		var r1: PackedVector3Array = rows[k + 1]
-		for i in n:
-			var j := (i + 1) % n
-			if i == 13 or i == n - 1:
-				# El piso (de pata a pata, abajo del agua): no hace falta.
-				continue
-			var nm := (normals[i] + normals[j]).normalized()
-			var out := Vector3(nm.x, nm.y, 0.0)
-			var mid := (r0[i] + r0[j] + r1[i] + r1[j]) * 0.25
-			var col := _strata(mid.y, mid.z)
-			tri(st, r0[i], r1[i], r0[j], col, out)
-			tri(st, r0[j], r1[i], r1[j], col, out)
-	# Sin contorno: en las caras facetadas se veían rayas negras.
-	_add_mesh(st, "Rock")
-	# Arriba: pasto, helechos y una palmerita.
 	var palm := MeshInstance3D.new()
 	palm.name = "TopPalm"
 	palm.mesh = PalmMesh.build(5601, 3.6, 0.25, 0.5)
-	palm.position = Vector3(1.2, 12.4, 0.2)
+	palm.position = Vector3(1.2, top - 0.3, 0.2)
 	add_child(palm)
 	_sway.append(palm)
 	for k in 4:
 		var fern := MeshInstance3D.new()
 		fern.mesh = PalmMesh.build(5701 + k, 1.3, 0.0, 0.4, false)
-		fern.position = Vector3(-2.6 + k * 1.5, 12.0 + 0.4 * sin(k * 1.7), rng.randf_range(-1.0, 1.0))
+		fern.position = Vector3(-2.0 + k * 1.3, top - 0.6 - 0.25 * absf(k - 1.5), rng.randf_range(-0.8, 0.8))
 		add_child(fern)
 	# Gaviotas dando vueltas arriba.
 	var bird_mesh := _gull_mesh()
@@ -635,20 +472,6 @@ func _window_rock() -> void:
 		b.mesh = bird_mesh
 		add_child(b)
 		_birds.append(b)
-
-
-## Capas de la roca según la altura: mojada abajo, franjas de arenisca y
-## verde arriba (pasto).
-static func _strata(y: float, w: float = 0.0) -> Color:
-	var a := Color(0.7, 0.5, 0.36)
-	var b := Color(0.62, 0.43, 0.31)
-	var band := y + 0.25 * sin(w * 0.9)
-	var c := a if int(floor(band / 1.6)) % 2 == 0 else b
-	if y < 0.5:
-		c = c.darkened(0.3)
-	if y > 12.1:
-		c = Color(0.42, 0.62, 0.3)
-	return c
 
 
 ## Gaviota: una V blanca con las puntas grises (mira hacia -Z).
