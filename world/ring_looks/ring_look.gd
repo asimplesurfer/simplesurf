@@ -21,7 +21,7 @@ extends Node3D
 const NAMES := {
 	"delfines1": "Delfines 1", "delfines2": "Delfines 2", "delfines3": "Delfines 3",
 	"delfines4": "Delfines 4", "delfines5": "Delfines 5",
-	"arco1": "Arco 1", "arco2": "Arco 2", "arco3": "Arco 3", "arco4": "Arco 4", "arco5": "Arco 5",
+	"arco1": "Arco 1", "arco3": "Arco 3", "arco4": "Arco 4", "arco5": "Arco 5",
 }
 
 var ring: NitroRing

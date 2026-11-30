@@ -619,11 +619,7 @@ func _test_ring_looks() -> void:
 		var ground := look.global_position.y
 		rider.position = Vector3(r.position.x, ground, r.position.z)
 		center_ok = center_ok and not r.is_hitting(rider) and r.catch_radius() >= 1.5
-		var first: Dictionary = look._solids[0]
-		var leg: Vector3 = first.get("c", first.get("a", Vector3.ZERO))
-		if first.kind == "profile":
-			leg = Vector3((first.poly as PackedVector2Array)[0].x, 0.0, 0.0)
-		var at := look.to_global(leg)
+		var at := look.to_global(_arch_leg(look))
 		rider.position = Vector3(at.x, ground, at.z)
 		leg_hits = leg_hits and r.is_hitting(rider)
 		sizes.append("%s %.1f" % [r.look_id, r.catch_radius()])
@@ -670,11 +666,7 @@ func _test_ring_looks() -> void:
 				or absf(course.track.lateral_of(r.position)) < absf(course.track.lateral_of(arch.position))):
 			arch = r
 	(m.get_node("RaceManager") as RaceManager).skip_countdown()
-	var first_solid: Dictionary = arch.look._solids[0]
-	var leg_local: Vector3 = first_solid.get("c", first_solid.get("a", Vector3.ZERO))
-	if first_solid.kind == "profile":
-		leg_local = Vector3((first_solid.poly as PackedVector2Array)[0].x, 0.0, 0.0)
-	var leg_at := arch.look.to_global(leg_local)
+	var leg_at := arch.look.to_global(_arch_leg(arch.look))
 	rider.position = Vector3(leg_at.x, water.height_at(leg_at.x, leg_at.z), leg_at.z)
 	rider.vertical_speed = 0.0
 	for i in 3:
@@ -698,6 +690,19 @@ func _test_ring_looks() -> void:
 	await process_frame
 	GameSettings.time_of_day = saved
 	GameSettings.track_layout = TrackMap.index_of("classic")
+
+
+## Una pata del arco (coordenadas propias): lo primero que se choca al nivel
+## del agua, yendo del centro hacia los costados.
+static func _arch_leg(look: RingLook) -> Vector3:
+	var x := 0.0
+	while x < 15.0:
+		for side in [1.0, -1.0]:
+			var p := Vector3(side * x, 0.3, 0.0)
+			if look._inside(p, 0.0):
+				return p
+		x += 0.1
+	return Vector3.ZERO
 
 
 ## Una isla tropical dibujada: arena, selva y palmeras (todo en pocas
