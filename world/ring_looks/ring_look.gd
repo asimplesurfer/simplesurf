@@ -40,6 +40,10 @@ var look_scale: float = 1.0
 ## velocidad. 0: el de NitroRing. Con lo que se choca, sale solo (ver
 ## `_finish_solids`): todo el hueco por donde se pasa sin chocar.
 var catch_radius: float = 0.0
+## Hasta qué altura (m sobre el agua, el medio del cuerpo) se agarra la
+## velocidad pasando por el centro. 0: la de NitroRing. Con lo que se choca,
+## sale sola: hasta el techo del hueco (más alto, igual se chocaría).
+var catch_top: float = 0.0
 ## Hasta dónde llega lo que se choca (m, en el mundo, desde el centro): a los
 ## costados y hacia adelante y atrás. 0: no se choca.
 var solid_half_width: float = 0.0
@@ -325,6 +329,15 @@ func _finish_solids() -> void:
 		free = x
 		x += 0.05
 	catch_radius = clampf(free * look_scale - CATCH_MARGIN, 1.0, MAX_CATCH)
+	# El techo del hueco, en el medio.
+	var y := 0.0
+	var roof := 0.0
+	while y < 30.0 and roof == 0.0:
+		for z in [-0.6, 0.0, 0.6]:
+			if _inside(Vector3(0.0, y, z), pad):
+				roof = y
+		y += 0.1
+	catch_top = roof * look_scale if roof > 0.0 else 0.0
 
 
 func _add_label() -> void:

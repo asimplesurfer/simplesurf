@@ -74,6 +74,7 @@ static var _meshes := {}
 func build() -> void:
 	label_height = 7.2
 	catch_radius = CATCH
+	catch_top = 4.5
 	var s := SPAN
 	# (Todos para el mismo lado o en arcos separados: así nunca chocan entre ellos.)
 	match variant:

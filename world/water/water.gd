@@ -702,8 +702,8 @@ var _land_lo := Vector2.ZERO
 var _land_texel: float = LAND_TEXEL
 ## La tierra que se pasó a set_land (para rehacer la máscara si hace falta).
 var _land_polys: Array[PackedVector2Array] = []
-## Construcciones en el agua (la tribuna): cada una [figura, franja en m]. Ver
-## add_calm.
+## Construcciones en el agua (la tribuna, los arcos de los aros de nitro):
+## cada una [figura, franja en m]. Ver add_calm.
 var _calm: Array = []
 
 

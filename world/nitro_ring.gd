@@ -56,8 +56,10 @@ func try_collect(rider: Rider, now: float) -> bool:
 	if _cooldowns.get(id, -100.0) > now:
 		return false
 	var d := Vector2(rider.position.x - position.x, rider.position.z - position.z).length()
-	var body_y := rider.position.y + 0.9
-	if d > catch_radius() or absf(body_y - position.y) > radius + 0.6:
+	# Altura del medio del cuerpo sobre el agua (el círculo flota más arriba).
+	var body := rider.position.y + 0.9 - (position.y - radius * 0.8)
+	var top := look.catch_top if look and look.catch_top > 0.0 else radius * 1.8 + 0.6
+	if d > catch_radius() or body > top or body < -radius * 0.2 - 0.6:
 		return false
 	_cooldowns[id] = now + cooldown
 	_pulse = 1.0
