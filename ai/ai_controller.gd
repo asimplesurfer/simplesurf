@@ -908,17 +908,13 @@ func _air_trick_clean(input: RiderInput, t_land: float, full_turn: float) -> voi
 		input.trick = rider.trick_recover <= 0.0 \
 			and t_land > stats.trick_hold_delay + full_turn + difficulty.trick_margin
 		return
-	# Sigue si le da para completar otro tiempo y, soltando ahí, acomodarse
-	# antes de tocar el agua (con margen). Soltar justo al final de un truco
-	# no desequilibra.
+	# Sigue si le da para completar otro tiempo antes de tocar el agua (con
+	# margen). Soltar justo al completar un tiempo (el "cling") no
+	# desequilibra: suelta apenas lo completa.
 	var u := rider.trick_units_now()
 	var next: float = floorf(u + 0.0001) + 1.0
 	var to_next: float = (next - u) * full_turn
-	var t := rider.trick_at(next - 0.0001)
-	var recover := 0.0
-	if t[0] >= 0 and next < float(t[1] + t[2]) - 0.0001:
-		recover = lerpf(stats.trick_recover_min, stats.trick_recover_max, clampf(next - float(t[1]), 0.0, 1.0))
-	input.trick = t_land > to_next + recover + difficulty.trick_margin
+	input.trick = t_land > to_next + difficulty.trick_margin
 
 
 ## Trucos con el estilo TERMINAR: al soltar, el truco en curso se termina.

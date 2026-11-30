@@ -188,8 +188,10 @@ func _test_rare_transitions() -> void:
 		if _state() != &"airborne":
 			break
 		air_speed = r.speed
-		late = r.trick_angle > 0.0 and fmod(r.trick_units_now(), 1.0) > 0.3
-		if late and r.time_to_land() < 0.05:
+		# A mitad de un tiempo (lejos del "cling") y sin tiempo de acomodarse.
+		var ph := fmod(r.trick_units_now(), 1.0)
+		late = r.trick_angle > 0.0 and ph > 0.36 and ph < 0.76
+		if late and r.time_to_land() < 0.2:
 			break
 	_set_action(&"p1_a", false)
 	await _wait_until_state(&"riding", 3.0)
@@ -203,6 +205,11 @@ func _test_rare_transitions() -> void:
 
 	# 11. Trucos LIMPIO_JUSTO. Soltar con tiempo: el truco termina en el aire y
 	# el aterrizaje es limpio.
+	var ticks: Array[int] = []
+	r.trick_tick.connect(func(spins: int) -> void: ticks.append(spins))
+	var audio := root.get_node_or_null("AudioManager")
+	if audio:
+		audio.recent_sfx.clear()
 	r.position.y += 1.0
 	r.vertical_speed = 12.0
 	r.grounded = false
@@ -219,6 +226,55 @@ func _test_rare_transitions() -> void:
 		_state() == &"riding" and sloppy[0] == 1 and r.last_landing_clean,
 		"trucos LIMPIO_JUSTO: soltar con tiempo es un aterrizaje limpio"
 	)
+	_check(ticks == [1], "cada tiempo de truco hace \"cling\" (%s)" % str(ticks))
+	_check(audio == null or "trick_tick" in audio.recent_sfx, "y se escucha")
+	_check(is_equal_approx(RiderAudio.tick_pitch(1), 1.0) and RiderAudio.tick_pitch(3) > RiderAudio.tick_pitch(2)
+		and RiderAudio.tick_pitch(2) > 1.0, "el cling sube de tono con cada x")
+
+	# 12. Trucos LIMPIO_JUSTO: cada tiempo (cada x, el "cling") es un punto
+	# limpio para soltar, también a mitad de un truco largo; un poco antes
+	# cuenta ese tiempo como hecho; lejos del cling, desequilibra.
+	await _wait(0.5)
+	r.position.y += 6.0
+	r.vertical_speed = 0.0
+	r.grounded = false
+	r.can_trick = true
+	r.state_machine.transition_to(&"airborne")
+	await process_frame
+	var air := r.state_machine.get_node("Airborne")
+	var st := r.stats
+	var cases := [
+		# [tiempos al soltar, tiempos que cuentan, limpio, qué es]
+		[1.05, 1, true, "recién pasado el x1 de un truco de 2 tiempos"],
+		[0.85, 1, true, "un poco antes del x1 (cuenta como hecho)"],
+		[1.0 + st.trick_cut_clean_units + 0.08, 1, false, "pasado el x1, fuera de la ventana"],
+		[1.5, 1, false, "a mitad de un tiempo"],
+		[2.0 - st.trick_cut_early_units - 0.05, 1, false, "antes del x2, fuera de la ventana"],
+	]
+	var hud := (m.get_node("Views") as SplitScreen).huds[0]
+	for c in cases:
+		r.trick_kinds.assign([Rider.Trick.HELICOPTER])
+		r.trick_units_done = 0
+		r.trick_hold_start = 0.0
+		r.trick_scored = 0
+		r.trick_releasing = false
+		r.trick_recover = 0.0
+		r.trick_angle = float(c[0]) * TAU
+		var predicted: bool = r.release_is_clean()
+		air._release()
+		var clean := r.trick_recover <= 0.0
+		_check(
+			r.trick_scored == int(c[1]) and clean == bool(c[2]) and predicted == clean,
+			"soltar %s: %s (cuenta %d, se acomoda en %.2f s)" % [c[3], "limpio" if c[2] else "desequilibra", r.trick_scored, r.trick_recover]
+		)
+		if not clean:
+			# El contador se pone naranja y tiembla mientras se acomoda.
+			r.live_spins = 1
+			await process_frame
+			await process_frame
+			_check(hud._cut_look > 0.5, "desequilibrado, el contador se pone naranja (%.2f)" % hud._cut_look)
+	r.trick_recover = 0.0
+	r.trick_angle = 0.0
 	Rider.trick_style = saved_style
 
 	m.queue_free()

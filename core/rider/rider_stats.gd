@@ -67,11 +67,16 @@ extends Resource
 ## Se queda con esta parte de la velocidad y del nitro del salto.
 @export var trick_sloppy_speed_mult: float = 0.6
 @export var trick_sloppy_nitro_mult: float = 0.5
-## Estilo LIMPIO_JUSTO: si suelta A cuando el truco en curso lleva menos que
-## esto (en tiempos de truco), el corte es limpio (no se desequilibra).
-@export var trick_cut_clean_units: float = 0.15
-## Estilo LIMPIO_JUSTO: cuánto tarda en acomodarse al cortar un truco (s):
-## del mínimo (recién empezado) al máximo (una vuelta o más adentro).
+## Estilo LIMPIO_JUSTO: cada tiempo completo (cada x del contador, cuando
+## suena el "cling") es un punto limpio para soltar. Soltar hasta esto después
+## (en tiempos de truco; 0.32 = ~100 ms) es limpio (no se desequilibra)...
+@export var trick_cut_clean_units: float = 0.32
+## ...y soltar hasta esto antes (0.22 = ~70 ms) cuenta ese tiempo como hecho
+## y también es limpio (se suelta siguiendo el ritmo, no reaccionando).
+@export var trick_cut_early_units: float = 0.22
+## Estilo LIMPIO_JUSTO: cuánto tarda en acomodarse al soltar fuera de esos
+## momentos (s): del mínimo (recién pasado un tiempo) al máximo (a punto de
+## completar el siguiente).
 @export var trick_recover_min: float = 0.2
 @export var trick_recover_max: float = 0.45
 

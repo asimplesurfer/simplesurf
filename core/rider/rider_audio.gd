@@ -27,6 +27,13 @@ func setup(p_rider: Rider) -> void:
 		_play("trick_ok", -1.0, 1.0 + 0.08 * clampi(spins - 1, 0, 4))
 	)
 	rider.trick_failed.connect(func() -> void: _play("trick_fail"))
+	# "Cling" en cada tiempo de truco (x1, x2...), subiendo la escala: el ritmo
+	# para saber cuándo soltar limpio. Solo el de las personas (el de los bots
+	# confundiría).
+	rider.trick_tick.connect(func(spins: int) -> void:
+		if rider.is_human:
+			_audio.play("trick_tick", -5.0, tick_pitch(spins))
+	)
 	rider.drift_hit.connect(func(_victim: Rider) -> void: _play("bonk"))
 	rider.bumped.connect(func(_dir: Vector3, strength: float) -> void: _play("bonk", -10.0 + 8.0 * strength))
 	rider.mash_pressed.connect(func() -> void:
@@ -40,6 +47,16 @@ func setup(p_rider: Rider) -> void:
 		_drift.volume_db = -60.0
 		_drift.bus = "SFX"
 		add_child(_drift)
+
+
+## Escala mayor (semitonos) del "cling": x1 do, x2 re, x3 mi... y desde x8 se
+## queda en la octava.
+const TICK_SCALE: Array[int] = [0, 2, 4, 5, 7, 9, 11, 12]
+
+
+static func tick_pitch(spins: int) -> float:
+	var step: int = TICK_SCALE[clampi(spins - 1, 0, TICK_SCALE.size() - 1)]
+	return pow(2.0, step / 12.0)
 
 
 func _play(sfx_name: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
