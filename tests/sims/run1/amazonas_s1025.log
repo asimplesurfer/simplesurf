@@ -1,0 +1,23 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+WARNING: choque ignorado: lo mandaba 26 m lejos
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _crash (res://world/course.gd:372)
+         [1] crash (res://world/course.gd:358)
+         [2] affect_rider (res://world/pieces/jungle_bank.gd:231)
+         [3] _apply_to_rider (res://world/course.gd:196)
+         [4] _physics_process (res://world/course.gd:186)
+WARNING: choque ignorado: lo mandaba 22 m lejos
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _crash (res://world/course.gd:372)
+         [1] crash (res://world/course.gd:358)
+         [2] affect_rider (res://world/pieces/jungle_bank.gd:231)
+         [3] _apply_to_rider (res://world/course.gd:196)
+         [4] _physics_process (res://world/course.gd:186)
+DIAG {"off_line":[454.918186857124,264.899375058931,403.713733292052,464.928989731344],"on_line":[11.4,46.9000000000004,9.69999999999998,16.4],"reasons":{"aro":19.2,"estela":76.4999999999999,"largada":9.89999999999998,"linea":84.3999999999995,"meta":19.0,"ola":18.1,"roca":97.8999999999987,"sombra":107.699999999998},"sectors":{"00":{"desvio":153.939548305577,"estela":7.69999999999999,"largada":9.49999999999998,"linea":3.9,"meta":0.3,"ola":0.9,"sombra":10.4},"01":{"aro":0.4,"desvio":72.6859792147104,"estela":7.99999999999999,"largada":0.4,"linea":2.8,"ola":0.9,"sombra":13.6},"02":{"aro":0.4,"desvio":117.932155317982,"estela":5.4,"linea":0.2,"roca":9.19999999999998,"sombra":10.6},"03":{"desvio":64.6882863957748,"estela":0.5,"linea":0.6,"roca":13.2,"sombra":2.5},"04":{"aro":1.5,"desvio":80.1507378616658,"estela":6.29999999999999,"linea":6.19999999999999,"sombra":14.1},"05":{"desvio":18.2305896500474,"estela":1.1,"linea":1.0,"sombra":2.5},"06":{"desvio":78.5863856828976,"estela":4.0,"linea":2.9,"ola":0.6,"sombra":6.69999999999999},"07":{"aro":2.4,"desvio":79.2556056939403,"estela":3.9,"linea":5.1,"roca":3.4,"sombra":6.29999999999999},"08":{"desvio":32.0984539080805,"estela":1.4,"linea":3.1,"ola":0.1,"roca":5.99999999999999,"sombra":0.6},"09":{"desvio":57.6761214393298,"estela":2.9,"linea":5.0,"roca":1.3,"sombra":2.7},"10":{"desvio":60.1959298954222,"estela":1.6,"linea":4.0,"roca":13.2,"sombra":2.2},"11":{"aro":2.2,"desvio":70.4189402489411,"estela":5.6,"linea":7.49999999999999,"ola":0.3,"sombra":8.29999999999999},"12":{"aro":0.6,"desvio":115.214384945938,"estela":1.4,"linea":1.9,"ola":0.1,"roca":14.9,"sombra":4.1},"13":{"aro":0.5,"desvio":73.8226911281071,"estela":2.5,"linea":3.3,"roca":17.2,"sombra":0.2},"14":{"aro":1.5,"desvio":28.6883204619528,"estela":4.7,"linea":12.7,"ola":3.5,"sombra":0.9},"15":{"aro":6.19999999999999,"desvio":111.209732004116,"estela":0.1,"linea":6.49999999999999,"ola":0.4,"roca":8.39999999999999,"sombra":2.9},"16":{"desvio":113.85283153183,"estela":1.4,"linea":2.6,"ola":5.5,"roca":11.1,"sombra":6.79999999999999},"17":{"aro":3.5,"desvio":90.6687377644238,"estela":3.1,"linea":4.6,"ola":2.5,"sombra":8.09999999999999},"18":{"desvio":81.5367547887378,"estela":9.29999999999998,"linea":7.29999999999999,"ola":3.2,"sombra":3.0},"19":{"desvio":87.6080986999792,"estela":5.6,"linea":3.2,"meta":18.7,"ola":0.1,"sombra":1.2}}}
+Bot 1: 108.9 s
+Bot 2: 106.6 s
+Bot 3: 107.2 s
+Bot 4: 110.1 s

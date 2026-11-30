@@ -17,10 +17,13 @@ func run() -> void:
 	await _test_cave_map()
 	await _test_tropical_island()
 	await _test_tropical_buoys_stuck()
+	await _test_bump_never_crosses_buoys()
 	await _test_jungle_bank()
 	await _test_jungle_ring()
 	await _test_jungle_canopy()
 	await _test_no_land_on_track()
+	await _test_waves_fit_track()
+	await _test_waves_narrow_river()
 	await _test_night()
 	await _test_archipelago()
 	await _test_atoll()
@@ -65,7 +68,7 @@ func _test_map_files() -> void:
 ## avanzando. (En el Tropical, del lado de afuera de un quiebre del camino, el
 ## borde lo devolvía cada cuadro al mismo punto y quedaba quieto con turbo.)
 func _test_edges_never_stick() -> void:
-	print("Corcheras que no traban:")
+	print("Corcheras que no traban ni se atraviesan:")
 	const STEP := 0.3  # m por cuadro (18 m/s a 60 cuadros por segundo)
 	const STUCK_STEPS := 12  # 0,2 s sin avanzar
 	for m in TrackMap.all():
@@ -73,36 +76,44 @@ func _test_edges_never_stick() -> void:
 		var limit: float = m.half_width - Course.EDGE_MARGIN
 		var worst := 0
 		var where := Vector2.ZERO
+		var widest := 0.0
+		var widest_at := Vector2.ZERO
 		for route in t.route_count():
 			for side in [-1.0, 1.0]:
-				var a0 := 0.0
-				if route > 0:
-					var b = (t as PathTrack).branches[route - 1]
-					a0 = (b.s_from + 2.0) / t.length() * TAU
-				var p := t.position_on(route, a0, side * (limit - 0.3))
-				var run := 0
-				var n := int(t.length() / STEP)
-				for i in n:
-					var loc := t.locate_route(p)
-					var r := int(loc.z)
-					var tan := t.tangent_on(r, loc.x)
-					var out := t.position_on(r, loc.x, side) - t.position_on(r, loc.x, 0.0)
-					# A fondo, un poco torcido hacia la corchera.
-					var dir := (Vector2(tan.x, tan.z).normalized() + Vector2(out.x, out.z).normalized() * 0.15).normalized()
-					var before := Vector2(p.x, p.z)
-					p += Vector3(dir.x, 0.0, dir.y) * STEP
-					loc = t.locate_route(p)
-					if absf(loc.y) > limit:
-						p = Course.edge_clamp(t, p, loc, limit)
-					var moved := (Vector2(p.x, p.z) - before).dot(Vector2(tan.x, tan.z).normalized())
-					run = run + 1 if moved < STEP * 0.25 else 0
-					if run > worst:
-						worst = run
-						where = Vector2(p.x, p.z)
-					# Un ramal que vuelve a la principal termina su recorrido ahí.
-					if route > 0 and int(t.locate_route(p).z) != route and i > 20:
-						break
+				# Torcido apenas hacia la corchera, y a 45 grados contra ella.
+				for push in [0.15, 1.0]:
+					var a0 := 0.0
+					if route > 0:
+						var b = (t as PathTrack).branches[route - 1]
+						a0 = (b.s_from + 2.0) / t.length() * TAU
+					var p := t.position_on(route, a0, side * (limit - 0.3))
+					var run := 0
+					var n := int(t.length() / STEP)
+					for i in n:
+						var loc := t.locate_route(p)
+						var r := int(loc.z)
+						var tan := t.tangent_on(r, loc.x)
+						var out := t.position_on(r, loc.x, side) - t.position_on(r, loc.x, 0.0)
+						var dir: Vector2 = (Vector2(tan.x, tan.z).normalized() + Vector2(out.x, out.z).normalized() * float(push)).normalized()
+						var before := Vector2(p.x, p.z)
+						p += Vector3(dir.x, 0.0, dir.y) * STEP
+						loc = t.locate_route(p)
+						if absf(loc.y) > limit:
+							p = Course.edge_clamp(t, p, loc, limit)
+						var lat := absf(t.locate_route(p).y)
+						if lat > widest:
+							widest = lat
+							widest_at = Vector2(p.x, p.z)
+						var moved := (Vector2(p.x, p.z) - before).dot(Vector2(tan.x, tan.z).normalized())
+						run = run + 1 if moved < STEP * 0.25 else 0
+						if run > worst:
+							worst = run
+							where = Vector2(p.x, p.z)
+						# Un ramal que vuelve a la principal termina su recorrido ahí.
+						if route > 0 and int(t.locate_route(p).z) != route and i > 20:
+							break
 		_check(worst < STUCK_STEPS, "%s: contra las boyas nunca queda quieto (peor: %d cuadros en %s)" % [m.name, worst, where])
+		_check(widest <= limit + 0.25, "%s: nunca atraviesa las boyas, de ningún lado (máx %.2f m de %.1f, en %s)" % [m.name, widest, m.half_width, widest_at])
 
 
 ## Boyas y corcheras: todas en el borde real de la pista. En las curvas
@@ -332,6 +343,30 @@ func _ring_shape(inner: Rect2, width: float, crossed: bool = false) -> Array:
 	var out: Array = []
 	for p in shape:
 		out.append({"p": p, "in": [0, 0], "out": [0, 0]})
+	return out
+
+
+## Un círculo de radio r (como figura de una pieza, con esquinas).
+func _circle_shape(r: float, n: int = 48) -> Array:
+	var out: Array = []
+	for i in n:
+		var a := TAU * i / n
+		out.append({"p": [cos(a) * r, sin(a) * r], "in": [0, 0], "out": [0, 0]})
+	return out
+
+
+## Tierra alrededor de un círculo de agua de radio r, de `width` m de ancho (un
+## solo trazo: el círculo, un salto afuera y el borde de afuera al revés).
+func _circle_ring_shape(r: float, width: float, n: int = 48) -> Array:
+	var shape: Array = []
+	for i in n + 1:
+		var a := deg_to_rad(225.0) + TAU * i / n
+		shape.append([cos(a) * r, sin(a) * r])
+	var e := r + width
+	shape.append_array([[-e, -e], [-e, e], [e, e], [e, -e], [-e, -e]])
+	var out: Array = []
+	for q in shape:
+		out.append({"p": q, "in": [0, 0], "out": [0, 0]})
 	return out
 
 
@@ -1136,25 +1171,51 @@ func _test_jungle_canopy() -> void:
 	_check(canopy.tree_count() > 60 and shaded > n * 0.85,
 		"los árboles de las orillas tapan el cielo de la pista (%d árboles, %d%% tapado)" % [canopy.tree_count(), 100 * shaded / n])
 	_check(canopy.beam_count() > 0, "por los agujeros entran haces de sol (%d)" % canopy.beam_count())
+	# Cada haz baja por un agujero de verdad: donde las hojas lo cruzan, la
+	# máscara de agujeros dice que ahí no hay hojas (ver light_holes.gdshaderinc),
+	# y las hojas y la madera de la selva usan esa máscara.
+	var holes := JungleModels.light_holes()
+	var beams := canopy.beam_transforms()
+	var open_beams := 0
+	if not holes.is_empty():
+		for xf in beams:
+			var ok := true
+			# Por el medio del haz, desde el techo hasta donde entra en las hojas.
+			for f in [canopy.ceiling, canopy.ceiling + 3.0, canopy.ceiling + 5.5]:
+				var at: Vector3 = xf.origin + xf.basis.y * (f / xf.basis.y.y)
+				if canopy.light_at(at) <= 0.5:
+					ok = false
+			if ok:
+				open_beams += 1
+	_check(beams.size() == canopy.beam_count() and open_beams == beams.size(),
+		"cada haz de sol baja por un agujero de las hojas (%d de %d)" % [open_beams, beams.size()])
+	var leaf_mat := JungleModels.leaf_material()
+	var water_mat := (m.get_node("Water") as Water).shader_material()
+	_check(not holes.is_empty() and leaf_mat.get_shader_parameter("light_holes_rect") == holes.light_holes_rect
+		and JungleModels.bark_material().get_shader_parameter("light_holes_rect") == holes.light_holes_rect,
+		"las hojas y la madera de la selva se abren donde pasa la luz")
+	_check(water_mat.get_shader_parameter("light_holes_rect") == holes.get("light_holes_rect") and (water_mat.get_shader_parameter("light_spot") as Vector3).length() > 0.05,
+		"las manchas de sol están pintadas en el agua (siguen las olas)")
+	# Entre los troncos no se ve el horizonte: el cielo de abajo es la bruma de la selva.
+	var sky_mat := ((m.get_node("WorldEnvironment") as WorldEnvironment).environment.sky.sky_material as ShaderMaterial)
+	_check(sky_mat.get_shader_parameter("forest") == 1.0, "bajo el techo, el horizonte es bruma de selva")
 	# Sobre el agua de la pista, nada del techo más abajo de donde llega la
 	# cámara en el salto más alto (el surfista hasta ceiling - CLEAR, la
 	# cámara 2,7 m más arriba).
 	var lowest := INF
-	var root3d := course.get_node("JungleCanopy")
-	for mmi in root3d.get_children():
-		# Los haces y las manchas de sol son luz (se atraviesan).
-		if not (mmi is MultiMeshInstance3D) or String(mmi.name).begins_with("Sun"):
-			continue
-		var mm := (mmi as MultiMeshInstance3D).multimesh
-		var verts := PackedVector3Array()
-		for sfc in mm.mesh.get_surface_count():
-			verts.append_array(mm.mesh.surface_get_arrays(sfc)[Mesh.ARRAY_VERTEX])
-		for k in mm.instance_count:
-			var xf := mm.get_instance_transform(k)
-			for vi in range(0, verts.size(), 5):
+	var checked := 0
+	for tree in canopy.placed_trees():
+		var xf: Transform3D = tree[1]
+		for part in tree[0]:
+			if part == null:
+				continue
+			var verts: PackedVector3Array = (part as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for vi in range(0, verts.size(), 3):
 				var v := xf * verts[vi]
+				checked += 1
 				if v.y < canopy.ceiling - 3.0 and absf(course.track.locate_route(v).y) < course.half_width:
 					lowest = minf(lowest, v.y)
+	_check(checked > 10000, "se revisan los árboles del techo (%d puntos)" % checked)
 	var cam_top := canopy.ceiling - JungleCanopyPiece.CLEAR + 2.7
 	_check(lowest > cam_top, "nada del techo baja hasta la cámara sobre la pista (lo más bajo: %.1f m; la cámara llega a %.1f)" % [minf(lowest, 99.0), cam_top])
 	# Aunque algo lo lance fuerte, no sube más que el techo.
@@ -1176,6 +1237,8 @@ func _test_jungle_canopy() -> void:
 	_check(canopy.blocks_track(PackedVector2Array([Vector2(p.x, p.z)])) == null, "el techo no tapa la pista (se pasa por abajo)")
 	m.queue_free()
 	await process_frame
+	_check(JungleModels.light_holes().is_empty() and JungleModels.leaf_material().get_shader_parameter("light_holes_rect") == Vector4.ZERO,
+		"al irse del mapa, los agujeros de luz no quedan en la selva de otros mapas")
 
 
 ## En ningún mapa hay tierra sobre la pista ni sobre sus caminos alternativos
@@ -1208,6 +1271,122 @@ func _test_no_land_on_track() -> void:
 		_check(hit == null, "%s: la pista va por el agua%s" % [map.name, "" if hit == null else " (hay tierra en %s)" % str(hit)])
 		m.queue_free()
 		await process_frame
+
+
+## En todos los mapas, las olas grandes tienen lugar en la pista: la tierra de
+## alrededor (islas, orillas) las apaga solo cerca de la orilla, y la franja
+## donde se apagan se achica donde el agua es angosta (ver Water.set_land).
+## Así un mapa nuevo con pista angosta o mucha tierra no se queda sin olas.
+func _test_waves_fit_track() -> void:
+	print("Olas en la pista (todos los mapas):")
+	for map in TrackMap.all():
+		var m: Node = load("res://main.tscn").instantiate()
+		(m.get_node("Course") as Course).map = map
+		root.add_child(m)
+		await process_frame
+		var course := m.get_node("Course") as Course
+		var water := m.get_node("Water") as Water
+		var hw := course.half_width
+		var n := 200
+		var born := 0
+		var lanes := 0.0
+		for route in course.track.route_count():
+			for i in n:
+				var a := TAU * i / n
+				var c := course.track.position_on(route, a)
+				if water.land_fade(Vector2(c.x, c.z)) >= 0.999:
+					born += 1
+				for side in [-1.0, 1.0]:
+					var q := course.track.position_on(route, a, side * hw * 0.6)
+					lanes += water.land_fade(Vector2(q.x, q.z)) / 2.0
+		var total := n * course.track.route_count()
+		_check(born >= total * 0.9 and lanes >= total * 0.85,
+			"%s: las olas pueden nacer en el medio de la pista (%d%%) y tienen fuerza en los carriles (%d%%)" % [map.name, 100 * born / total, int(100 * lanes / total)])
+		m.queue_free()
+		await process_frame
+
+
+## Un río angosto (pista de 16 m en anillo, selva a 2 m de las corcheras de
+## los dos lados): igual hay olas como en el mar, con toda su fuerza en el
+## medio del río.
+func _test_waves_narrow_river() -> void:
+	print("Olas en un río angosto:")
+	var radius := 150.0
+	var hw := 8.0
+	var d := {
+		"id": "rio_angosto", "name": "rio angosto", "order": 63, "laps": 3, "half_width": hw, "water": "rio",
+		"ring_radius": radius,
+		"pieces": [
+			{"type": "jungle_bank", "shape": _circle_shape(radius - hw - 2.0)},
+			{"type": "jungle_bank", "shape": _circle_ring_shape(radius + hw + 2.0, 60.0)},
+		],
+	}
+	var map := TrackMap.from_dict(d)
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = map
+	root.add_child(m)
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var water := m.get_node("Water") as Water
+	var race := m.get_node("RaceManager") as RaceManager
+	var p := course.track.position_at(1.0)
+	var edge := course.track.position_at(1.0, course.half_width - 0.5)
+	var mid_f := water.land_fade(Vector2(p.x, p.z))
+	var edge_f := water.land_fade(Vector2(edge.x, edge.z))
+	_check(mid_f > 0.99 and edge_f > 0.2 and edge_f < mid_f,
+		"en el medio del río las olas tienen toda su fuerza y se apagan hacia la orilla (medio %.2f, corchera %.2f)" % [mid_f, edge_f])
+	race.skip_countdown()
+	var seen := {}
+	for i in int(20.0 * FPS):
+		await get_tree().physics_frame
+		for sw in water.swells:
+			seen[sw] = true
+	_check(seen.size() >= 5, "en 20 s nacen olas en el río (%d)" % seen.size())
+	m.queue_free()
+	await process_frame
+
+
+## Un bot que choca de costado no puede sacar al jugador de la pista: en el
+## Tropical (registro del 29/11) un choque lo mandó del otro lado de las boyas
+## del lado izquierdo. Se prueba de los dos lados, con un empujón fuerte.
+func _test_bump_never_crosses_buoys() -> void:
+	print("Choques contra las boyas:")
+	GameSettings.track_layout = TrackMap.index_of("tropical")
+	var m: Node = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var race := m.get_node("RaceManager") as RaceManager
+	var course := m.get_node("Course") as Course
+	race.skip_countdown()
+	await process_frame
+	var rider: Rider = null
+	for r in race.racers:
+		if r.is_human and rider == null:
+			rider = r
+		else:
+			r.position = Vector3(0.0, 0.0, 3000.0)
+			r.controls_locked = true
+	var widest := 0.0
+	for side in [-1.0, 1.0]:
+		for a in [2.9, 1.0, -1.5]:
+			var p := course.track.position_at(a, side * (course.half_width - 3.5))
+			rider.position = Vector3(p.x, 0.0, p.z)
+			rider.heading = course.track.heading_at(a)
+			rider.speed = 17.0
+			# Empujón de costado hacia afuera, como el de un bot que choca fuerte.
+			var out := course.track.position_at(a, side) - course.track.position_at(a, 0.0)
+			rider.shove = out.normalized() * 14.0
+			# Y el jugador sigue girando hacia afuera (como en el registro).
+			var steer_out := &"p1_left" if side > 0.0 else &"p1_right"
+			Input.action_press(steer_out)
+			for i in 90:
+				await get_tree().physics_frame
+				widest = maxf(widest, absf(course.track.lateral_of(rider.position)))
+			Input.action_release(steer_out)
+	_check(widest <= course.half_width, "un choque nunca lo saca de la pista por ningún lado (máx %.2f m de %.1f)" % [widest, course.half_width])
+	m.queue_free()
+	await process_frame
 
 
 ## Orilla de selva: tierra como la isla tropical (se choca, apaga las olas), con

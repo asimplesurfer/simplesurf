@@ -104,12 +104,21 @@ func _sync_colors() -> void:
 	var horizon := _param(_sky_mat, "horizon_color")
 	var glow := _param(_sky_mat, "glow_color")
 	var island := _param(_sky_mat, "island_color")
+	# Bajo un techo de selva el horizonte es la bruma de la selva (ver el
+	# cielo): el agua lejana y el anillo de islas también.
+	var forest_v: Variant = _sky_mat.get_shader_parameter("forest")
+	var forest: float = forest_v if forest_v is float else 0.0
+	if forest > 0.0:
+		var fc := _param(_sky_mat, "forest_color")
+		horizon = horizon.lerp(fc, forest)
+		glow = glow.lerp(fc, forest)
+		island = island.lerp(fc, forest)
 	var sun_flat := Vector2(0.5, 0.83)
 	if _sun:
 		var d := -_sun.global_transform.basis.z
 		sun_flat = Vector2(-d.x, -d.z)
 	_sky_mat.set_shader_parameter("sun_flat", sun_flat)
-	_sky_mat.set_shader_parameter("horizon_glow", glow)
+	_sky_mat.set_shader_parameter("horizon_glow", _param(_sky_mat, "glow_color"))
 	for mat in [_ring_mat, _water.shader_material() if _water else null]:
 		if mat:
 			mat.set_shader_parameter("horizon_color", horizon)

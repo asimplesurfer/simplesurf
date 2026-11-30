@@ -6,6 +6,8 @@ extends SceneTree
 ##   godot --headless --path . --fixed-fps 60 --script res://tools/bot_race.gd -- \
 ##       mapa=tropical vueltas=2 bots=4 nivel=4 semilla=1 salida=/tmp/bots.json
 ##
+## Probar un cambio en un solo bot: tactica=2 ajustes=final_wake_hold:150,pass_amount:0.8
+##
 ## nivel: 0 Fácil .. 4 Imposible. Sin handicap (son todos bots).
 
 const FPS := 60
@@ -42,6 +44,11 @@ func _run() -> void:
 		slot.display_name = "Bot %d" % (i + 1)
 		slot.character = CharacterData.random(rng)
 		slot.difficulty = AIDifficulty.preset(int(args.nivel))
+		# Para probar una táctica: solo ese bot (tactica=índice, desde 0) la usa.
+		if args.has("tactica") and int(args.tactica) == i:
+			for kv in str(args.get("ajustes", "")).split(",", false):
+				var p := kv.split(":")
+				slot.difficulty.set(p[0], float(p[1]))
 		config.slots.append(slot)
 	var main: Node = load("res://main.tscn").instantiate()
 	var race := main.get_node("RaceManager") as RaceManager

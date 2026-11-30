@@ -216,10 +216,12 @@ se junta con la de enfrente. Sin orilla cerca no hay árbol.
 - **Techo** (`ceiling`, 13,5 m): lo más bajo de las hojas sobre el agua. Como
   en las cuevas, bajo el techo el salto llega hasta 4 m menos (la cámara, que
   va arriba del surfista, tampoco toca las hojas).
-- **Luz**: los agujeros entre las copas dejan pasar haces de sol y manchas de
-  sol en el agua. Si toda la pista va bajo el techo, todo el mapa tiene la
-  luz de selva: el sol entra apenas, la luz de alrededor es verdosa, la
-  bruma es verde oscura y el horizonte del cielo también.
+- **Luz**: cada unos 20 m de río hay un agujero en las hojas (por ahí se ve
+  el cielo de la hora que sea), con su haz de sol del mismo ancho y su
+  mancha de sol pintada en el agua (sigue las olas). Si toda la pista va
+  bajo el techo, todo el mapa tiene la luz de selva: el sol entra apenas, la
+  luz de alrededor es verdosa y tenue, la bruma es verde oscura y, de lejos,
+  entre los troncos, no se ve el horizonte sino esa bruma.
 - **Selva hasta el horizonte** (`horizon`, sí por defecto): alrededor de la
   tierra que rodea el río (el borde de tierra más grande que encierra la
   pista), suelo de selva que tapa el mar, árboles altos y al fondo una pared

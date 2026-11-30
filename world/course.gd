@@ -206,6 +206,7 @@ func _apply_to_rider(rider: Rider) -> void:
 			var p := edge_clamp(track, rider.position, loc, limit)
 			rider.position.x = p.x
 			rider.position.z = p.z
+			_cancel_outward_shove(rider, Vector2(loc.x, loc.y), route)
 			_slide_along_edge(rider, Vector2(loc.x, loc.y), signf(loc.y), route)
 			_unstick(rider, Vector2(loc.x, loc.y), route, limit)
 		elif absf(loc.y) < limit - 1.5:
@@ -264,6 +265,22 @@ func _leave_edge(rider: Rider) -> void:
 		rider.remove_meta("edge_stuck")
 
 
+## Contra la corchera, un empujón (de otro surfista) no lo puede sacar: se
+## anula la parte del empujón que va hacia afuera de la pista.
+func _cancel_outward_shove(rider: Rider, loc: Vector2, route: int) -> void:
+	if rider.shove == Vector3.ZERO:
+		return
+	var edge := track.position_on(route, loc.x, signf(loc.y) * half_width)
+	var center := track.position_on(route, loc.x, 0.0)
+	var out := Vector2(edge.x - center.x, edge.z - center.z)
+	if out.length_squared() < 0.0001:
+		return
+	out = out.normalized()
+	var push := Vector2(rider.shove.x, rider.shove.z).dot(out)
+	if push > 0.0:
+		rider.shove -= Vector3(out.x, 0.0, out.y) * push
+
+
 ## Distancia de la corchera a la que choca el surfista (m, adentro del borde).
 const EDGE_MARGIN := 0.6
 
@@ -282,11 +299,17 @@ static func edge_clamp(t: TrackSpace, p: Vector3, loc: Vector3, limit: float) ->
 	var out := Vector2(edge.x - center.x, edge.z - center.z)
 	if out.length_squared() < 0.0001:
 		return Vector3(edge.x, p.y, edge.z)
-	out = out.normalized() * signf(lat)
+	# edge - center ya apunta hacia afuera de ese lado (el lateral tiene signo).
+	out = out.normalized()
 	var past := Vector2(p.x - edge.x, p.z - edge.z).dot(out)
-	if past <= 0.0:
-		return p
-	return Vector3(p.x - out.x * past, p.y, p.z - out.y * past)
+	var q := p if past <= 0.0 else Vector3(p.x - out.x * past, p.y, p.z - out.y * past)
+	# Seguro: si en un quiebre del camino igual quedó afuera, al borde sí o sí.
+	# Nunca se atraviesan las boyas (si ahí se traba, lo destraba _unstick).
+	var again := t.locate_route(q)
+	if absf(again.y) > limit + 0.2:
+		var e := t.position_on(int(again.z), again.x, clampf(again.y, -limit, limit))
+		q = Vector3(e.x, p.y, e.z)
+	return q
 
 
 ## Seguro contra trabarse en la corchera: si pegado al borde casi no avanza en
