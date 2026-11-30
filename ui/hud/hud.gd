@@ -141,19 +141,22 @@ const CLOCK_WARN := 10.0
 var _lip_meter: LipMeter
 ## Modo trucos (por ahora, para ver cómo funciona): "Concentrado 63%".
 var _focus_label: Label
-## Trucos LIMPIO_JUSTO: cuándo soltar es limpio. Mientras gira, un aro se
-## cierra sobre el contador hasta el próximo tiempo (el "cling") y brilla en
-## la ventana limpia. Después de soltar, hasta caer, el contador dice cómo va
-## a caer: dorado, limpio; naranja temblando, desequilibrado (si cae así, es
-## justo; al acomodarse pasa a dorado).
-var _clean_look: float = 0.0
-var _cut_look: float = 0.0
-const CLEAN_COLOR := Color(1.0, 0.84, 0.3)
-const CUT_COLOR := Color(1.0, 0.48, 0.1)
-## Cuánto tiembla el contador desequilibrado (px).
-const CUT_SHAKE := 7.0
-## Desde qué parte del tiempo anterior se ve venir el aro (en tiempos).
-const BEAT_LEAD := 0.6
+## Trucos LIMPIO_JUSTO: el anillo del contador se va dibujando con cada
+## tiempo de truco (como un reloj, desde arriba). Al cerrarse suena el
+## "cling", el número sube y el anillo se aleja como una onda (ver _ripples):
+## es el momento de soltar limpio. A medio dibujar, todavía no terminaste; si
+## ya volvió a empezar, arrancaste el siguiente. Al soltar queda quieto y se
+## apaga.
+var _dial_look: float = 0.0
+var _dial_progress: float = 0.0
+var _dial_radius: float = 0.0
+## Radio mínimo del anillo (px) y lo que deja libre alrededor del número.
+const DIAL_MIN_RADIUS := 58.0
+const DIAL_MARGIN := 14.0
+## Cuánto se aleja la onda al cerrarse (px), su grosor y opacidad al salir.
+const RIPPLE_TRAVEL := 110.0
+const RIPPLE_WIDTH := 4.0
+const RIPPLE_ALPHA := 0.8
 ## Rebufo (en la estela de otro): "Rebufo ×1.3", arriba del nitro. Fuera de la
 ## estela, mientras dura el bonus, titila.
 var _slip_label: Label
@@ -305,15 +308,6 @@ func _connect_rider() -> void:
 	rider.live_spins_changed.connect(_on_live_spins)
 	rider.trick_failed.connect(_on_trick_failed)
 	rider.sloppy_landed.connect(func() -> void: show_message("¡Justo!", PROMPT_COLOR))
-	# Soltó el truco: limpio (en el cling) destella dorado; si no, naranja.
-	rider.trick_cut.connect(func(recover: float) -> void:
-		if recover <= 0.0:
-			_clean_look = 1.0
-			_ripples.append([0.0, CLEAN_COLOR])
-		else:
-			_cut_look = 1.0
-		_trick_pop = maxf(_trick_pop, 0.6)
-	)
 	rider.drift_hit.connect(func(_victim: Rider) -> void: show_message("¡Lo tiraste!", PROMPT_COLOR))
 	rider.turbo_blocked.connect(func() -> void: _blocked = 1.0)
 	rider.trick_preview_started.connect(func(trick_name: String, index: int, total: int) -> void:
@@ -435,8 +429,9 @@ func _on_live_spins(spins: int) -> void:
 	if spins == 1:
 		_grade_t = -1.0
 		_shards.clear()
-	# Una onda que sale de atrás del número, como una gota en el agua.
-	_ripples.append([0.0, trick_color(spins)])
+	# El anillo que se estaba dibujando se cierra y se aleja como una onda,
+	# como una gota en el agua.
+	_ripples.append([0.0, trick_color(spins), _ring_radius()])
 
 
 ## Modo libre: mientras se mantiene la coma, el contador sube solo (x1, x2,
@@ -562,18 +557,9 @@ func _process(delta: float) -> void:
 	var bounce := 1.0 - _trick_pop
 	_trick_label.scale = Vector2.ONE * (1.0 + 0.5 * exp(-7.0 * bounce) * cos(13.0 * bounce) * signf(_trick_pop))
 	_update_trick_fx(delta)
-	# Ya soltó: dorado si va a caer limpio, naranja mientras está desequilibrado.
-	var released := Rider.sloppy_landings() and not rider.grounded and rider.trick_angle <= 0.0
-	var unbalanced := released and rider.trick_recover > 0.0
-	var safe := released and rider.trick_recover <= 0.0
-	_cut_look = move_toward(_cut_look, 1.0 if unbalanced else 0.0, delta * (12.0 if unbalanced else 6.0))
-	_clean_look = move_toward(_clean_look, 1.0 if safe else 0.0, delta * 10.0)
-	if _trick_label.visible and _trick_spins > 0 and _preview_spins <= 0:
-		var col := trick_color(_trick_spins).lerp(CLEAN_COLOR, _clean_look).lerp(CUT_COLOR, _cut_look)
-		_trick_label.add_theme_color_override("font_color", col)
-	# Temblor: más fuerte cuantas más vueltas (y un golpe extra al sumar una);
-	# desequilibrado, mucho más.
-	var shake := (trick_shake(_trick_spins) * (1.0 + _trick_pop) + CUT_SHAKE * _cut_look) if _trick_label.visible else 0.0
+	_update_dial(delta)
+	# Temblor: más fuerte cuantas más vueltas (y un golpe extra al sumar una).
+	var shake := trick_shake(_trick_spins) * (1.0 + _trick_pop) if _trick_label.visible else 0.0
 	_trick_shake_t += delta
 	var jitter := Vector2(sin(_trick_shake_t * 61.0) + 0.6 * sin(_trick_shake_t * 97.0),
 		cos(_trick_shake_t * 53.0) + 0.6 * sin(_trick_shake_t * 83.0)) * shake * 0.6
@@ -1518,15 +1504,40 @@ func _update_trick_fx(delta: float) -> void:
 const GRADE_TOP := 22.0
 
 
-## Trucos LIMPIO_JUSTO, mientras gira: dónde está respecto del tiempo de
-## truco más cercano (Rider.trick_beat_offset). NAN si no está girando.
-func _beat_offset() -> float:
-	if (
-		rider == null or rider.grounded or rider.trick_angle <= 0.0
-		or rider.trick_releasing or not Rider.sloppy_landings()
-	):
-		return NAN
-	return rider.trick_beat_offset()
+## Anillo de los trucos: mientras gira, cuánto va del tiempo en curso (0..1);
+## al soltar se queda como estaba y se apaga.
+func _update_dial(delta: float) -> void:
+	var spinning := (
+		Rider.sloppy_landings() and not rider.grounded
+		and rider.trick_angle > 0.0 and not rider.trick_releasing
+	)
+	if spinning:
+		var u := rider.trick_units_now()
+		_dial_progress = u - floorf(u)
+		_dial_look = move_toward(_dial_look, 1.0, delta * 10.0)
+	else:
+		# Quieto donde soltó; al caer se va enseguida (deja lugar a la nota).
+		_dial_look = move_toward(_dial_look, 0.0, delta * (8.0 if rider.grounded else 2.5))
+	# Rodea al número (crece con él, sin saltos).
+	var target := DIAL_MIN_RADIUS
+	if _trick_label.visible:
+		target = maxf(target, _trick_label.get_minimum_size().x * 0.5 + DIAL_MARGIN)
+	_dial_radius = target if _dial_radius <= 0.0 else lerpf(_dial_radius, target, 1.0 - exp(-12.0 * delta))
+
+
+## Radio del anillo: rodea al número (y la onda sale de ahí).
+func _ring_radius() -> float:
+	return _dial_radius if _dial_radius > 0.0 else DIAL_MIN_RADIUS
+
+
+func _draw_dial(center: Vector2) -> void:
+	if _dial_look <= 0.01 or _dial_progress <= 0.002 or rider == null:
+		return
+	# Del color del próximo número (el de la onda que va a salir).
+	var col := trick_color(rider.live_spins + 1)
+	var top := -PI * 0.5
+	_fx.draw_arc(center, _ring_radius(), top, top + _dial_progress * TAU, 64,
+		Color(col.r, col.g, col.b, RIPPLE_ALPHA * _dial_look), RIPPLE_WIDTH, true)
 
 
 func _draw_fx() -> void:
@@ -1542,34 +1553,16 @@ func _draw_fx() -> void:
 		for i in 10:
 			var f := 1.0 - i / 10.0
 			_fx.draw_circle(center, radius * f, Color(col.r, col.g, col.b, strength * 0.12 * (1.0 - f * 0.5)))
-	# El ritmo para soltar limpio (ver _beat_offset): el aro se cierra hasta
-	# el próximo tiempo y en la ventana limpia brilla.
-	var off := _beat_offset()
-	if not is_nan(off):
-		var base := _trick_label.get_theme_font_size("font_size") * 0.72
-		var st := rider.stats
-		if off < 0.0 and off > -BEAT_LEAD:
-			var k := -off / BEAT_LEAD
-			var a := 0.35 + 0.6 * (1.0 - k)
-			var radius := base * (1.0 + 1.3 * k)
-			_fx.draw_arc(center, radius, 0.0, TAU, 56, Color(0.05, 0.13, 0.2, a * 0.45), 7.0, true)
-			_fx.draw_arc(center, radius, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, a), 3.5, true)
-		var glow := 0.0
-		if off < 0.0:
-			glow = clampf(1.0 + off / st.trick_cut_early_units, 0.0, 1.0)
-		else:
-			glow = clampf(1.0 - off / st.trick_cut_clean_units, 0.0, 1.0)
-		if glow > 0.0:
-			for i in 8:
-				var f := 1.0 - i / 8.0
-				_fx.draw_circle(center, base * 1.1 * f, Color(CLEAN_COLOR.r, CLEAN_COLOR.g, CLEAN_COLOR.b, glow * 0.07))
-			_fx.draw_arc(center, base, 0.0, TAU, 48, Color(CLEAN_COLOR.r, CLEAN_COLOR.g, CLEAN_COLOR.b, glow * 0.9), 4.0, true)
-	# Ondas.
+	# El anillo de los trucos (cuánto va del tiempo en curso).
+	_draw_dial(center)
+	# Ondas: el anillo cerrado que se aleja.
 	for r in _ripples:
 		var k: float = r[0]
 		var col: Color = r[1]
-		var radius := lerpf(40.0, 150.0, 1.0 - pow(1.0 - k, 2.0))
-		_fx.draw_arc(center, radius, 0.0, TAU, 48, Color(col.r, col.g, col.b, (1.0 - k) * 0.55), 3.0 * (1.0 - k) + 1.0, true)
+		var r0: float = r[2]
+		var radius := lerpf(r0, r0 + RIPPLE_TRAVEL, 1.0 - pow(1.0 - k, 2.0))
+		_fx.draw_arc(center, radius, 0.0, TAU, 64, Color(col.r, col.g, col.b, (1.0 - k) * RIPPLE_ALPHA),
+			(RIPPLE_WIDTH - 1.0) * (1.0 - k) + 1.0, true)
 	# Gotas que van de la calificación al medidor de nitro (en el modo trucos,
 	# a los puntos).
 	if not _trail.is_empty():
