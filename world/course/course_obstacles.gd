@@ -9,6 +9,9 @@ static func place(course: Course, ring_count: int, rock_count: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = course.layout_seed
 	var lane := course.half_width - 5.0
+	# Prueba de diseños (Tropical de día): cada círculo con uno distinto, con su
+	# cartel (ver RingLook.preview_for). Vacío: el aro celeste de siempre.
+	var looks := RingLook.preview_for(course)
 
 	for i in ring_count:
 		var angle := TAU * (i + 0.5) / ring_count + rng.randf_range(-0.15, 0.15)
@@ -16,6 +19,7 @@ static func place(course: Course, ring_count: int, rock_count: int) -> void:
 		if course.in_start_zone(angle):
 			angle += 0.6
 		var ring := NitroRing.new()
+		_set_look(ring, looks, course.rings.size())
 		ring.position = course.track.position_at(angle, rng.randf_range(-lane, lane))
 		ring.rotation.y = course.track.heading_at(angle)
 		course.add_child(ring)
@@ -46,6 +50,7 @@ static func place(course: Course, ring_count: int, rock_count: int) -> void:
 		for i in rings_here:
 			var s := b.length * (i + 0.5) / rings_here + rng.randf_range(-6.0, 6.0)
 			var ring := NitroRing.new()
+			_set_look(ring, looks, course.rings.size())
 			ring.position = track.branch_position(b, s, rng.randf_range(-lane, lane))
 			var d := track.branch_position(b, s + 1.0) - track.branch_position(b, s)
 			ring.rotation.y = atan2(-d.x, -d.z)
@@ -63,6 +68,13 @@ static func place(course: Course, ring_count: int, rock_count: int) -> void:
 				continue
 			_add_rock(course, rng, pos, course.rocks.size() + 1)
 			done += 1
+
+
+static func _set_look(ring: NitroRing, looks: Array[String], index: int) -> void:
+	if looks.is_empty():
+		return
+	ring.look_id = looks[index % looks.size()]
+	ring.show_label = true
 
 
 static func _add_rock(course: Course, rng: RandomNumberGenerator, pos: Vector3, rock_seed: int) -> void:
