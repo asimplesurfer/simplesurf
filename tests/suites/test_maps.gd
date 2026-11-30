@@ -555,9 +555,10 @@ func _test_night() -> void:
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
-## Prueba de diseños de los círculos de nitro (Tropical de día): cada uno con
-## un diseño distinto (mini rulo, delfines, arco) y su cartel; hacen lo mismo
-## que el aro. A otra hora, el aro celeste de siempre.
+## Prueba de diseños de los círculos de nitro (Tropical de día): delfines y
+## arcos, todos los diseños, cada uno con su cartel; hacen lo mismo que el
+## aro. Los arcos se chocan: por el centro se pasa, cualquier otra parte tira
+## de la tabla y deja al surfista pasando el arco. A otra hora, el aro celeste.
 func _test_ring_looks() -> void:
 	print("Diseños de los círculos (Tropical de día):")
 	var saved := GameSettings.time_of_day
@@ -571,24 +572,84 @@ func _test_ring_looks() -> void:
 	var ids := {}
 	var labeled := true
 	var arches_still := true
+	var no_outline := true
 	for ring in course.rings:
 		if ring.look:
 			ids[ring.look_id] = true
 			labeled = labeled and ring.look.get_node_or_null("Label") != null
 			if ring.look is RingArchLook:
 				arches_still = arches_still and ring.look.top_level
-	_check(ids.size() == RingLook.NAMES.size() and course.rings.size() == RingLook.NAMES.size(),
-		"cada círculo con un diseño distinto (%d de %d)" % [ids.size(), course.rings.size()])
+			for mi in ring.look.find_children("*", "MeshInstance3D", true, false):
+				var mesh := (mi as MeshInstance3D).mesh
+				for k in mesh.get_surface_count() if mesh else 0:
+					var mat := mesh.surface_get_material(k)
+					if mat and mat.next_pass:
+						no_outline = false
+	_check(ids.size() == RingLook.NAMES.size() and course.rings.size() >= ids.size(),
+		"están todos los diseños (%d de %d) en los %d círculos" % [ids.size(), RingLook.NAMES.size(), course.rings.size()])
+	_check(not ids.has("rulo1"), "sin los mini rulos (descartados)")
 	_check(labeled, "cada uno con su cartel")
 	_check(arches_still, "los arcos quedan quietos (no suben y bajan con el agua)")
-	# Hace lo mismo que el aro: nitro y motivación.
+	_check(no_outline, "sin contorno (el contorno es solo para los personajes)")
+	var rock := Rock.new()
+	_check(rock._build_mesh().surface_get_material(0).next_pass == null, "las rocas que tiran, tampoco")
+	rock.free()
 	var rider := m.get_tree().get_first_node_in_group("riders") as Rider
+	var water := m.get_node("Water") as Water
+	# Hace lo mismo que el aro: nitro y motivación.
 	var ring := course.rings[0]
-	await process_frame
 	rider.position = Vector3(ring.position.x, ring.position.y - 0.9, ring.position.z)
 	var before := rider.nitro
 	_check(ring.try_collect(rider, 1000.0) and rider.nitro > before and rider.motivation_timer > 0.0,
 		"pasar por adentro carga nitro y da motivación (%s)" % ring.look_id)
+	# Los delfines: el centro, más grande que el del aro.
+	for r in course.rings:
+		if r.look is RingDolphinLook:
+			_check(r.catch_radius() > r.radius * 1.2 and not r.is_hitting(rider),
+				"los delfines tienen el centro más grande (%.1f m) y no se chocan" % r.catch_radius())
+			break
+	# Los arcos: el centro no se choca y es más grande que una pata; una pata sí.
+	var center_ok := true
+	var leg_hits := true
+	var sizes := PackedStringArray()
+	for r in course.rings:
+		var look := r.look as RingArchLook
+		if look == null:
+			continue
+		var ground := look.global_position.y
+		rider.position = Vector3(r.position.x, ground, r.position.z)
+		center_ok = center_ok and not r.is_hitting(rider) and r.catch_radius() >= 1.5
+		var first: Dictionary = look._solids[0]
+		var leg: Vector3 = first.get("c", first.get("a", Vector3.ZERO))
+		if first.kind == "profile":
+			leg = Vector3((first.poly as PackedVector2Array)[0].x, 0.0, 0.0)
+		var at := look.to_global(leg)
+		rider.position = Vector3(at.x, ground, at.z)
+		leg_hits = leg_hits and r.is_hitting(rider)
+		sizes.append("%s %.1f" % [r.look_id, r.catch_radius()])
+	_check(center_ok, "por el centro de los arcos se pasa sin chocar (centro: %s)" % ", ".join(sizes))
+	_check(leg_hits, "las patas de los arcos se chocan")
+	# Chocar una pata de verdad: tira de la tabla y lo deja pasando el arco (el
+	# arco más al medio de la pista: la pata no queda afuera de las boyas).
+	var arch: NitroRing = null
+	for r in course.rings:
+		if r.look is RingArchLook and (arch == null
+				or absf(course.track.lateral_of(r.position)) < absf(course.track.lateral_of(arch.position))):
+			arch = r
+	(m.get_node("RaceManager") as RaceManager).skip_countdown()
+	var first_solid: Dictionary = arch.look._solids[0]
+	var leg_local: Vector3 = first_solid.get("c", first_solid.get("a", Vector3.ZERO))
+	if first_solid.kind == "profile":
+		leg_local = Vector3((first_solid.poly as PackedVector2Array)[0].x, 0.0, 0.0)
+	var leg_at := arch.look.to_global(leg_local)
+	rider.position = Vector3(leg_at.x, water.height_at(leg_at.x, leg_at.z), leg_at.z)
+	rider.vertical_speed = 0.0
+	for i in 3:
+		await m.get_tree().physics_frame
+	var fwd := -arch.global_transform.basis.z
+	var past := Vector2(rider.position.x - arch.position.x, rider.position.z - arch.position.z).dot(Vector2(fwd.x, fwd.z).normalized())
+	_check(rider.is_fallen() and past > arch.solid_half_depth(),
+		"chocar el arco (%s) tira de la tabla y lo deja pasando el arco (%.1f m)" % [arch.look_id, past])
 	m.queue_free()
 	await process_frame
 	GameSettings.time_of_day = GameSettings.TimeOfDay.SUNSET

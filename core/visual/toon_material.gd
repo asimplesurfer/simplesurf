@@ -6,6 +6,9 @@ const OUTLINE_SHADER := preload("res://assets/shaders/outline.gdshader")
 
 
 ## Material con sombreado tipo cartoon y contorno. outline_width = 0 lo quita.
+## Regla: el contorno es solo para los personajes (los surfistas con su tabla y
+## la gente del público). Todo lo del mapa (obstáculos, arcos, boyas, islas,
+## barcos, animales, decoración) va con 0.0.
 static func make(color: Color, outline_width: float = 0.035) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color

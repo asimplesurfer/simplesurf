@@ -182,13 +182,13 @@ func _add_buoy_circle(lateral: float, color: Color, spacing: float, route: int =
 	base_mesh.bottom_radius = 0.6
 	base_mesh.height = 1.6
 	base_mesh.radial_segments = 10
-	base_mesh.material = ToonMaterial.make(color, 0.04)
+	base_mesh.material = ToonMaterial.make(color, 0.0)
 	var top_mesh := SphereMesh.new()
 	top_mesh.radius = 0.25
 	top_mesh.height = 0.5
 	top_mesh.radial_segments = 8
 	top_mesh.rings = 4
-	top_mesh.material = ToonMaterial.make(Color(0.97, 0.97, 0.97), 0.03)
+	top_mesh.material = ToonMaterial.make(Color(0.97, 0.97, 0.97), 0.0)
 	# Todas las boyas de un borde en dos MultiMesh (base y punta): pocas
 	# llamadas de dibujo. Flotan igual que las corcheras.
 	var points: Array[Vector3] = []
@@ -235,7 +235,7 @@ func _build_finish_line() -> void:
 	pole_mesh.top_radius = 0.5
 	pole_mesh.bottom_radius = 0.6
 	pole_mesh.height = 11.0
-	pole_mesh.material = ToonMaterial.make(Color(0.95, 0.95, 0.95), 0.06)
+	pole_mesh.material = ToonMaterial.make(Color(0.95, 0.95, 0.95), 0.0)
 	for p in [inner, outer]:
 		var pole := MeshInstance3D.new()
 		pole.mesh = pole_mesh
