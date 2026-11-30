@@ -1,0 +1,19 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+WARNING: choque ignorado: lo mandaba 49 m lejos
+     at: push_warning (core/variant/variant_utility.cpp:1034)
+     GDScript backtrace (most recent call first):
+         [0] _crash (res://world/course.gd:372)
+         [1] crash (res://world/course.gd:358)
+         [2] affect_rider (res://world/pieces/jungle_bank.gd:231)
+         [3] _apply_to_rider (res://world/course.gd:196)
+         [4] _physics_process (res://world/course.gd:186)
+DIAG {"off_line":[342.163681917587,441.312166893707,335.058348293446,473.982454454466],"on_line":[39.5000000000003,9.29999999999998,22.9000000000001,9.39999999999998],"reasons":{"aro":18.6,"estela":84.4999999999995,"largada":9.89999999999998,"linea":81.0999999999997,"meta":14.4,"ola":1.8,"roca":86.4999999999994,"sombra":122.299999999997},"sectors":{"00":{"desvio":173.230167334919,"estela":1.4,"largada":9.49999999999998,"linea":3.1,"ola":0.2,"sombra":18.9},"01":{"aro":1.2,"desvio":115.342959580859,"estela":2.9,"largada":0.4,"linea":1.8,"sombra":20.3},"02":{"aro":0.8,"desvio":96.5159962612047,"estela":4.9,"linea":0.9,"roca":12.6,"sombra":7.19999999999999},"03":{"desvio":59.6731404060212,"estela":0.8,"linea":1.2,"roca":12.6,"sombra":1.4},"04":{"aro":1.5,"desvio":71.7254420569421,"estela":4.5,"linea":8.69999999999999,"ola":0.1,"sombra":13.9},"05":{"desvio":13.6263107232624,"estela":1.1,"linea":1.5,"sombra":1.7},"06":{"desvio":66.6317372657585,"estela":2.3,"linea":5.1,"sombra":5.7},"07":{"aro":2.7,"desvio":66.1519764745499,"estela":6.99999999999999,"linea":5.2,"roca":3.6,"sombra":5.5},"08":{"desvio":14.9360669961502,"estela":1.7,"linea":3.0,"roca":3.6,"sombra":0.8},"09":{"desvio":72.0042290850225,"estela":4.8,"linea":4.2,"roca":0.4,"sombra":1.5},"10":{"desvio":67.4044128217259,"estela":4.2,"linea":2.6,"ola":0.1,"roca":13.1,"sombra":0.9},"11":{"aro":2.0,"desvio":37.0004223886199,"estela":5.6,"linea":8.29999999999999,"sombra":5.1},"12":{"aro":1.4,"desvio":83.3281397975446,"estela":1.9,"linea":3.5,"roca":12.2,"sombra":1.8},"13":{"aro":0.2,"desvio":63.6837620572611,"estela":0.4,"linea":1.0,"roca":16.5,"sombra":2.6},"14":{"aro":1.4,"desvio":101.185323503301,"estela":6.39999999999999,"linea":5.99999999999999,"ola":0.4,"sombra":9.89999999999998},"15":{"aro":4.3,"desvio":143.753251917102,"estela":1.4,"linea":3.6,"ola":0.1,"roca":8.19999999999999,"sombra":7.79999999999999},"16":{"desvio":115.647189253755,"estela":6.99999999999999,"linea":7.79999999999999,"ola":0.2,"roca":3.7,"sombra":7.09999999999999},"17":{"aro":1.7,"desvio":41.2617621787824,"estela":12.3,"linea":4.8,"ola":0.5,"sombra":0.9},"18":{"aro":0.3,"desvio":43.9643217074743,"estela":10.4,"linea":5.9,"ola":0.2,"sombra":3.5},"19":{"aro":1.1,"desvio":145.45003974895,"estela":3.5,"linea":2.9,"meta":14.4,"sombra":5.8}}}
+Bot 1: 104.3 s
+Bot 2: 103.9 s
+Bot 3: 106.6 s
+Bot 4: 104.5 s
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 2 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)

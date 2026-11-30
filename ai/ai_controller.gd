@@ -449,6 +449,20 @@ func _wake_route() -> void:
 			return
 
 
+## Desde cuántos metros de la meta (en la última vuelta) puede quedarse en la
+## estela para atacar al final (ver AIDifficulty.final_wake_hold).
+const FINAL_WAKE_FROM := 400.0
+
+
+## true si está en el tramo final en que se queda en la estela para atacar
+## recién cerca de la meta.
+func _final_hold() -> bool:
+	if difficulty.final_wake_hold <= 0.0 or race == null:
+		return false
+	var to_finish := (race.config.laps * TAU - race.progress_of(rider)) / TAU * course.track.length()
+	return to_finish < FINAL_WAKE_FROM and to_finish > difficulty.final_wake_hold
+
+
 ## Desvío lateral de la estela a la que conviene ir (la del rival más cercano
 ## de adelante que decidió seguir), o NAN si no hay.
 func _wake_target(angle: float, lateral: float) -> float:
@@ -625,9 +639,10 @@ func _think(angle: float, lateral: float) -> void:
 		var catching := ahead < close_range or (closing > 0.5 and ahead / closing < SHADOW_PLAN_TIME)
 		# Yendo por su estela: se queda en ella (lejos del derrape) hasta juntar
 		# rebufo; recién ahí (o si se le acerca demasiado) se abre para pasarlo.
+		var keep_off := close_range + 1.0 + maxf(closing, 0.0) * difficulty.pull_out_time
 		var following := (
-			id == in_wake_of and ahead > close_range + 1.0
-			and rider.slipstream.amount < difficulty.pass_amount
+			id == in_wake_of and ahead > keep_off
+			and (rider.slipstream.amount < difficulty.pass_amount or _final_hold())
 		)
 		if following:
 			_shadow_choice.erase(id)

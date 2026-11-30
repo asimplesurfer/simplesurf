@@ -99,6 +99,16 @@ extends Resource
 ## estela) si el camino de él es a lo sumo estos metros más largo que el suyo.
 ## 0 = no lo hace.
 @export var wake_route_value: float = 0.0
+## Final de carrera: en la última vuelta, si va por la estela de un rival a
+## menos de FINAL_WAKE_FROM metros de la meta, se queda ahí (aunque ya tenga
+## rebufo para pasarlo) hasta estos metros de la meta, y recién ahí ataca.
+## 0 = no lo hace (pasa apenas junta rebufo).
+@export var final_wake_hold: float = 0.0
+## Segundos de margen para abrirse antes de entrar en el alcance del derrape
+## del de adelante, según lo rápido que se le acerca (en las simulaciones,
+## salir de la estela a menos de 8 m terminaba en derrape casi la mitad de
+## las veces).
+@export var pull_out_time: float = 0.0
 
 const MASH_SPREAD := 0.8
 
@@ -180,6 +190,7 @@ static func preset(level: int) -> AIDifficulty:
 			d.wake_seek = 0.85
 			d.wake_detour = 12.0
 			d.wake_route_value = 15.0
+			d.pull_out_time = 1.0
 		4:
 			# Lo mejor que se puede jugar, sin ninguna ventaja: la línea más corta
 			# siempre, trucos al límite, turbo guardado para salir volando de
@@ -218,4 +229,5 @@ static func preset(level: int) -> AIDifficulty:
 			d.wake_seek = 1.0
 			d.wake_detour = 20.0
 			d.wake_route_value = 25.0
+			d.pull_out_time = 1.0
 	return d

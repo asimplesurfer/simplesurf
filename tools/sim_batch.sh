@@ -6,6 +6,9 @@
 #
 #   tools/sim_batch.sh <carpeta> <minutos> <procesos> <nivel> <mapa1> [mapa2 ...]
 #   tools/sim_batch.sh tests/sims/run1 15 4 4 tropical amazonas
+#
+# Con AJUSTES="final_wake_hold:150" (variable de entorno), en cada carrera un
+# bot distinto ((semilla / 2) % 4) usa esos ajustes: así se compara contra los demás.
 set -u
 out=${1:?carpeta}
 minutes=${2:-15}
@@ -27,6 +30,7 @@ worker() {
 		local file="$out/${map}_s${seed}.json"
 		godot --headless --path . --fixed-fps 60 --script res://tools/bot_race.gd -- \
 			mapa="$map" vueltas=2 bots=4 nivel="$level" semilla="$seed" salida="$file" \
+			${AJUSTES:+tactica=$(( (seed / 2) % 4 )) ajustes=$AJUSTES} \
 			> "$out/${map}_s${seed}.log" 2>&1
 		# Si se cortó por el tiempo a mitad de carrera, igual queda (se descarta al analizar).
 		[ -f "$file" ] && gzip -f "$file"

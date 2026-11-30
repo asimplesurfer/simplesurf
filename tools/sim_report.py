@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Análisis de muchas carreras (registros de tools/sim_batch.sh, o descargados).
 
-    python3 tools/sim_report.py <carpeta o archivos...> [--json resumen.json]
+    python3 tools/sim_report.py <carpeta o archivos...> [--json resumen.json] [--tactica]
 
 Mira, sobre todo, el rebufo y el final de la carrera:
 - quién iba primero a 300/200/100/50 m de la meta y cuántas veces ganó;
@@ -165,7 +165,17 @@ def pct(a, b):
     return "%d/%d (%.0f%%)" % (a, b, 100.0 * a / b) if b else "0/0"
 
 
-def report(races):
+def report(races, tactic=False):
+    if tactic:
+        # En cada carrera, el bot (semilla / 2) % 4 usó los ajustes (sim_batch.sh con AJUSTES).
+        wins = places = 0
+        for r in races:
+            seed = int(r["file"].split("_s")[1].split(".")[0])
+            k = (seed // 2) % 4
+            wins += r["winner"] == k
+            places += r["order"].index(k) + 1
+        print("TÁCTICA: el bot con los ajustes ganó %s (sin ventaja sería 25%%); puesto medio %.2f (sin ventaja 2.50)" % (
+            pct(wins, len(races)), places / max(len(races), 1)))
     print("Carreras completas: %d (%s)" % (len(races), dict(Counter(r["map"] for r in races))))
     for m in sorted(set(r["map"] for r in races)):
         rr = [r for r in races if r["map"] == m]
@@ -234,7 +244,7 @@ def main():
         out = sys.argv[sys.argv.index("--json") + 1]
         args = [a for a in args if a != out]
     races = [r for r in (analyze(f) for f in files_from(args)) if r]
-    report(races)
+    report(races, "--tactica" in sys.argv)
     if out:
         with open(out, "w") as f:
             json.dump(races, f)
