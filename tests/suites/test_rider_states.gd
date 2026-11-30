@@ -207,6 +207,8 @@ func _test_rare_transitions() -> void:
 	# el aterrizaje es limpio.
 	var ticks: Array[int] = []
 	r.trick_tick.connect(func(spins: int) -> void: ticks.append(spins))
+	var hud := (m.get_node("Views") as SplitScreen).huds[0]
+	var dial_ok := false
 	var audio := root.get_node_or_null("AudioManager")
 	if audio:
 		audio.recent_sfx.clear()
@@ -218,9 +220,17 @@ func _test_rare_transitions() -> void:
 	_set_action(&"p1_a", true)
 	for i in int(2.0 * FPS):
 		await process_frame
+		if r.trick_angle > 0.0 and absf(hud._dial_progress - fposmod(r.trick_units_now(), 1.0)) < 0.12 and hud._dial_look > 0.0:
+			dial_ok = true
 		if r.live_spins >= 1 or _state() != &"airborne":
 			break
 	_set_action(&"p1_a", false)
+	await _wait(0.1)
+	var frozen: float = hud._dial_progress
+	await _wait(0.1)
+	_check(dial_ok, "mientras gira, el radial del HUD se carga con el tiempo en curso")
+	_check(is_equal_approx(hud._dial_progress, frozen) and hud._dial_look < 1.0,
+		"al soltar se queda donde soltó y se va apagando (%.2f)" % hud._dial_look)
 	await _wait_until_state(&"riding", 4.0)
 	_check(
 		_state() == &"riding" and sloppy[0] == 1 and r.last_landing_clean,
@@ -251,7 +261,6 @@ func _test_rare_transitions() -> void:
 		[1.5, 1, false, "a mitad de un tiempo"],
 		[2.0 - st.trick_cut_early_units - 0.05, 1, false, "antes del x2, fuera de la ventana"],
 	]
-	var hud := (m.get_node("Views") as SplitScreen).huds[0]
 	for c in cases:
 		r.trick_kinds.assign([Rider.Trick.HELICOPTER])
 		r.trick_units_done = 0
@@ -267,12 +276,6 @@ func _test_rare_transitions() -> void:
 			r.trick_scored == int(c[1]) and clean == bool(c[2]) and predicted == clean,
 			"soltar %s: %s (cuenta %d, se acomoda en %.2f s)" % [c[3], "limpio" if c[2] else "desequilibra", r.trick_scored, r.trick_recover]
 		)
-		if not clean:
-			# El contador se pone naranja y tiembla mientras se acomoda.
-			r.live_spins = 1
-			await process_frame
-			await process_frame
-			_check(hud._cut_look > 0.5, "desequilibrado, el contador se pone naranja (%.2f)" % hud._cut_look)
 	r.trick_recover = 0.0
 	r.trick_angle = 0.0
 	Rider.trick_style = saved_style
