@@ -28,19 +28,19 @@ func build() -> void:
 	look_scale = 1.1
 	match variant:
 		1:
-			label_height = 6.8
+			label_height = 9.8
 			_rock_arch()
 		2:
-			label_height = 6.4
+			label_height = 9.4
 			_coral_arch()
 		3:
-			label_height = 10.4
+			label_height = 13.6
 			_palm_arch()
 		4:
-			label_height = 6.6
+			label_height = 9.6
 			_root_arch()
 		5:
-			label_height = 11.8
+			label_height = 15.4
 			_window_rock()
 
 
@@ -49,7 +49,7 @@ func animate(_delta: float) -> void:
 		var b := _birds[i]
 		var a := _time * 0.6 + TAU * i / _birds.size()
 		var r := 4.5 + 0.8 * i
-		b.position = Vector3(cos(a) * r, 11.5 + 0.6 * sin(_time * 1.3 + i), sin(a) * r)
+		b.position = Vector3(cos(a) * r, 15.0 + 0.6 * sin(_time * 1.3 + i), sin(a) * r)
 		b.rotation.y = -a
 		# Aletean.
 		b.scale = Vector3(1.0, 1.0 + 0.5 * sin(_time * 9.0 + i * 2.0), 1.0)
@@ -67,7 +67,7 @@ func collected() -> void:
 		p.explosiveness = 0.9
 		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 		p.emission_sphere_radius = 1.5
-		p.position = Vector3(0.0, 3.8, 0.0)
+		p.position = Vector3(0.0, 5.5, 0.0)
 		p.direction = Vector3.UP
 		p.spread = 80.0
 		p.initial_velocity_min = 2.0
@@ -103,13 +103,13 @@ func _rock_arch() -> void:
 	var moss := Color(0.36, 0.58, 0.28)
 	var st := _begin()
 	st.set_smooth_group(0xFFFFFFFF)
-	var steps := 11
+	var steps := 15
 	var tops: Array[Vector3] = []
 	for k in steps + 1:
 		var t := float(k) / steps
 		var ang := PI * t
 		var thick := lerpf(1.35, 0.85, sin(ang))
-		var c := Vector3(cos(ang) * 3.8, sin(ang) * 4.6 - 0.3, rng.randf_range(-0.25, 0.25))
+		var c := Vector3(cos(ang) * 4.3, sin(ang) * 7.2 - 0.3, rng.randf_range(-0.25, 0.25))
 		var col := stone.lerp(stone_dark, rng.randf() * 0.6)
 		_boulder(st, c, Vector3(thick * 1.15, thick * 0.95, thick * 1.1), rng, col, moss if sin(ang) > 0.8 else Color(0, 0, 0, 0))
 		add_sphere(c, thick * 1.1)
@@ -118,7 +118,7 @@ func _rock_arch() -> void:
 	# Piedras sueltas en las patas.
 	for side in [-1.0, 1.0]:
 		for k in 2:
-			var c := Vector3(side * rng.randf_range(4.6, 5.4), -0.2, rng.randf_range(-1.2, 1.2))
+			var c := Vector3(side * rng.randf_range(5.1, 5.9), -0.2, rng.randf_range(-1.2, 1.2))
 			var size := rng.randf_range(0.5, 0.8)
 			_boulder(st, c, Vector3.ONE * size, rng, stone_dark, Color(0, 0, 0, 0))
 			add_sphere(c, size)
@@ -127,7 +127,7 @@ func _rock_arch() -> void:
 	var plants := _begin()
 	for k in 6:
 		var x := -2.0 + k * 0.8 + rng.randf_range(-0.2, 0.2)
-		var top_y := sqrt(maxf(1.0 - pow(x / 3.8, 2.0), 0.0)) * 4.6 - 0.3 - 0.55
+		var top_y := sqrt(maxf(1.0 - pow(x / 4.3, 2.0), 0.0)) * 7.2 - 0.3 - 0.55
 		var length := rng.randf_range(1.0, 2.0)
 		_vine(plants, Vector3(x, top_y, rng.randf_range(-0.6, 0.6)), length, rng, moss.darkened(0.15))
 	var flower_colors := [Color(0.95, 0.2, 0.3), Color(1.0, 0.55, 0.75), Color(1.0, 0.82, 0.2)]
@@ -277,11 +277,11 @@ func _coral_arch() -> void:
 	# El arco: un tubo grueso y con bultos.
 	var pts: Array = []
 	var radii: Array = []
-	var n := 22
+	var n := 28
 	for i in n + 1:
 		var a := PI * i / n
 		var bump := 0.12 * sin(i * 2.3) + 0.08 * cos(i * 4.1)
-		pts.append(Vector3(cos(a) * 3.7, sin(a) * 4.5 - 0.4, 0.25 * sin(a * 3.0)))
+		pts.append(Vector3(cos(a) * 4.1, sin(a) * 7.2 - 0.4, 0.25 * sin(a * 3.0)))
 		radii.append(lerpf(0.95, 0.55, sin(a)) + bump)
 	# Franjas suaves a lo largo (más claro y más oscuro), sin cuadritos.
 	_tube(st, pts, radii, 10, func(i: int, _k: int) -> Color:
@@ -304,7 +304,7 @@ func _coral_arch() -> void:
 	# Corales de colores en las patas.
 	var deco := _begin()
 	for side in [-1.0, 1.0]:
-		var foot := Vector3(side * 3.7, 0.0, 0.0)
+		var foot := Vector3(side * 4.1, 0.0, 0.0)
 		# Coral cerebro (bola con surcos).
 		_brain(deco, foot + Vector3(side * 1.2, 0.1, 1.0), 0.75, Color(0.95, 0.75, 0.3), Color(0.8, 0.55, 0.2))
 		add_ellipsoid(foot + Vector3(side * 1.2, 0.1, 1.0), Vector3(0.75, 0.6, 0.75))
@@ -319,7 +319,7 @@ func _coral_arch() -> void:
 	# Estrellas de mar sobre el arco.
 	for k in 3:
 		var a := PI * (0.22 + 0.28 * k)
-		var p: Vector3 = Vector3(cos(a) * 3.7, sin(a) * 4.5 - 0.4, 0.0)
+		var p: Vector3 = Vector3(cos(a) * 4.1, sin(a) * 7.2 - 0.4, 0.0)
 		var r := lerpf(0.95, 0.55, sin(a))
 		_starfish(deco, p + Vector3(0, 0, r * 0.95), Vector3(0, 0, 1), 0.38, [Color(1.0, 0.45, 0.15), Color(0.3, 0.45, 0.95), Color(1.0, 0.85, 0.2)][k])
 	_add_mesh(deco, "Deco")
@@ -384,9 +384,9 @@ func _palm_arch() -> void:
 	var sand := Color(0.93, 0.84, 0.6)
 	var wet := Color(0.78, 0.68, 0.48)
 	var st := _begin()
-	var height := 8.6
-	var lean := 0.8
-	var base_x := 5.4
+	var height := 11.5
+	var lean := 0.62
+	var base_x := 6.0
 	for side in [-1.0, 1.0]:
 		# Islita de arena (un montículo chato).
 		_mound(st, Vector3(side * (base_x + 0.4), -0.5, 0.0), Vector3(2.6, 1.05, 2.2), sand, wet)
@@ -408,7 +408,7 @@ func _palm_arch() -> void:
 		fern.mesh = PalmMesh.build(3401 + k, 1.6, 0.0, 0.4, false)
 		fern.position = Vector3(side * (base_x + 1.1), 0.35, -0.6 * side)
 		add_child(fern)
-		trunk_pts.append(palm.position + Vector3(-side, 0, 0) * _palm_reach(height, lean, 3.7) + Vector3.UP * 3.7)
+		trunk_pts.append(palm.position + Vector3(-side, 0, 0) * _palm_reach(height, lean, 6.6) + Vector3.UP * 6.6)
 		# El tronco se choca (la misma curva que arma PalmMesh).
 		var reach := height * sin(lean)
 		var rise := height * cos(lean * 0.6)
@@ -427,7 +427,7 @@ func _palm_arch() -> void:
 	var prev := a
 	for i in n + 1:
 		var t := float(i) / n
-		var p := a.lerp(b, t) + Vector3.DOWN * 0.6 * 4.0 * t * (1.0 - t)
+		var p := a.lerp(b, t) + Vector3.DOWN * 0.4 * 4.0 * t * (1.0 - t)
 		if i > 0:
 			_tube(lei, [prev, p], [0.03, 0.03], 4, Color(0.25, 0.5, 0.2))
 			_flower(lei, p + Vector3(0, -0.05, 0.12), Vector3(0, 0.2, 1).normalized(), 0.26, colors[i % colors.size()], Color(1.0, 0.95, 0.5))
@@ -486,12 +486,12 @@ func _root_arch() -> void:
 	# El tronco: sale del agua de un lado, sube retorcido y entra del otro.
 	var pts: Array = []
 	var radii: Array = []
-	var n := 24
+	var n := 30
 	for i in n + 1:
 		var t := float(i) / n
 		var a := PI * t
-		var x := -cos(a) * 3.5 + 0.35 * sin(a * 2.0)
-		var y := sin(a) * 4.6 - 0.6 + 0.3 * sin(a * 3.0)
+		var x := -cos(a) * 4.0 + 0.35 * sin(a * 2.0)
+		var y := sin(a) * 7.2 - 0.6 + 0.3 * sin(a * 3.0)
 		var z := 0.5 * cos(a * 1.5)
 		pts.append(Vector3(x, y, z))
 		radii.append(lerpf(0.75, 0.48, sin(a)) * (1.0 + 0.1 * sin(i * 1.9)))
@@ -511,7 +511,7 @@ func _root_arch() -> void:
 			add_tube([foot_k, mid, tip], [0.3, 0.22, 0.16])
 	# Ramas cortas arriba.
 	for k in 3:
-		var i := 8 + k * 4
+		var i := 10 + k * 5
 		var base: Vector3 = pts[i]
 		var dir := Vector3(rng.randf_range(-0.5, 0.5), 1.0, rng.randf_range(-0.6, 0.6)).normalized()
 		var tip := base + dir * rng.randf_range(0.9, 1.4)
@@ -525,12 +525,12 @@ func _root_arch() -> void:
 		var r: float = radii[i]
 		_mound(plants, p + Vector3(rng.randf_range(-0.1, 0.1), r * 0.65, 0.0), Vector3(r * 0.95, r * 0.45, r * 0.95), moss, moss.darkened(0.2))
 	for k in 5:
-		var i := 7 + k * 3
+		var i := 9 + k * 3
 		var p: Vector3 = pts[i]
 		_vine(plants, p + Vector3(0, -radii[i] * 0.8, rng.randf_range(-0.2, 0.2)), rng.randf_range(1.2, 2.4), rng, moss.darkened(0.25))
 	var flower_colors := [Color(0.8, 0.35, 0.95), Color(1.0, 1.0, 1.0), Color(1.0, 0.45, 0.6)]
 	for k in 7:
-		var i := 6 + k * 2
+		var i := 8 + k * 2
 		var p: Vector3 = pts[i]
 		var r: float = radii[i]
 		var nrm := Vector3(rng.randf_range(-0.4, 0.4), 1.0, rng.randf_range(-0.8, 0.8)).normalized()
@@ -544,13 +544,13 @@ func _window_rock() -> void:
 	# Contorno (de frente): la roca por afuera y el agujero, en un solo trazo
 	# (una U al revés), de pata a pata.
 	var outline := PackedVector2Array([
-		Vector2(-6.2, -1.0), Vector2(-6.0, 1.5), Vector2(-5.6, 3.6), Vector2(-5.2, 5.6),
-		Vector2(-4.4, 7.4), Vector2(-3.1, 8.7), Vector2(-1.4, 9.4), Vector2(0.4, 9.7),
-		Vector2(2.2, 9.3), Vector2(3.7, 8.4), Vector2(4.8, 6.9), Vector2(5.5, 4.9),
-		Vector2(5.9, 2.6), Vector2(6.2, -1.0),
-		Vector2(2.6, -1.0), Vector2(2.7, 0.8), Vector2(2.6, 2.3), Vector2(2.2, 3.5),
-		Vector2(1.5, 4.4), Vector2(0.5, 4.85), Vector2(-0.6, 4.8), Vector2(-1.6, 4.25),
-		Vector2(-2.3, 3.3), Vector2(-2.65, 2.0), Vector2(-2.7, 0.6), Vector2(-2.6, -1.0),
+		Vector2(-6.7, -1.0), Vector2(-6.5, 2.0), Vector2(-6.05, 4.75), Vector2(-5.6, 7.4),
+		Vector2(-4.75, 9.75), Vector2(-3.35, 11.5), Vector2(-1.5, 12.4), Vector2(0.45, 12.8),
+		Vector2(2.4, 12.3), Vector2(4.0, 11.1), Vector2(5.2, 9.1), Vector2(5.95, 6.45),
+		Vector2(6.35, 3.45), Vector2(6.7, -1.0),
+		Vector2(2.9, -1.0), Vector2(3.0, 1.2), Vector2(2.9, 3.45), Vector2(2.45, 5.25),
+		Vector2(1.7, 6.6), Vector2(0.55, 7.3), Vector2(-0.65, 7.2), Vector2(-1.8, 6.4),
+		Vector2(-2.6, 4.95), Vector2(-2.95, 3.0), Vector2(-3.0, 0.9), Vector2(-2.9, -1.0),
 	])
 	var n := outline.size()
 	# Normal de cada punto hacia afuera de la roca (en el agujero, hacia el agujero).
@@ -619,13 +619,13 @@ func _window_rock() -> void:
 	var palm := MeshInstance3D.new()
 	palm.name = "TopPalm"
 	palm.mesh = PalmMesh.build(5601, 3.6, 0.25, 0.5)
-	palm.position = Vector3(1.2, 9.3, 0.2)
+	palm.position = Vector3(1.2, 12.4, 0.2)
 	add_child(palm)
 	_sway.append(palm)
 	for k in 4:
 		var fern := MeshInstance3D.new()
 		fern.mesh = PalmMesh.build(5701 + k, 1.3, 0.0, 0.4, false)
-		fern.position = Vector3(-2.6 + k * 1.5, 9.0 + 0.4 * sin(k * 1.7), rng.randf_range(-1.0, 1.0))
+		fern.position = Vector3(-2.6 + k * 1.5, 12.0 + 0.4 * sin(k * 1.7), rng.randf_range(-1.0, 1.0))
 		add_child(fern)
 	# Gaviotas dando vueltas arriba.
 	var bird_mesh := _gull_mesh()
@@ -646,7 +646,7 @@ static func _strata(y: float, w: float = 0.0) -> Color:
 	var c := a if int(floor(band / 1.6)) % 2 == 0 else b
 	if y < 0.5:
 		c = c.darkened(0.3)
-	if y > 9.0:
+	if y > 12.1:
 		c = Color(0.42, 0.62, 0.3)
 	return c
 

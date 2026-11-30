@@ -629,6 +629,39 @@ func _test_ring_looks() -> void:
 		sizes.append("%s %.1f" % [r.look_id, r.catch_radius()])
 	_check(center_ok, "por el centro de los arcos se pasa sin chocar (centro: %s)" % ", ".join(sizes))
 	_check(leg_hits, "las patas de los arcos se chocan")
+	var roofs := PackedStringArray()
+	var high := true
+	for r in course.rings:
+		if r.look is RingArchLook:
+			high = high and r.look.catch_top >= 6.0
+			roofs.append("%s %.1f" % [r.look_id, r.look.catch_top])
+	_check(high, "los arcos tienen el techo alto: 6 m o más (%s)" % ", ".join(roofs))
+	# Adentro de un arco ninguna ola grande levanta (ni nace una nueva).
+	var some_arch: NitroRing = null
+	for r in course.rings:
+		if r.look is RingArchLook:
+			some_arch = r
+			break
+	var at_arch := Vector2(some_arch.position.x, some_arch.position.z)
+	var zone: Vector4 = course.calm_zones()[0]
+	var swell := Swell.new()
+	swell.center = at_arch
+	swell.direction = Vector2(1.0, 0.0)
+	swell.speed = 0.0
+	swell.max_amplitude = 3.0
+	swell.width = 5.0
+	swell.half_length = zone.w + 20.0
+	swell.lifetime = 100.0
+	swell.grow_time = 0.01
+	swell.update(0.05)
+	water.add_swell(swell)
+	var along := at_arch + Vector2(0.0, zone.w + 6.0)
+	_check(water.land_fade(at_arch) < 0.01 and water.swell_height_at(at_arch.x, at_arch.y) < 0.05
+		and water.swell_height_at(along.x, along.y) > 1.0,
+		"adentro de un arco la ola grande no levanta (%.2f m; más allá, %.1f m) y ahí no nacen olas" % [
+			water.swell_height_at(at_arch.x, at_arch.y), water.swell_height_at(along.x, along.y)])
+	water.swells.erase(swell)
+	water.clear_swells()
 	# Chocar una pata de verdad: tira de la tabla y lo deja pasando el arco (el
 	# arco más al medio de la pista: la pata no queda afuera de las boyas).
 	var arch: NitroRing = null

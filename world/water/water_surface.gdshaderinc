@@ -40,6 +40,11 @@ uniform vec4 ring_b = vec4(0.0);
 // esquina; ancho, largo); ancho 0 = sin máscara. Ver Water.set_land.
 uniform sampler2D land_mask : filter_linear, repeat_disable;
 uniform vec4 land_rect = vec4(0.0);
+// Zonas tranquilas (los arcos que se chocan): adentro las olas grandes no
+// levantan y alrededor van bajando. Cada una: (x, z del centro, radio quieto,
+// radio desde donde están enteras). Ver Water.set_calm_zones.
+uniform vec4 calm_zones[16];
+uniform int calm_count = 0;
 
 // Para que el oleaje no forme un enrejado que se repite, cada onda se tuerce
 // (sus crestas se curvan) y crece y baja por zonas (series de olas), cada una
@@ -371,6 +376,10 @@ float island_fade(vec2 p) {
 		if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
 			fade *= textureLod(land_mask, uv, 0.0).r;
 		}
+	}
+	for (int i = 0; i < calm_count; i++) {
+		vec4 c = calm_zones[i];
+		fade *= smoothstep(c.z, c.w, distance(p, c.xy));
 	}
 	return fade;
 }
