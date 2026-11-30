@@ -270,6 +270,65 @@ func _test_rare_transitions() -> void:
 	r.trick_angle = 0.0
 	Rider.trick_style = saved_style
 
+	# 13. Caída rápida: abajo en el aire cae más rápido (el mismo salto, con y
+	# sin abajo). El botón de derrape solo (cuadrado en el mando) no.
+	await _wait(1.0)
+	var fall_times := []
+	for mode in ["nada", "abajo", "derrape"]:
+		await _wait_until_state(&"riding", 3.0)
+		await _wait(0.3)
+		_set_action(&"p1_down", false)
+		await process_frame
+		r.position.y = r.water_height() + 3.0
+		r.vertical_speed = 6.0
+		r.grounded = false
+		r.can_trick = true
+		r.state_machine.transition_to(&"airborne")
+		await process_frame
+		if mode == "abajo":
+			_set_action(&"p1_down", true)
+		elif mode == "derrape":
+			_set_action(&"p1_drift", true)
+		await process_frame
+		var predicted := r.time_to_land()
+		var t := 2.0 / FPS
+		for i in int(3.0 * FPS):
+			if _state() != &"airborne":
+				break
+			await process_frame
+			t += 1.0 / FPS
+		_set_action(&"p1_down", false)
+		_set_action(&"p1_drift", false)
+		fall_times.append([t, predicted + 2.0 / FPS])
+	# Si venía con abajo apretado desde antes de saltar (derrapando con S), no:
+	# hay que soltarlo y volver a apretarlo en el aire.
+	await _wait_until_state(&"riding", 3.0)
+	await _wait(0.3)
+	_set_action(&"p1_down", true)
+	await process_frame
+	r.position.y = r.water_height() + 3.0
+	r.vertical_speed = 6.0
+	r.grounded = false
+	r.state_machine.transition_to(&"airborne")
+	await process_frame
+	await process_frame
+	_check(not r.diving, "con abajo apretado desde antes de saltar, no cae rápido")
+	_set_action(&"p1_down", false)
+	await process_frame
+	_set_action(&"p1_down", true)
+	await process_frame
+	await process_frame
+	_check(r.diving or _state() != &"airborne", "soltando y volviendo a apretar en el aire, sí")
+	var normal: float = fall_times[0][0]
+	var dive: float = fall_times[1][0]
+	_check(dive < normal * 0.7, "abajo en el aire cae más rápido (%.2f s contra %.2f s)" % [dive, normal])
+	_check(absf(fall_times[2][0] - fall_times[2][1]) < 0.06 and fall_times[2][0] > dive * 1.5,
+		"el botón de derrape solo no (%.2f s; sin caída rápida, %.2f s)" % [fall_times[2][0], fall_times[2][1]])
+	_check(absf(fall_times[1][1] - dive) < 0.06, "el tiempo hasta caer se calcula bien cayendo rápido (%.2f s, calculado %.2f s)" % [dive, fall_times[1][1]])
+	await _wait_until_state(&"riding", 3.0)
+	await _wait(0.3)
+	_check(not r.is_fallen(), "cae bien (no se cae de la tabla)")
+
 	m.queue_free()
 	await process_frame
 	GameSettings.player_count = saved[0]
