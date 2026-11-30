@@ -1,8 +1,8 @@
 extends SceneTree
 ## Comprueba que el agua que se VE (shader, en la placa de video) y la que
 ## SIENTE la física (GDScript: WaveDefinition, Swell, RingWave, Water) son la
-## misma: arma olas de fondo, olas grandes (una rompiendo), la ola constante,
-## una isla y una zona tranquila (la de un arco), en un momento avanzado de la partida, y compara la superficie en
+## misma: arma olas de fondo, olas grandes (una rompiendo), la ola constante y
+## una isla, en un momento avanzado de la partida, y compara la superficie en
 ## una grilla de puntos. Después, una ola que rompe en tubo (modo trucos). Necesita pantalla (en el CI, una virtual):
 ##   xvfb-run godot --path . --rendering-driver opengl3 --script res://tests/water_match.gd
 ## Imprime "WATER_MATCH OK" o los puntos donde no coinciden (y sale con 1).
@@ -59,9 +59,6 @@ func _run() -> void:
 		circle.append(Vector2(42, 2) + Vector2.from_angle(TAU * k / 32.0) * 10.0)
 	var land: Array[PackedVector2Array] = [circle]
 	water.set_land(land)
-	# Una zona tranquila (como la de un arco) sobre parte de la primera ola grande.
-	var calm: Array[Vector4] = [Vector4(-4.0, 6.0, 2.0, 9.0)]
-	water.set_calm_zones(calm)
 	water._push_time()
 	water._push_swells()
 

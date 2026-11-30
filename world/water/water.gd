@@ -662,29 +662,7 @@ func _crossing_source(q: Vector2, crossing: Array[Swell]) -> Vector2:
 ## 0 pegado a la tierra, 1 lejos: las olas grandes no se meten en la playa.
 ## (Igual que island_fade en water_surface.gdshaderinc; tests/water_match.gd lo comprueba.)
 func _island_fade(p: Vector2) -> float:
-	var fade := _land_at(p) if _land_w > 0 else 1.0
-	for c in _calm:
-		fade *= smoothstep(c.z, c.w, p.distance_to(Vector2(c.x, c.y)))
-	return fade
-
-
-## Zonas tranquilas: los arcos que se chocan. Adentro las olas grandes no
-## levantan (nadie se puede pegar contra el techo porque lo subió una ola) y
-## alrededor van bajando, como cerca de la orilla; tampoco nacen olas ahí (ver
-## WaveManager._far_from_island). Cada una: (x, z del centro, radio quieto,
-## radio desde donde están enteras). Igual en el shader (island_fade).
-const CALM_MAX := 16
-var _calm: Array[Vector4] = []
-
-
-func set_calm_zones(zones: Array[Vector4]) -> void:
-	_calm = zones.slice(0, CALM_MAX)
-	var packed := PackedVector4Array()
-	packed.resize(CALM_MAX)
-	for i in _calm.size():
-		packed[i] = _calm[i]
-	_material.set_shader_parameter("calm_zones", packed)
-	_material.set_shader_parameter("calm_count", _calm.size())
+	return _land_at(p) if _land_w > 0 else 1.0
 
 
 ## Cuánto quedan las olas grandes en p (1 mar abierto, 0 sobre la tierra; cerca
@@ -724,8 +702,8 @@ var _land_lo := Vector2.ZERO
 var _land_texel: float = LAND_TEXEL
 ## La tierra que se pasó a set_land (para rehacer la máscara si hace falta).
 var _land_polys: Array[PackedVector2Array] = []
-## Construcciones en el agua (la tribuna): cada una [figura, franja en m]. Ver
-## add_calm.
+## Construcciones en el agua (la tribuna, los arcos de los aros de nitro):
+## cada una [figura, franja en m]. Ver add_calm.
 var _calm: Array = []
 
 
@@ -964,9 +942,6 @@ func _land_at(p: Vector2) -> float:
 
 ## true si p está a menos de `margin` de la máscara de tierra.
 func _near_land(p: Vector2, margin: float) -> bool:
-	for c in _calm:
-		if p.distance_to(Vector2(c.x, c.y)) < c.w + margin:
-			return true
 	if _land_w == 0:
 		return false
 	return p.x > _land_lo.x - margin and p.y > _land_lo.y - margin \

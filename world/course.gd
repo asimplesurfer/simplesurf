@@ -104,7 +104,12 @@ func _ready() -> void:
 	markers.build(track, half_width, _water)
 	CourseObstacles.place(self, map.ring_count, map.rock_count)
 	if _water:
-		_water.set_calm_zones(calm_zones())
+		# Los arcos: adentro ninguna ola grande levanta (ver calm_zones).
+		for zone in calm_zones():
+			var circle := PackedVector2Array()
+			for side in 20:
+				circle.append(Vector2(zone.x, zone.y) + Vector2.from_angle(TAU * side / 20.0) * zone.z)
+			_water.add_calm(circle, zone.w - zone.z)
 	for piece in pieces:
 		piece.finish(self)
 	# Público: la tribuna de la largada y los barcos con gente (las islas
@@ -408,8 +413,10 @@ func _safe_position_beside(rock: Rock, rider: Rider, at: Vector3) -> Vector3:
 
 ## Alrededor de cada arco que se choca, las olas grandes se apagan (y no nacen):
 ## adentro del hueco del arco ninguna ola levanta al surfista contra el techo.
+## Cada zona: (x, z del centro, radio quieto, radio desde donde están enteras).
 ## Quietas en el hueco (el centro por donde se pasa, más CALM_MARGIN m, y todo
-## el largo del arco) y enteras CALM_FADE m más allá. Chicas a propósito: las
+## el largo del arco) y enteras CALM_FADE m más allá; van al agua como una
+## construcción más (Water.add_calm, como la tribuna). Chicas a propósito: las
 ## olas son lo que hace divertida la carrera (el test pide que puedan nacer en
 ## casi toda la pista).
 const CALM_MARGIN := 1.0
