@@ -821,10 +821,14 @@ func _upload_land() -> void:
 ## pilotes ni atraviesan las gradas, y la pista de al lado no pierde sus olas).
 ## Se suma a la tierra de set_land, en la misma máscara (la física y el dibujo
 ## ven lo mismo).
-func add_calm(poly: PackedVector2Array, band: float) -> void:
+## Con `apply` false solo se anota: entra en la próxima set_land (así varias
+## se arman de una vez, sin rehacer la máscara por cada una).
+func add_calm(poly: PackedVector2Array, band: float, apply: bool = true) -> void:
 	if poly.size() < 3:
 		return
 	_calm.append([poly, band])
+	if not apply:
+		return
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
 	for q in poly:

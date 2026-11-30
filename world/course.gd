@@ -89,7 +89,15 @@ func _ready() -> void:
 	for piece in pieces:
 		piece.build(self)
 
+	# Los círculos (y las rocas) antes que el agua: los arcos suman sus zonas
+	# tranquilas a la tierra (ver calm_zones), y la máscara se arma una vez.
+	CourseObstacles.place(self, map.ring_count, map.rock_count)
 	if _water:
+		for zone in calm_zones():
+			var circle := PackedVector2Array()
+			for side in 20:
+				circle.append(Vector2(zone.x, zone.y) + Vector2.from_angle(TAU * side / 20.0) * zone.z)
+			_water.add_calm(circle, zone.w - zone.z, false)
 		# La tierra apaga las olas grandes cerca de la orilla.
 		_water.set_land(land_outlines())
 		if uses_path():
@@ -102,14 +110,6 @@ func _ready() -> void:
 	markers.name = "Markers"
 	add_child(markers)
 	markers.build(track, half_width, _water)
-	CourseObstacles.place(self, map.ring_count, map.rock_count)
-	if _water:
-		# Los arcos: adentro ninguna ola grande levanta (ver calm_zones).
-		for zone in calm_zones():
-			var circle := PackedVector2Array()
-			for side in 20:
-				circle.append(Vector2(zone.x, zone.y) + Vector2.from_angle(TAU * side / 20.0) * zone.z)
-			_water.add_calm(circle, zone.w - zone.z)
 	for piece in pieces:
 		piece.finish(self)
 	# Público: la tribuna de la largada y los barcos con gente (las islas
@@ -419,8 +419,8 @@ func _safe_position_beside(rock: Rock, rider: Rider, at: Vector3) -> Vector3:
 ## construcción más (Water.add_calm, como la tribuna). Chicas a propósito: las
 ## olas son lo que hace divertida la carrera (el test pide que puedan nacer en
 ## casi toda la pista).
-const CALM_MARGIN := 1.0
-const CALM_FADE := 5.0
+const CALM_MARGIN := 0.75
+const CALM_FADE := 4.0
 
 
 func calm_zones() -> Array[Vector4]:

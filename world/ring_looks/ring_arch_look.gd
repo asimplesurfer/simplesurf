@@ -14,12 +14,8 @@ extends RingLook
 ##    hacia la otra y se cruzan arriba, con una guirnalda de flores entre las dos.
 ## 4. Raíz: un tronco viejo retorcido que sale del agua y vuelve a entrar, con
 ##    raíces como patas, lianas con hojas y flores.
-## 5. Roca con ventana: una roca alta de arenisca con un agujero abajo por
-##    donde se pasa (modelo hecho con Blender: tools/models/sea_arch.py), con
-##    helechos y una palmerita arriba y gaviotas volando.
-## (El 2, de coral, se sacó: pedido del usuario.)
+## (El 2, de coral, y el 5, una roca con ventana, se sacaron: pedido del usuario.)
 
-var _birds: Array[Node3D] = []
 var _sway: Array[Node3D] = []
 
 
@@ -36,20 +32,9 @@ func build() -> void:
 		4:
 			label_height = 9.6
 			_root_arch()
-		5:
-			label_height = 15.4
-			_window_rock()
 
 
 func animate(_delta: float) -> void:
-	for i in _birds.size():
-		var b := _birds[i]
-		var a := _time * 0.6 + TAU * i / _birds.size()
-		var r := 4.5 + 0.8 * i
-		b.position = Vector3(cos(a) * r, 15.0 + 0.6 * sin(_time * 1.3 + i), sin(a) * r)
-		b.rotation.y = -a
-		# Aletean.
-		b.scale = Vector3(1.0, 1.0 + 0.5 * sin(_time * 9.0 + i * 2.0), 1.0)
 	for i in _sway.size():
 		_sway[i].rotation.z = 0.06 * sin(_time * 1.6 + i * 1.3)
 
@@ -405,97 +390,3 @@ func _root_arch() -> void:
 		var nrm := Vector3(rng.randf_range(-0.4, 0.4), 1.0, rng.randf_range(-0.8, 0.8)).normalized()
 		_flower(plants, p + nrm * r * 1.05, nrm, 0.3, flower_colors[k % flower_colors.size()], Color(1.0, 0.85, 0.3))
 	_add_mesh(plants, "Plants")
-
-
-# --- 5. Roca con ventana -------------------------------------------------------
-
-## El modelo de la roca con ventana, hecho con Blender (tools/models/sea_arch.py):
-## la malla y lo que dice su .json (el corte de la roca para chocar, las
-## piedras sueltas y la altura de arriba). Se carga una vez y se reusa.
-const SEA_ARCH_FOLDER := "res://assets/models/sea_arch/"
-static var _sea_arch_mesh: Mesh
-static var _sea_arch_info: Dictionary
-
-
-static func sea_arch_model() -> Array:
-	if _sea_arch_mesh == null:
-		var scene := load(SEA_ARCH_FOLDER + "sea_arch.glb") as PackedScene
-		var node := scene.instantiate()
-		var found := node.find_children("*", "MeshInstance3D", true, false)
-		var src: Mesh = (node as MeshInstance3D).mesh if node is MeshInstance3D else (found[0] as MeshInstance3D).mesh
-		var out := ArrayMesh.new()
-		for i in src.get_surface_count():
-			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, src.surface_get_arrays(i))
-			# El material del juego: color por vértice, sin contorno.
-			out.surface_set_material(i, vertex_color_material())
-		node.free()
-		_sea_arch_mesh = out
-		_sea_arch_info = JSON.parse_string(FileAccess.get_file_as_string(SEA_ARCH_FOLDER + "sea_arch.json"))
-	return [_sea_arch_mesh, _sea_arch_info]
-
-
-func _window_rock() -> void:
-	var model := sea_arch_model()
-	var info: Dictionary = model[1]
-	var rock := MeshInstance3D.new()
-	rock.name = "Rock"
-	rock.mesh = model[0]
-	add_child(rock)
-	# Se choca igual que se ve: el corte de la roca por el medio (a lo hondo
-	# de toda la roca) y las piedras sueltas del pie.
-	var profile := PackedVector2Array()
-	for q in info.profile:
-		profile.append(Vector2(q[0], q[1]))
-	add_profile(profile, info.half_depth)
-	for b in info.boulders:
-		add_sphere(Vector3(b[0], b[1], b[2]), b[3])
-	# Arriba: helechos y una palmerita.
-	var top: float = info.top
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5501
-	var palm := MeshInstance3D.new()
-	palm.name = "TopPalm"
-	palm.mesh = PalmMesh.build(5601, 3.6, 0.25, 0.5)
-	palm.position = Vector3(1.2, top - 0.3, 0.2)
-	add_child(palm)
-	_sway.append(palm)
-	for k in 4:
-		var fern := MeshInstance3D.new()
-		fern.mesh = PalmMesh.build(5701 + k, 1.3, 0.0, 0.4, false)
-		fern.position = Vector3(-2.0 + k * 1.3, top - 0.6 - 0.25 * absf(k - 1.5), rng.randf_range(-0.8, 0.8))
-		add_child(fern)
-	# Gaviotas dando vueltas arriba.
-	var bird_mesh := _gull_mesh()
-	for k in 3:
-		var b := MeshInstance3D.new()
-		b.name = "Gull%d" % k
-		b.mesh = bird_mesh
-		add_child(b)
-		_birds.append(b)
-
-
-## Gaviota: una V blanca con las puntas grises (mira hacia -Z).
-static func _gull_mesh() -> ArrayMesh:
-	var st := _begin()
-	var white := Color(0.97, 0.97, 0.97)
-	var gray := Color(0.55, 0.58, 0.62)
-	for side in [-1.0, 1.0]:
-		var root := Vector3(0, 0, 0)
-		var mid := Vector3(side * 0.45, 0.15, 0.05)
-		var tip := Vector3(side * 0.9, -0.05, 0.15)
-		for p in [root + Vector3(0, 0, -0.15), mid, root + Vector3(0, 0, 0.15)]:
-			st.set_color(white)
-			st.add_vertex(p)
-		for p in [mid + Vector3(0, 0, -0.12), tip, mid + Vector3(0, 0, 0.12)]:
-			st.set_color(gray)
-			st.add_vertex(p)
-	# Cuerpo.
-	for p in [Vector3(0, 0, -0.35), Vector3(0.08, 0, 0.3), Vector3(-0.08, 0, 0.3)]:
-		st.set_color(white)
-		st.add_vertex(p)
-	st.generate_normals()
-	var mat := ToonMaterial.make(Color.WHITE, 0.0)
-	mat.vertex_color_use_as_albedo = true
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(mat)
-	return st.commit()
