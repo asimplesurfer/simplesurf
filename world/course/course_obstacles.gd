@@ -11,7 +11,7 @@ static func place(course: Course, ring_count: int, rock_count: int) -> void:
 	var lane := course.half_width - 5.0
 	# Prueba de diseños (Tropical de día): cada círculo con uno distinto, con su
 	# cartel (ver RingLook.preview_for). Vacío: el aro celeste de siempre.
-	var looks := RingLook.preview_for(course)
+	var looks := RingLook.preview_for(course, ring_count)
 
 	for i in ring_count:
 		var angle := TAU * (i + 0.5) / ring_count + rng.randf_range(-0.15, 0.15)

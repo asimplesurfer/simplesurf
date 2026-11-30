@@ -2,8 +2,9 @@ class_name NitroRing
 extends Node3D
 ## Círculo de velocidad: pasar por adentro carga nitro y da motivación
 ## (un mini sprint automático). Flota sobre el agua de frente a la carrera.
-## Se ve como un aro celeste, o con otro diseño (`look_id`: un mini rulo,
-## delfines, un arco natural; ver RingLook).
+## Se ve como un aro celeste, o con otro diseño (`look_id`: delfines o un arco
+## natural; ver RingLook). Un arco se choca: pasar por el centro da la
+## velocidad, chocar cualquier otra parte tira de la tabla (ver Course).
 
 @export var radius: float = 1.9
 ## Segundos antes de que el mismo Rider pueda volver a agarrarlo.
@@ -38,7 +39,7 @@ func _ready() -> void:
 	torus.outer_radius = radius + 0.22
 	torus.rings = 32
 	torus.ring_segments = 10
-	var mat := ToonMaterial.make(COLOR, 0.05)
+	var mat := ToonMaterial.make(COLOR, 0.0)
 	mat.emission_enabled = true
 	mat.emission = COLOR * 0.6
 	torus.material = mat
@@ -56,7 +57,7 @@ func try_collect(rider: Rider, now: float) -> bool:
 		return false
 	var d := Vector2(rider.position.x - position.x, rider.position.z - position.z).length()
 	var body_y := rider.position.y + 0.9
-	if d > radius * 0.95 or absf(body_y - position.y) > radius + 0.6:
+	if d > catch_radius() or absf(body_y - position.y) > radius + 0.6:
 		return false
 	_cooldowns[id] = now + cooldown
 	_pulse = 1.0
@@ -66,6 +67,27 @@ func try_collect(rider: Rider, now: float) -> bool:
 	rider.trigger_motivation()
 	rider.ring_collected.emit()
 	return true
+
+
+## Radio (m) del centro por donde se pasa y se agarra la velocidad.
+func catch_radius() -> float:
+	return look.catch_radius if look and look.catch_radius > 0.0 else radius * 0.95
+
+
+## true si el Rider choca el diseño (un arco: las patas, los costados o el
+## techo, no el centro).
+func is_hitting(rider: Rider) -> bool:
+	return look != null and look.is_hitting(rider)
+
+
+## Hasta dónde llega lo que se choca (m desde el centro; 0 si no se choca): a
+## los costados y a lo largo de la carrera.
+func solid_half_width() -> float:
+	return look.solid_half_width if look else 0.0
+
+
+func solid_half_depth() -> float:
+	return look.solid_half_depth if look else 0.0
 
 
 func _process(delta: float) -> void:

@@ -68,5 +68,6 @@ func _build_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.create_from_arrays(arrays)
 	st.generate_normals()
-	st.set_material(ToonMaterial.make(COLOR, 0.05))
+	# Sin contorno: el contorno es solo para los personajes (ver CLAUDE.md).
+	st.set_material(ToonMaterial.make(COLOR, 0.0))
 	return st.commit()

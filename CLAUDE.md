@@ -41,5 +41,9 @@ https://asimplesurfer.github.io/simplesurf/ por GitHub Actions ("Web build").
 - Textos de la interfaz: solo caracteres Latin-1 (la fuente web no tiene ◀ ▶ ← → etc.;
   hay un test que lo revisa).
 - Personajes y accesorios de cultura pop: inspirados o genéricos, nunca copias.
+- Contorno negro solo en los personajes (los surfistas con su tabla y la gente del
+  público). Todo lo del mapa va sin contorno: obstáculos, arcos, boyas, islas, barcos,
+  animales y decoración. Las demás reglas de los gráficos de los mapas están en el
+  artefacto "Reglas de los Claude" (graficos-mapas.md).
 - Si algo está roto, arreglalo; no lo saques sin preguntar.
 - Las animaciones nuevas se revisan con capturas (de costado también), no solo con tests.
