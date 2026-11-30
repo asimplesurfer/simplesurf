@@ -136,10 +136,14 @@ func update(delta: float, input: RiderInput) -> void:
 
 	# Contador del HUD: tiempos de truco completos que ya cuentan (los largos
 	# suman más). Con SOLTAR, mientras la tabla vuelve a su lugar no sube.
+	var spins_before := rider.live_spins
 	if release:
 		rider.live_spins = rider.trick_scored + _held_units()
 	else:
 		rider.live_spins = int(floor(rider.trick_units_now() + 0.0001))
+	# Cada tiempo completo, el "cling" (el ritmo para saber cuándo soltar).
+	if rider.live_spins > spins_before:
+		rider.trick_tick.emit(rider.live_spins)
 
 	var thin := 0.0 if rider.trick_preview else _thin_air()
 	if thin > 0.0:
@@ -220,21 +224,28 @@ func _held_units() -> int:
 
 ## Suelta el truco: suma lo completado y la tabla vuelve a su lugar.
 ## Con LIMPIO_JUSTO corta el truco en el acto (la tabla vuelve a su lugar de
-## golpe) y, si iba por la mitad, queda desequilibrado un momento.
+## golpe). Soltar al completar un tiempo (cuando suena el "cling": un poco
+## antes o un poco después) es limpio; si no, queda desequilibrado un momento.
 func _release() -> void:
+	var stats := rider.stats
+	var sloppy := Rider.sloppy_landings()
+	if sloppy:
+		# Un poco antes de completar el tiempo: cuenta como hecho.
+		var off := rider.trick_beat_offset()
+		if off < 0.0 and off >= -stats.trick_cut_early_units:
+			rider.trick_angle -= off * TAU
+			_pending_nitro -= off * TAU / stats.trick_spin_speed * stats.trick_nitro_rate
 	rider.trick_scored += _held_units()
-	if not Rider.sloppy_landings():
+	if not sloppy:
 		rider.trick_releasing = true
 		return
-	var stats := rider.stats
 	var u := rider.trick_units_now()
-	var t := rider.trick_at(u)
 	var recover := 0.0
+	if not rider.release_is_clean():
+		recover = lerpf(stats.trick_recover_min, stats.trick_recover_max, u - floorf(u))
+	var t := rider.trick_at(u)
 	if t[0] >= 0:
 		# El truco cortado no pasó: la cuenta vuelve a su principio.
-		var into := u - float(t[1])
-		if into > stats.trick_cut_clean_units:
-			recover = lerpf(stats.trick_recover_min, stats.trick_recover_max, clampf(into, 0.0, 1.0))
 		rider.trick_units_done = t[1]
 		rider.trick_kinds.resize(t[0])
 	else:

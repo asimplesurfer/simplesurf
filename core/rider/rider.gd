@@ -16,9 +16,12 @@ signal jumped
 signal landed
 signal trick_landed(spins: int)
 signal trick_failed
-## Trucos LIMPIO_JUSTO: cortó el truco al soltar A; queda desequilibrado
-## `recover` segundos (0 si lo cortó justo al terminar uno).
+## Trucos LIMPIO_JUSTO: soltó A; queda desequilibrado `recover` segundos (0
+## si soltó justo al completar un tiempo: limpio).
 signal trick_cut(recover: float)
+## Completó un tiempo de truco (subió el contador a `spins`): el "cling". Con
+## LIMPIO_JUSTO, es el momento de soltar limpio.
+signal trick_tick(spins: int)
 ## Trucos LIMPIO_JUSTO: aterrizó todavía desequilibrado (no se cae, pero
 ## pierde velocidad y parte del nitro; tambalea).
 signal sloppy_landed
@@ -413,6 +416,20 @@ func choose_next_trick(max_units: int) -> bool:
 ## Tiempos de truco hechos en este salto, contando el que está en curso.
 func trick_units_now() -> float:
 	return trick_units_done + trick_angle / TAU
+
+
+## Trucos LIMPIO_JUSTO: dónde está respecto del tiempo de truco más cercano
+## (en tiempos): negativo antes de completarlo, positivo después (-0.5..0.5).
+func trick_beat_offset() -> float:
+	var u := trick_units_now()
+	return u - roundf(u)
+
+
+## Trucos LIMPIO_JUSTO: soltar A ahora es limpio (está en la ventana de un
+## tiempo: un poco antes o un poco después de completarlo).
+func release_is_clean() -> bool:
+	var off := trick_beat_offset()
+	return off >= -stats.trick_cut_early_units and off <= stats.trick_cut_clean_units
 
 
 ## Truco que cubre el tiempo `u` del salto: [índice, tiempo de inicio, largo].

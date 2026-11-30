@@ -141,6 +141,19 @@ const CLOCK_WARN := 10.0
 var _lip_meter: LipMeter
 ## Modo trucos (por ahora, para ver cómo funciona): "Concentrado 63%".
 var _focus_label: Label
+## Trucos LIMPIO_JUSTO: cuándo soltar es limpio. Mientras gira, un aro se
+## cierra sobre el contador hasta el próximo tiempo (el "cling") y brilla en
+## la ventana limpia. Después de soltar, hasta caer, el contador dice cómo va
+## a caer: dorado, limpio; naranja temblando, desequilibrado (si cae así, es
+## justo; al acomodarse pasa a dorado).
+var _clean_look: float = 0.0
+var _cut_look: float = 0.0
+const CLEAN_COLOR := Color(1.0, 0.84, 0.3)
+const CUT_COLOR := Color(1.0, 0.48, 0.1)
+## Cuánto tiembla el contador desequilibrado (px).
+const CUT_SHAKE := 7.0
+## Desde qué parte del tiempo anterior se ve venir el aro (en tiempos).
+const BEAT_LEAD := 0.6
 ## Rebufo (en la estela de otro): "Rebufo ×1.3", arriba del nitro. Fuera de la
 ## estela, mientras dura el bonus, titila.
 var _slip_label: Label
@@ -292,6 +305,15 @@ func _connect_rider() -> void:
 	rider.live_spins_changed.connect(_on_live_spins)
 	rider.trick_failed.connect(_on_trick_failed)
 	rider.sloppy_landed.connect(func() -> void: show_message("¡Justo!", PROMPT_COLOR))
+	# Soltó el truco: limpio (en el cling) destella dorado; si no, naranja.
+	rider.trick_cut.connect(func(recover: float) -> void:
+		if recover <= 0.0:
+			_clean_look = 1.0
+			_ripples.append([0.0, CLEAN_COLOR])
+		else:
+			_cut_look = 1.0
+		_trick_pop = maxf(_trick_pop, 0.6)
+	)
 	rider.drift_hit.connect(func(_victim: Rider) -> void: show_message("¡Lo tiraste!", PROMPT_COLOR))
 	rider.turbo_blocked.connect(func() -> void: _blocked = 1.0)
 	rider.trick_preview_started.connect(func(trick_name: String, index: int, total: int) -> void:
@@ -540,8 +562,18 @@ func _process(delta: float) -> void:
 	var bounce := 1.0 - _trick_pop
 	_trick_label.scale = Vector2.ONE * (1.0 + 0.5 * exp(-7.0 * bounce) * cos(13.0 * bounce) * signf(_trick_pop))
 	_update_trick_fx(delta)
-	# Temblor: más fuerte cuantas más vueltas (y un golpe extra al sumar una).
-	var shake := trick_shake(_trick_spins) * (1.0 + _trick_pop) if _trick_label.visible else 0.0
+	# Ya soltó: dorado si va a caer limpio, naranja mientras está desequilibrado.
+	var released := Rider.sloppy_landings() and not rider.grounded and rider.trick_angle <= 0.0
+	var unbalanced := released and rider.trick_recover > 0.0
+	var safe := released and rider.trick_recover <= 0.0
+	_cut_look = move_toward(_cut_look, 1.0 if unbalanced else 0.0, delta * (12.0 if unbalanced else 6.0))
+	_clean_look = move_toward(_clean_look, 1.0 if safe else 0.0, delta * 10.0)
+	if _trick_label.visible and _trick_spins > 0 and _preview_spins <= 0:
+		var col := trick_color(_trick_spins).lerp(CLEAN_COLOR, _clean_look).lerp(CUT_COLOR, _cut_look)
+		_trick_label.add_theme_color_override("font_color", col)
+	# Temblor: más fuerte cuantas más vueltas (y un golpe extra al sumar una);
+	# desequilibrado, mucho más.
+	var shake := (trick_shake(_trick_spins) * (1.0 + _trick_pop) + CUT_SHAKE * _cut_look) if _trick_label.visible else 0.0
 	_trick_shake_t += delta
 	var jitter := Vector2(sin(_trick_shake_t * 61.0) + 0.6 * sin(_trick_shake_t * 97.0),
 		cos(_trick_shake_t * 53.0) + 0.6 * sin(_trick_shake_t * 83.0)) * shake * 0.6
@@ -1486,6 +1518,17 @@ func _update_trick_fx(delta: float) -> void:
 const GRADE_TOP := 22.0
 
 
+## Trucos LIMPIO_JUSTO, mientras gira: dónde está respecto del tiempo de
+## truco más cercano (Rider.trick_beat_offset). NAN si no está girando.
+func _beat_offset() -> float:
+	if (
+		rider == null or rider.grounded or rider.trick_angle <= 0.0
+		or rider.trick_releasing or not Rider.sloppy_landings()
+	):
+		return NAN
+	return rider.trick_beat_offset()
+
+
 func _draw_fx() -> void:
 	var font := ThemeDB.fallback_font
 	var center := _trick_center()
@@ -1499,6 +1542,28 @@ func _draw_fx() -> void:
 		for i in 10:
 			var f := 1.0 - i / 10.0
 			_fx.draw_circle(center, radius * f, Color(col.r, col.g, col.b, strength * 0.12 * (1.0 - f * 0.5)))
+	# El ritmo para soltar limpio (ver _beat_offset): el aro se cierra hasta
+	# el próximo tiempo y en la ventana limpia brilla.
+	var off := _beat_offset()
+	if not is_nan(off):
+		var base := _trick_label.get_theme_font_size("font_size") * 0.72
+		var st := rider.stats
+		if off < 0.0 and off > -BEAT_LEAD:
+			var k := -off / BEAT_LEAD
+			var a := 0.35 + 0.6 * (1.0 - k)
+			var radius := base * (1.0 + 1.3 * k)
+			_fx.draw_arc(center, radius, 0.0, TAU, 56, Color(0.05, 0.13, 0.2, a * 0.45), 7.0, true)
+			_fx.draw_arc(center, radius, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, a), 3.5, true)
+		var glow := 0.0
+		if off < 0.0:
+			glow = clampf(1.0 + off / st.trick_cut_early_units, 0.0, 1.0)
+		else:
+			glow = clampf(1.0 - off / st.trick_cut_clean_units, 0.0, 1.0)
+		if glow > 0.0:
+			for i in 8:
+				var f := 1.0 - i / 8.0
+				_fx.draw_circle(center, base * 1.1 * f, Color(CLEAN_COLOR.r, CLEAN_COLOR.g, CLEAN_COLOR.b, glow * 0.07))
+			_fx.draw_arc(center, base, 0.0, TAU, 48, Color(CLEAN_COLOR.r, CLEAN_COLOR.g, CLEAN_COLOR.b, glow * 0.9), 4.0, true)
 	# Ondas.
 	for r in _ripples:
 		var k: float = r[0]

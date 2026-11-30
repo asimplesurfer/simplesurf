@@ -33,7 +33,7 @@ var _in_race: bool = false
 
 ## Efectos de sonido (assets/audio/sfx/<nombre>.wav, generados con tools/make_sfx.py).
 const SFX_NAMES := [
-	"splash", "wave_punch", "pop", "hop", "land", "turbo", "ring", "trick_ok", "trick_fail",
+	"splash", "wave_punch", "pop", "hop", "land", "turbo", "ring", "trick_ok", "trick_fail", "trick_tick",
 	"crash", "bonk", "mash", "beep", "go", "lap", "finish", "thunder", "cheer",
 ]
 const SFX_VOICES := 16
