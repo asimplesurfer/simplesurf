@@ -467,6 +467,9 @@ func make_swell() -> Swell:
 		var incoming := _make_incoming(target, player)
 		if incoming:
 			return incoming
+	# En pistas angostas, la cresta más corta (la de una pista de 40 m, igual).
+	var course := GameSession.find_in_scene(self, "course") as Course
+	var narrow := clampf(course.half_width / 20.0, 0.6, 1.0) if course else 1.0
 	for attempt in 12:
 		var s := Swell.new()
 		# Más seguido adelante del jugador, para que las vea venir.
@@ -479,7 +482,40 @@ func make_swell() -> Swell:
 		s.max_amplitude = _rng.randf_range(amplitude_min, amplitude_max) * amplitude_scale
 		# Más alta = más ancha, para que se pueda subir.
 		s.width = s.max_amplitude * _rng.randf_range(1.6, 2.0)
-		s.half_length = _rng.randf_range(22.0, 40.0)
+		s.half_length = _rng.randf_range(22.0, 40.0) * narrow
+		s.lifetime = _rng.randf_range(22.0, 32.0)
+		s.grow_time = 3.0
+		s.fade_time = 4.0
+		if is_clear_of(s, player) and _far_from_island(s) and _spaced(s):
+			return s
+	# Alrededor no hubo lugar (mucha tierra: un río, pasos angostos): sobre la pista.
+	return _make_on_track(target)
+
+
+## Ola al azar sobre la pista, adelante del corredor, que viene hacia él de
+## frente o en diagonal, con la cresta del ancho de la pista. Para cuando
+## alrededor hay mucha tierra (un río) y las olas al azar no encuentran lugar
+## en otro lado.
+func _make_on_track(target: Rider) -> Swell:
+	var course := GameSession.find_in_scene(self, "course") as Course
+	if course == null:
+		return null
+	var track := course.track
+	var player := Vector2(target.global_position.x, target.global_position.z)
+	var loc := track.locate_route(target.global_position)
+	var route := int(loc.z)
+	var limit := _center_limit(course)
+	for attempt in 8:
+		var at := loc.x + _rng.randf_range(spawn_distance_min, spawn_distance_max) / maxf(track.radius, 10.0)
+		var pos := track.position_on(route, at, _rng.randf_range(-limit, limit))
+		var t := track.tangent_on(route, at)
+		var s := Swell.new()
+		s.center = Vector2(pos.x, pos.z)
+		s.direction = -Vector2(t.x, t.z).normalized().rotated(_rng.randf_range(-0.5, 0.5))
+		s.speed = _rng.randf_range(2.5, 5.0)
+		s.max_amplitude = _rng.randf_range(amplitude_min, amplitude_max) * amplitude_scale
+		s.width = s.max_amplitude * _rng.randf_range(1.6, 2.0)
+		s.half_length = course.half_width + _rng.randf_range(4.0, 10.0)
 		s.lifetime = _rng.randf_range(22.0, 32.0)
 		s.grow_time = 3.0
 		s.fade_time = 4.0
@@ -488,19 +524,28 @@ func make_swell() -> Swell:
 	return null
 
 
-## Ola que nace adelante del jugador, siguiendo la pista, y viene de frente
-## hacia él (cruza todo el ancho de la pista).
+## Hasta dónde se puede correr del centro de la pista el medio de una ola que
+## nace sobre ella (m): sobre el agua de la pista, lejos de la orilla (la cresta
+## igual cruza todo el ancho).
+static func _center_limit(course: Course) -> float:
+	return maxf(course.half_width - 8.0, course.half_width * 0.5)
+
+
+## Ola que nace adelante del jugador, siguiendo su camino (la pista o el camino
+## alternativo por el que va), y viene de frente hacia él (cruza todo el ancho
+## de la pista).
 func _make_incoming(target: Rider, player: Vector2) -> Swell:
 	var course := GameSession.find_in_scene(self, "course") as Course
 	var s := Swell.new()
 	var dist := _rng.randf_range(incoming_distance_min, incoming_distance_max)
 	if course:
 		var track := course.track
-		var angle := track.angle_of(target.global_position)
-		var lateral := track.lateral_of(target.global_position)
-		var ahead_angle := angle + dist / maxf(track.radius + lateral, 10.0)
-		var pos := track.position_at(ahead_angle, lateral + _rng.randf_range(-4.0, 4.0))
-		var t := track.tangent_at(ahead_angle)
+		var loc := track.locate_route(target.global_position)
+		var lateral := loc.y
+		var ahead_angle := loc.x + dist / maxf(track.radius + lateral, 10.0)
+		var limit := _center_limit(course)
+		var pos := track.position_on(int(loc.z), ahead_angle, clampf(lateral + _rng.randf_range(-4.0, 4.0), -limit, limit))
+		var t := track.tangent_on(int(loc.z), ahead_angle)
 		s.center = Vector2(pos.x, pos.z)
 		s.direction = -Vector2(t.x, t.z).normalized().rotated(_rng.randf_range(-0.15, 0.15))
 		s.half_length = course.half_width + 10.0
@@ -711,7 +756,7 @@ func is_clear_of(s: Swell, point: Vector2) -> bool:
 	return along > clearance or across > clearance
 
 
-## Que la ola no nazca pegada a una isla (a menos de unos 28 m de la orilla,
-## donde el agua ya apaga las olas grandes).
+## Que la ola no nazca pegada a la tierra (donde el agua ya apaga las olas
+## grandes: ver Water.set_land).
 func _far_from_island(s: Swell) -> bool:
 	return _water == null or _water.land_fade(s.center) >= 0.999

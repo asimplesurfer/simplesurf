@@ -21,6 +21,8 @@ func run() -> void:
 	await _test_jungle_ring()
 	await _test_jungle_canopy()
 	await _test_no_land_on_track()
+	await _test_waves_fit_track()
+	await _test_waves_narrow_river()
 	await _test_night()
 	await _test_archipelago()
 	await _test_atoll()
@@ -332,6 +334,30 @@ func _ring_shape(inner: Rect2, width: float, crossed: bool = false) -> Array:
 	var out: Array = []
 	for p in shape:
 		out.append({"p": p, "in": [0, 0], "out": [0, 0]})
+	return out
+
+
+## Un círculo de radio r (como figura de una pieza, con esquinas).
+func _circle_shape(r: float, n: int = 48) -> Array:
+	var out: Array = []
+	for i in n:
+		var a := TAU * i / n
+		out.append({"p": [cos(a) * r, sin(a) * r], "in": [0, 0], "out": [0, 0]})
+	return out
+
+
+## Tierra alrededor de un círculo de agua de radio r, de `width` m de ancho (un
+## solo trazo: el círculo, un salto afuera y el borde de afuera al revés).
+func _circle_ring_shape(r: float, width: float, n: int = 48) -> Array:
+	var shape: Array = []
+	for i in n + 1:
+		var a := deg_to_rad(225.0) + TAU * i / n
+		shape.append([cos(a) * r, sin(a) * r])
+	var e := r + width
+	shape.append_array([[-e, -e], [-e, e], [e, e], [e, -e], [-e, -e]])
+	var out: Array = []
+	for q in shape:
+		out.append({"p": q, "in": [0, 0], "out": [0, 0]})
 	return out
 
 
@@ -1236,6 +1262,79 @@ func _test_no_land_on_track() -> void:
 		_check(hit == null, "%s: la pista va por el agua%s" % [map.name, "" if hit == null else " (hay tierra en %s)" % str(hit)])
 		m.queue_free()
 		await process_frame
+
+
+## En todos los mapas, las olas grandes tienen lugar en la pista: la tierra de
+## alrededor (islas, orillas) las apaga solo cerca de la orilla, y la franja
+## donde se apagan se achica donde el agua es angosta (ver Water.set_land).
+## Así un mapa nuevo con pista angosta o mucha tierra no se queda sin olas.
+func _test_waves_fit_track() -> void:
+	print("Olas en la pista (todos los mapas):")
+	for map in TrackMap.all():
+		var m: Node = load("res://main.tscn").instantiate()
+		(m.get_node("Course") as Course).map = map
+		root.add_child(m)
+		await process_frame
+		var course := m.get_node("Course") as Course
+		var water := m.get_node("Water") as Water
+		var hw := course.half_width
+		var n := 200
+		var born := 0
+		var lanes := 0.0
+		for route in course.track.route_count():
+			for i in n:
+				var a := TAU * i / n
+				var c := course.track.position_on(route, a)
+				if water.land_fade(Vector2(c.x, c.z)) >= 0.999:
+					born += 1
+				for side in [-1.0, 1.0]:
+					var q := course.track.position_on(route, a, side * hw * 0.6)
+					lanes += water.land_fade(Vector2(q.x, q.z)) / 2.0
+		var total := n * course.track.route_count()
+		_check(born >= total * 0.9 and lanes >= total * 0.85,
+			"%s: las olas pueden nacer en el medio de la pista (%d%%) y tienen fuerza en los carriles (%d%%)" % [map.name, 100 * born / total, int(100 * lanes / total)])
+		m.queue_free()
+		await process_frame
+
+
+## Un río angosto (pista de 16 m en anillo, selva a 2 m de las corcheras de
+## los dos lados): igual hay olas como en el mar, con toda su fuerza en el
+## medio del río.
+func _test_waves_narrow_river() -> void:
+	print("Olas en un río angosto:")
+	var radius := 150.0
+	var hw := 8.0
+	var d := {
+		"id": "rio_angosto", "name": "rio angosto", "order": 63, "laps": 3, "half_width": hw, "water": "rio",
+		"ring_radius": radius,
+		"pieces": [
+			{"type": "jungle_bank", "shape": _circle_shape(radius - hw - 2.0)},
+			{"type": "jungle_bank", "shape": _circle_ring_shape(radius + hw + 2.0, 60.0)},
+		],
+	}
+	var map := TrackMap.from_dict(d)
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = map
+	root.add_child(m)
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var water := m.get_node("Water") as Water
+	var race := m.get_node("RaceManager") as RaceManager
+	var p := course.track.position_at(1.0)
+	var edge := course.track.position_at(1.0, course.half_width - 0.5)
+	var mid_f := water.land_fade(Vector2(p.x, p.z))
+	var edge_f := water.land_fade(Vector2(edge.x, edge.z))
+	_check(mid_f > 0.99 and edge_f > 0.2 and edge_f < mid_f,
+		"en el medio del río las olas tienen toda su fuerza y se apagan hacia la orilla (medio %.2f, corchera %.2f)" % [mid_f, edge_f])
+	race.skip_countdown()
+	var seen := {}
+	for i in int(20.0 * FPS):
+		await get_tree().physics_frame
+		for sw in water.swells:
+			seen[sw] = true
+	_check(seen.size() >= 5, "en 20 s nacen olas en el río (%d)" % seen.size())
+	m.queue_free()
+	await process_frame
 
 
 ## Orilla de selva: tierra como la isla tropical (se choca, apaga las olas), con
