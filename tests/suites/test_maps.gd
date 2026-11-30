@@ -17,6 +17,7 @@ func run() -> void:
 	await _test_cave_map()
 	await _test_tropical_island()
 	await _test_tropical_buoys_stuck()
+	await _test_bump_never_crosses_buoys()
 	await _test_jungle_bank()
 	await _test_jungle_ring()
 	await _test_jungle_canopy()
@@ -67,7 +68,7 @@ func _test_map_files() -> void:
 ## avanzando. (En el Tropical, del lado de afuera de un quiebre del camino, el
 ## borde lo devolvía cada cuadro al mismo punto y quedaba quieto con turbo.)
 func _test_edges_never_stick() -> void:
-	print("Corcheras que no traban:")
+	print("Corcheras que no traban ni se atraviesan:")
 	const STEP := 0.3  # m por cuadro (18 m/s a 60 cuadros por segundo)
 	const STUCK_STEPS := 12  # 0,2 s sin avanzar
 	for m in TrackMap.all():
@@ -75,36 +76,44 @@ func _test_edges_never_stick() -> void:
 		var limit: float = m.half_width - Course.EDGE_MARGIN
 		var worst := 0
 		var where := Vector2.ZERO
+		var widest := 0.0
+		var widest_at := Vector2.ZERO
 		for route in t.route_count():
 			for side in [-1.0, 1.0]:
-				var a0 := 0.0
-				if route > 0:
-					var b = (t as PathTrack).branches[route - 1]
-					a0 = (b.s_from + 2.0) / t.length() * TAU
-				var p := t.position_on(route, a0, side * (limit - 0.3))
-				var run := 0
-				var n := int(t.length() / STEP)
-				for i in n:
-					var loc := t.locate_route(p)
-					var r := int(loc.z)
-					var tan := t.tangent_on(r, loc.x)
-					var out := t.position_on(r, loc.x, side) - t.position_on(r, loc.x, 0.0)
-					# A fondo, un poco torcido hacia la corchera.
-					var dir := (Vector2(tan.x, tan.z).normalized() + Vector2(out.x, out.z).normalized() * 0.15).normalized()
-					var before := Vector2(p.x, p.z)
-					p += Vector3(dir.x, 0.0, dir.y) * STEP
-					loc = t.locate_route(p)
-					if absf(loc.y) > limit:
-						p = Course.edge_clamp(t, p, loc, limit)
-					var moved := (Vector2(p.x, p.z) - before).dot(Vector2(tan.x, tan.z).normalized())
-					run = run + 1 if moved < STEP * 0.25 else 0
-					if run > worst:
-						worst = run
-						where = Vector2(p.x, p.z)
-					# Un ramal que vuelve a la principal termina su recorrido ahí.
-					if route > 0 and int(t.locate_route(p).z) != route and i > 20:
-						break
+				# Torcido apenas hacia la corchera, y a 45 grados contra ella.
+				for push in [0.15, 1.0]:
+					var a0 := 0.0
+					if route > 0:
+						var b = (t as PathTrack).branches[route - 1]
+						a0 = (b.s_from + 2.0) / t.length() * TAU
+					var p := t.position_on(route, a0, side * (limit - 0.3))
+					var run := 0
+					var n := int(t.length() / STEP)
+					for i in n:
+						var loc := t.locate_route(p)
+						var r := int(loc.z)
+						var tan := t.tangent_on(r, loc.x)
+						var out := t.position_on(r, loc.x, side) - t.position_on(r, loc.x, 0.0)
+						var dir: Vector2 = (Vector2(tan.x, tan.z).normalized() + Vector2(out.x, out.z).normalized() * float(push)).normalized()
+						var before := Vector2(p.x, p.z)
+						p += Vector3(dir.x, 0.0, dir.y) * STEP
+						loc = t.locate_route(p)
+						if absf(loc.y) > limit:
+							p = Course.edge_clamp(t, p, loc, limit)
+						var lat := absf(t.locate_route(p).y)
+						if lat > widest:
+							widest = lat
+							widest_at = Vector2(p.x, p.z)
+						var moved := (Vector2(p.x, p.z) - before).dot(Vector2(tan.x, tan.z).normalized())
+						run = run + 1 if moved < STEP * 0.25 else 0
+						if run > worst:
+							worst = run
+							where = Vector2(p.x, p.z)
+						# Un ramal que vuelve a la principal termina su recorrido ahí.
+						if route > 0 and int(t.locate_route(p).z) != route and i > 20:
+							break
 		_check(worst < STUCK_STEPS, "%s: contra las boyas nunca queda quieto (peor: %d cuadros en %s)" % [m.name, worst, where])
+		_check(widest <= limit + 0.25, "%s: nunca atraviesa las boyas, de ningún lado (máx %.2f m de %.1f, en %s)" % [m.name, widest, m.half_width, widest_at])
 
 
 ## Boyas y corcheras: todas en el borde real de la pista. En las curvas
@@ -1333,6 +1342,49 @@ func _test_waves_narrow_river() -> void:
 		for sw in water.swells:
 			seen[sw] = true
 	_check(seen.size() >= 5, "en 20 s nacen olas en el río (%d)" % seen.size())
+	m.queue_free()
+	await process_frame
+
+
+## Un bot que choca de costado no puede sacar al jugador de la pista: en el
+## Tropical (registro del 29/11) un choque lo mandó del otro lado de las boyas
+## del lado izquierdo. Se prueba de los dos lados, con un empujón fuerte.
+func _test_bump_never_crosses_buoys() -> void:
+	print("Choques contra las boyas:")
+	GameSettings.track_layout = TrackMap.index_of("tropical")
+	var m: Node = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var race := m.get_node("RaceManager") as RaceManager
+	var course := m.get_node("Course") as Course
+	race.skip_countdown()
+	await process_frame
+	var rider: Rider = null
+	for r in race.racers:
+		if r.is_human and rider == null:
+			rider = r
+		else:
+			r.position = Vector3(0.0, 0.0, 3000.0)
+			r.controls_locked = true
+	var widest := 0.0
+	for side in [-1.0, 1.0]:
+		for a in [2.9, 1.0, -1.5]:
+			var p := course.track.position_at(a, side * (course.half_width - 3.5))
+			rider.position = Vector3(p.x, 0.0, p.z)
+			rider.heading = course.track.heading_at(a)
+			rider.speed = 17.0
+			# Empujón de costado hacia afuera, como el de un bot que choca fuerte.
+			var out := course.track.position_at(a, side) - course.track.position_at(a, 0.0)
+			rider.shove = out.normalized() * 14.0
+			# Y el jugador sigue girando hacia afuera (como en el registro).
+			var steer_out := &"p1_left" if side > 0.0 else &"p1_right"
+			Input.action_press(steer_out)
+			for i in 90:
+				await get_tree().physics_frame
+				widest = maxf(widest, absf(course.track.lateral_of(rider.position)))
+			Input.action_release(steer_out)
+	_check(widest <= course.half_width, "un choque nunca lo saca de la pista por ningún lado (máx %.2f m de %.1f)" % [widest, course.half_width])
 	m.queue_free()
 	await process_frame
 
