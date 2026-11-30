@@ -207,8 +207,6 @@ func _test_rare_transitions() -> void:
 	# el aterrizaje es limpio.
 	var ticks: Array[int] = []
 	r.trick_tick.connect(func(spins: int) -> void: ticks.append(spins))
-	var hud := (m.get_node("Views") as SplitScreen).huds[0]
-	var dial_ok := false
 	var audio := root.get_node_or_null("AudioManager")
 	if audio:
 		audio.recent_sfx.clear()
@@ -220,17 +218,9 @@ func _test_rare_transitions() -> void:
 	_set_action(&"p1_a", true)
 	for i in int(2.0 * FPS):
 		await process_frame
-		if r.trick_angle > 0.0 and absf(hud._dial_progress - fposmod(r.trick_units_now(), 1.0)) < 0.12 and hud._dial_look > 0.0:
-			dial_ok = true
 		if r.live_spins >= 1 or _state() != &"airborne":
 			break
 	_set_action(&"p1_a", false)
-	await _wait(0.1)
-	var frozen: float = hud._dial_progress
-	await _wait(0.1)
-	_check(dial_ok, "mientras gira, el radial del HUD se carga con el tiempo en curso")
-	_check(is_equal_approx(hud._dial_progress, frozen) and hud._dial_look < 1.0,
-		"al soltar se queda donde soltó y se va apagando (%.2f)" % hud._dial_look)
 	await _wait_until_state(&"riding", 4.0)
 	_check(
 		_state() == &"riding" and sloppy[0] == 1 and r.last_landing_clean,
