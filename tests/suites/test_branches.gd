@@ -25,6 +25,7 @@ func run() -> void:
 	_test_shape()
 	await _test_course()
 	await _test_bots()
+	_test_network()
 
 
 func _map() -> TrackMap:
@@ -316,3 +317,35 @@ func _test_bots() -> void:
 	_check(followed, "cada bot pasa por los caminos que eligió")
 	m.queue_free()
 	await process_frame
+
+
+func _test_network() -> void:
+	print("Red de caminos y cruces (Amazonas):")
+	var m := TrackMap.from_dict(JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/amazonas.json")))
+	var track := m.make_track() as PathTrack
+	var net := RouteNetwork.new(track)
+	# Nodos: salida y vuelta de cada ramal (algunas compartidas) y los cruces.
+	_check(net.node_pos.size() > track.branches.size() + 4, "encuentra los cruces entre caminos (%d nodos)" % net.node_pos.size())
+	_check(net.laps.size() > 100, "arma muchas vueltas posibles (%d)" % net.laps.size())
+	var best: Dictionary = net.laps[0]
+	var names := RouteNetwork.branches_of(best.legs)
+	# Rojo (1) hasta el cruce y después azul (3): lo más corto del arranque.
+	_check(names.size() >= 2 and names[0] == 1 and names[1] == 3,
+		"la mejor vuelta arranca por rojo y pasa a azul en el cruce (%s)" % str(names))
+	var v := net.view(best.legs)
+	_check(absf(v.length() - net.racing_length(best.legs)) < v.length() * 0.15, "la vuelta armada es una pista cerrada de ese largo")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var always_best := true
+	for i in 30:
+		if net.pick(AIDifficulty.preset(4).route_tolerance, rng, true).legs != best.legs:
+			always_best = false
+	_check(always_best, "Imposible va siempre por la mejor vuelta")
+	var worse := 0
+	for i in 60:
+		if net.pick(AIDifficulty.preset(0).route_tolerance, rng).cost > best.cost * 1.05:
+			worse += 1
+	_check(worse > 10, "Fácil muchas veces va por vueltas peores (%d de 60)" % worse)
+	# Por donde esté, hay una vuelta que pasa por ahí (si lo empujan a otro camino).
+	var lap := net.best_through([Vector2(5, 100.0)])
+	_check(not lap.is_empty() and RouteNetwork.contains(lap.legs, 5, 100.0), "hay vuelta desde el camino violeta")
