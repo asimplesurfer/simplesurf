@@ -51,6 +51,7 @@ res://
 │   ├── island/
 │   │   └── island.tscn             # Path3D del circuito, terreno, puntos de aparición
 │   ├── nitro_ring.gd               # carga nitro y da motivación
+│   ├── ring_looks/                 # cómo se ve el círculo: mini rulo, delfines, arco natural (RingLook)
 │   ├── obstacle.gd                 # tira al rider (por coordenadas de pista)
 │   ├── wave_manager.gd             # modos CONSTANT_LEFT y SURGES
 │   ├── wave.gd                     # zona que lanza al aire

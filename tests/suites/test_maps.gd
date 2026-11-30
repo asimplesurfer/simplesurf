@@ -25,6 +25,7 @@ func run() -> void:
 	await _test_waves_fit_track()
 	await _test_waves_narrow_river()
 	await _test_night()
+	await _test_ring_looks()
 	await _test_archipelago()
 	await _test_atoll()
 
@@ -548,6 +549,57 @@ func _test_night() -> void:
 	var sheet := vis._carve._sheet_material
 	_check(sheet.get_shader_parameter("water") == fx.spray and vis._carve._drop_shape.colors[2] == Color(fx.spray, 1.0),
 		"la pared y las gotas del giro usan esos colores")
+	m.queue_free()
+	await process_frame
+	GameSettings.time_of_day = saved
+	GameSettings.track_layout = TrackMap.index_of("classic")
+
+
+## Prueba de diseños de los círculos de nitro (Tropical de día): cada uno con
+## un diseño distinto (mini rulo, delfines, arco) y su cartel; hacen lo mismo
+## que el aro. A otra hora, el aro celeste de siempre.
+func _test_ring_looks() -> void:
+	print("Diseños de los círculos (Tropical de día):")
+	var saved := GameSettings.time_of_day
+	GameSettings.time_of_day = GameSettings.TimeOfDay.DAY
+	GameSettings.track_layout = TrackMap.index_of("tropical")
+	var m: Node = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var ids := {}
+	var labeled := true
+	var arches_still := true
+	for ring in course.rings:
+		if ring.look:
+			ids[ring.look_id] = true
+			labeled = labeled and ring.look.get_node_or_null("Label") != null
+			if ring.look is RingArchLook:
+				arches_still = arches_still and ring.look.top_level
+	_check(ids.size() == RingLook.NAMES.size() and course.rings.size() == RingLook.NAMES.size(),
+		"cada círculo con un diseño distinto (%d de %d)" % [ids.size(), course.rings.size()])
+	_check(labeled, "cada uno con su cartel")
+	_check(arches_still, "los arcos quedan quietos (no suben y bajan con el agua)")
+	# Hace lo mismo que el aro: nitro y motivación.
+	var rider := m.get_tree().get_first_node_in_group("riders") as Rider
+	var ring := course.rings[0]
+	await process_frame
+	rider.position = Vector3(ring.position.x, ring.position.y - 0.9, ring.position.z)
+	var before := rider.nitro
+	_check(ring.try_collect(rider, 1000.0) and rider.nitro > before and rider.motivation_timer > 0.0,
+		"pasar por adentro carga nitro y da motivación (%s)" % ring.look_id)
+	m.queue_free()
+	await process_frame
+	GameSettings.time_of_day = GameSettings.TimeOfDay.SUNSET
+	m = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	course = m.get_node("Course") as Course
+	var plain := true
+	for r in course.rings:
+		plain = plain and r.look == null
+	_check(plain, "al atardecer, el aro celeste de siempre")
 	m.queue_free()
 	await process_frame
 	GameSettings.time_of_day = saved
