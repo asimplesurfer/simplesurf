@@ -27,6 +27,8 @@ var rider: Rider
 var amount: float = 0.0
 ## true si en este paso está adentro de la estela de alguien.
 var in_wake: bool = false
+## De quién es la estela por la que va (null si no va por ninguna).
+var wake_of: Rider = null
 ## Segundos que le quedan al bonus después de salir de la estela (mientras,
 ## `amount` no baja).
 var hold: float = 0.0
@@ -52,8 +54,10 @@ func update(delta: float) -> void:
 		amount = 0.0
 		hold = 0.0
 		in_wake = false
+		wake_of = null
 		return
-	in_wake = rider.grounded and _in_someone_wake()
+	wake_of = _someone_wake() if rider.grounded else null
+	in_wake = wake_of != null
 	var stats := rider.stats
 	if in_wake:
 		amount = minf(1.0, amount + delta / maxf(stats.slipstream_build_time, 0.01))
@@ -123,7 +127,7 @@ func _update_bounds() -> void:
 		_bounds = _bounds.expand(Vector2(q.x, q.y))
 
 
-func _in_someone_wake() -> bool:
+func _someone_wake() -> Rider:
 	var me := Vector2(rider.position.x, rider.position.z)
 	var dir := Vector2(rider.forward().x, rider.forward().z)
 	for node in rider.get_tree().get_nodes_in_group("riders"):
@@ -132,8 +136,8 @@ func _in_someone_wake() -> bool:
 		if other == null or other == rider or other.water != rider.water or other.slipstream == null:
 			continue
 		if other.slipstream.covers(me, dir):
-			return true
-	return false
+			return other
+	return null
 
 
 ## true si el punto `p` (x, z del mundo), yendo hacia `dir`, está sobre esta
@@ -175,3 +179,26 @@ func _on_segment(p: Vector2, dir: Vector2, a: Vector4, b: Vector4) -> bool:
 	var age := _time - lerpf(a.z, b.z, t)
 	var half := half_width(age)
 	return p.distance_squared_to(pa + seg * t) <= half * half
+
+
+## Para los bots que la buscan: el punto de esta estela al que conviene
+## apuntar desde `from` (x, z del mundo) yendo hacia `along`: el que queda
+## más cerca de `dist` metros adelante, de los que todavía duran `min_life`
+## segundos. Vector2(INF, INF) si no hay ninguno.
+func aim_point(from: Vector2, along: Vector2, dist: float, min_life: float = 0.3) -> Vector2:
+	var best := Vector2(INF, INF)
+	var best_err := INF
+	var lifetime := rider.stats.slipstream_wake_time
+	var dir := along.normalized()
+	for q in _points:
+		if lifetime - (_time - q.z) < min_life:
+			continue
+		var p := Vector2(q.x, q.y)
+		var rel := p - from
+		if rel.dot(dir) < 3.0:
+			continue
+		var err := absf(rel.length() - dist)
+		if err < best_err:
+			best_err = err
+			best = p
+	return best

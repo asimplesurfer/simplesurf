@@ -65,10 +65,10 @@ func _ready() -> void:
 	# La línea de carrera de los bots se calcula ahora (al cargar), no al largar.
 	if course and course.track:
 		RacingLine.for_track(course.track, course.half_width - 3.0)
-		# Y la de cada combinación de caminos (si la pista tiene bifurcaciones).
-		if course.track is PathTrack:
-			for choice in (course.track as PathTrack).all_choices():
-				RacingLine.for_track(course.track.variant(choice), course.half_width - 3.0)
+		# Y la red de caminos y cruces, con la línea de las mejores vueltas
+		# (si la pista tiene bifurcaciones).
+		if course.track is PathTrack and not (course.track as PathTrack).branches.is_empty():
+			RouteNetwork.for_track(course.track as PathTrack)
 	_countdown = countdown_time
 	if config.is_time_trial():
 		time_trial = TimeTrial.new()
