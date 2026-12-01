@@ -26,6 +26,7 @@ func run() -> void:
 	await _test_waves_narrow_river()
 	await _test_night()
 	await _test_ring_looks()
+	await _test_ring_designs_fit()
 	await _test_archipelago()
 	await _test_atoll()
 
@@ -555,10 +556,10 @@ func _test_night() -> void:
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
-## Prueba de diseños de los círculos de nitro (Tropical de día): delfines y
-## arcos, todos los diseños, cada uno con su cartel; hacen lo mismo que el
-## aro. Los arcos se chocan: por el centro se pasa, cualquier otra parte tira
-## de la tabla y deja al surfista pasando el arco. A otra hora, el aro celeste.
+## Los diseños de los círculos de nitro (delfines y arcos; acá en Tropical de
+## día), todos, cada uno con su cartel; hacen lo mismo que el aro. Los arcos se
+## chocan: por el centro se pasa, cualquier otra parte tira de la tabla y deja
+## al surfista pasando el arco. A otra hora, también.
 func _test_ring_looks() -> void:
 	print("Diseños de los círculos (Tropical de día):")
 	var saved := GameSettings.time_of_day
@@ -682,14 +683,72 @@ func _test_ring_looks() -> void:
 	root.add_child(m)
 	await process_frame
 	course = m.get_node("Course") as Course
-	var plain := true
+	var designed := not course.rings.is_empty()
 	for r in course.rings:
-		plain = plain and r.look == null
-	_check(plain, "al atardecer, el aro celeste de siempre")
+		designed = designed and r.look != null
+	_check(designed, "al atardecer, también los diseños (no el aro celeste)")
 	m.queue_free()
 	await process_frame
 	GameSettings.time_of_day = saved
 	GameSettings.track_layout = TrackMap.index_of("classic")
+
+
+## Todos los mapas usan los diseños (no el aro celeste), y cada uno entra donde
+## está: a lo ancho, sin meterse en la orilla; bajo un techo (la cueva, el
+## techo de selva), de alto. Y las medidas de cada diseño (RingLook.HALF_WIDTH
+## y HEIGHT, con las que se acomoda) no se quedan cortas.
+func _test_ring_designs_fit() -> void:
+	print("Diseños de los círculos en todos los mapas:")
+	var saved := GameSettings.time_of_day
+	GameSettings.time_of_day = GameSettings.TimeOfDay.NIGHT
+	var bad := PackedStringArray()
+	var all_designed := true
+	for map in TrackMap.all():
+		var m: Node = load("res://main.tscn").instantiate()
+		(m.get_node("Course") as Course).map = map
+		root.add_child(m)
+		await process_frame
+		var course := m.get_node("Course") as Course
+		for r in course.rings:
+			if r.look == null:
+				all_designed = false
+				continue
+			var lat := absf(course.track.lateral_of(r.position))
+			if lat + RingLook.HALF_WIDTH[r.look_id] > course.half_width + CourseObstacles.SIDE_ROOM + 0.05:
+				bad.append("%s: %s se mete en la orilla" % [map.id, r.look_id])
+			var roof := CourseObstacles._roof_at(course, r.position, lat, RingLook.HALF_WIDTH[r.look_id])
+			if RingLook.HEIGHT[r.look_id] + CourseObstacles.ROOF_ROOM > roof + 0.01:
+				bad.append("%s: %s no entra bajo el techo (%.1f m)" % [map.id, r.look_id, roof])
+		m.queue_free()
+		await process_frame
+	GameSettings.time_of_day = saved
+	GameSettings.track_layout = TrackMap.index_of("classic")
+	_check(all_designed, "todos los mapas, de noche también, con los diseños nuevos (no el aro celeste)")
+	_check(bad.is_empty(), "cada diseño entra donde está: no se mete en la orilla ni atraviesa un techo %s" % [bad])
+	# Las medidas de cada diseño (los delfines, en varios momentos del salto).
+	var short := PackedStringArray()
+	for id in RingLook.NAMES:
+		var ring := NitroRing.new()
+		ring.look_id = id
+		root.add_child(ring)
+		await process_frame
+		var base := ring.look.global_position
+		var wide := 0.0
+		var tall := 0.0
+		for f in 60:
+			ring.look._time += 0.06
+			ring.look.animate(0.06)
+			for mi in ring.look.find_children("*", "MeshInstance3D", true, false):
+				var mesh_i := mi as MeshInstance3D
+				if not mesh_i.visible or mesh_i.mesh == null:
+					continue
+				var box: AABB = mesh_i.global_transform * mesh_i.get_aabb()
+				wide = maxf(wide, maxf(absf(box.position.x - base.x), absf(box.end.x - base.x)))
+				tall = maxf(tall, box.end.y - base.y)
+		if wide > RingLook.HALF_WIDTH[id] or tall > RingLook.HEIGHT[id] or ring.solid_half_width() > RingLook.HALF_WIDTH[id]:
+			short.append("%s (%.1f x %.1f m)" % [id, wide, tall])
+		ring.free()
+	_check(short.is_empty(), "las medidas de cada diseño alcanzan %s" % [short])
 
 
 ## Una pata del arco (coordenadas propias): lo primero que se choca al nivel
@@ -1489,18 +1548,31 @@ func _test_waves_fit_track() -> void:
 		var n := 200
 		var born := 0
 		var lanes := 0.0
+		# Alrededor de los arcos de los aros no nacen olas a propósito (ver
+		# Course.calm_zones): esos puntos se cuentan aparte (y tienen que ser pocos).
+		var zones := course.calm_zones()
+		var in_arches := 0
 		for route in course.track.route_count():
 			for i in n:
 				var a := TAU * i / n
 				var c := course.track.position_on(route, a)
-				if water.land_fade(Vector2(c.x, c.z)) >= 0.999:
+				var near_arch := false
+				for z in zones:
+					# (La máscara del agua es de celdas: alcanza un poco más.)
+					if Vector2(c.x, c.z).distance_to(Vector2(z.x, z.y)) < z.w + 1.5:
+						near_arch = true
+				if near_arch:
+					in_arches += 1
+				elif water.land_fade(Vector2(c.x, c.z)) >= 0.999:
 					born += 1
 				for side in [-1.0, 1.0]:
 					var q := course.track.position_on(route, a, side * hw * 0.6)
 					lanes += water.land_fade(Vector2(q.x, q.z)) / 2.0
 		var total := n * course.track.route_count()
-		_check(born >= total * 0.9 and lanes >= total * 0.85,
-			"%s: las olas pueden nacer en el medio de la pista (%d%%) y tienen fuerza en los carriles (%d%%)" % [map.name, 100 * born / total, int(100 * lanes / total)])
+		var open := maxi(total - in_arches, 1)
+		_check(born >= open * 0.9 and lanes >= total * 0.85 and in_arches <= total * 0.15,
+			"%s: las olas pueden nacer en el medio de la pista (%d%%; los arcos se llevan el %d%%) y tienen fuerza en los carriles (%d%%)" % [
+				map.name, 100 * born / open, 100 * in_arches / total, int(100 * lanes / total)])
 		m.queue_free()
 		await process_frame
 

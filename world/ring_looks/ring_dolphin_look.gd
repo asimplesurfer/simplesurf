@@ -121,7 +121,7 @@ func _jump(from: Vector3, to: Vector3, height: float, air: float, under: float, 
 	j.splash_in = _splash()
 	j.trail = _trail(j)
 	# Gotas que caen de la cola (quedan en el aire, atrás: la estela).
-	j.drops = particles(36, 0.9, 0.17, Color(0.93, 0.98, 1.0))
+	j.drops = particles(20, 0.9, 0.2, Color(0.93, 0.98, 1.0))
 	j.drops.name = "Drops%d" % _jumps.size()
 	j.drops.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	j.drops.emission_sphere_radius = 0.25
@@ -256,7 +256,7 @@ func _place(j: Jump) -> void:
 
 
 func _splash() -> CPUParticles3D:
-	var s := particles(40, 0.8, 0.3, Color(0.95, 0.99, 1.0))
+	var s := particles(26, 0.8, 0.32, Color(0.95, 0.99, 1.0))
 	s.local_coords = true
 	s.one_shot = true
 	s.explosiveness = 0.85

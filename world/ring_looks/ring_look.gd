@@ -12,16 +12,32 @@ extends Node3D
 ##
 ## Regla de los mapas: sin contorno (el contorno es solo para los personajes).
 ##
-## PRUEBA (pedido del 2026-11-30): en el mapa Tropical de día los círculos se
-## reparten al azar entre todos los diseños, cada uno con un cartel con su
-## nombre, para elegir cuál queda (ver `preview_for`). Los mini rulos se
-## descartaron (una ola quieta en un mar que se mueve quedaba muy mal).
+## Todos los mapas (a cualquier hora) usan estos diseños en vez del aro celeste
+## (pedido del 2026-11-30): se reparten entre todos (ver `designs_for`) y, por
+## ahora, cada uno con un cartel con su nombre, para elegir cuáles quedan. Los
+## mini rulos se descartaron (una ola quieta en un mar que se mueve quedaba muy
+## mal); el Arco 2 (coral) y el 5 (roca con ventana), también. El aro celeste queda solo en el circuito
+## de práctica del modo libre (SandboxWorld).
 
 ## Los diseños: id -> nombre del cartel.
 const NAMES := {
 	"delfines1": "Delfines 1", "delfines2": "Delfines 2", "delfines3": "Delfines 3",
 	"delfines4": "Delfines 4", "delfines5": "Delfines 5",
-	"arco1": "Arco 1", "arco3": "Arco 3", "arco4": "Arco 4", "arco5": "Arco 5",
+	"arco1": "Arco 1", "arco3": "Arco 3", "arco4": "Arco 4",
+}
+## Mientras se eligen los diseños: un cartel con el nombre arriba de cada uno.
+const SHOW_LABELS := true
+## Cuánto ocupa cada diseño (m, en el mundo): hasta dónde llega hacia los
+## costados desde el centro, y su alto sobre el agua (los delfines, en lo más
+## alto del salto). Para que entre donde se pone (ver CourseObstacles); un test
+## comprueba que no se quede corto.
+const HALF_WIDTH := {
+	"delfines1": 6.4, "delfines2": 6.3, "delfines3": 6.3, "delfines4": 5.8, "delfines5": 6.5,
+	"arco1": 7.4, "arco3": 10.2, "arco4": 6.0,
+}
+const HEIGHT := {
+	"delfines1": 6.4, "delfines2": 6.6, "delfines3": 6.5, "delfines4": 5.6, "delfines5": 7.3,
+	"arco1": 8.9, "arco3": 15.0, "arco4": 8.3,
 }
 
 var ring: NitroRing
@@ -49,8 +65,8 @@ var catch_top: float = 0.0
 var solid_half_width: float = 0.0
 var solid_half_depth: float = 0.0
 
-## Lo que se choca, en coordenadas propias (sin la escala): esferas, cápsulas,
-## elipsoides y perfiles (un contorno de frente con un espesor).
+## Lo que se choca, en coordenadas propias (sin la escala): esferas, cápsulas
+## y elipsoides.
 var _solids: Array[Dictionary] = []
 ## El cuerpo del surfista: puntos a estas alturas sobre la tabla, con este radio (m).
 const BODY_HEIGHTS := [0.35, 1.0, 1.6]
@@ -77,18 +93,14 @@ static func make(id: String) -> RingLook:
 	return look
 
 
-## Los diseños para los círculos de esta pista, en orden al azar (vacío: el
-## aro celeste de siempre). Por ahora solo en Tropical de día (la prueba).
-## Todos salen una vez; si hay más círculos que diseños, los que sobran se
-## repiten al azar.
-static func preview_for(course: Course, count: int = 0) -> Array[String]:
+## El reparto de diseños para los círculos de esta pista: todos salen (si hay
+## lugar) y, si hay más círculos que diseños, se repiten. Siempre el mismo para
+## el mismo mapa (los corredores aprenden la pista y la contrarreloj se puede
+## comparar); cada mapa, el suyo.
+static func designs_for(course: Course, count: int = 0) -> Array[String]:
 	var out: Array[String] = []
-	if course.map == null or course.map.id != "tropical":
-		return out
-	if course.time_of_day != GameSettings.TimeOfDay.DAY:
-		return out
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	rng.seed = hash([course.layout_seed, course.map.id if course.map else ""])
 	while out.size() < maxi(count, NAMES.size()):
 		var round: Array[String] = []
 		for id in NAMES:
@@ -233,11 +245,6 @@ func add_ellipsoid(c: Vector3, size: Vector3) -> void:
 	_solids.append({"kind": "ellipsoid", "c": c, "size": size})
 
 
-## Un contorno de frente (en X, Y) con espesor `half_depth` para adelante y atrás.
-func add_profile(poly: PackedVector2Array, half_depth: float) -> void:
-	_solids.append({"kind": "profile", "poly": poly, "half": half_depth})
-
-
 func is_solid() -> bool:
 	return not _solids.is_empty()
 
@@ -270,20 +277,7 @@ func _inside(p: Vector3, pad: float) -> bool:
 			"ellipsoid":
 				if ((p - sh.c) / (sh.size + Vector3.ONE * pad)).length() < 1.0:
 					return true
-			"profile":
-				if absf(p.z) < sh.half + pad:
-					var q := Vector2(p.x, p.y)
-					if Geometry2D.is_point_in_polygon(q, sh.poly) or _distance_to_poly(q, sh.poly) < pad:
-						return true
 	return false
-
-
-static func _distance_to_poly(q: Vector2, poly: PackedVector2Array) -> float:
-	var best := INF
-	for i in poly.size():
-		var c := Geometry2D.get_closest_point_to_segment(q, poly[i], poly[(i + 1) % poly.size()])
-		best = minf(best, q.distance_to(c))
-	return best
 
 
 ## Con lo que se choca ya puesto: hasta dónde llega y el centro por donde se
@@ -306,9 +300,6 @@ func _finish_solids() -> void:
 				r = sh.r
 			"ellipsoid":
 				pts = [sh.c + sh.size, sh.c - sh.size]
-			"profile":
-				for v in sh.poly:
-					pts.append(Vector3(v.x, v.y, sh.half))
 		for v in pts:
 			reach_x = maxf(reach_x, absf((v as Vector3).x) + r)
 			reach_z = maxf(reach_z, absf((v as Vector3).z) + r)
@@ -327,7 +318,7 @@ func _finish_solids() -> void:
 		if not clear:
 			break
 		free = x
-		x += 0.05
+		x += 0.1
 	catch_radius = clampf(free * look_scale - CATCH_MARGIN, 1.0, MAX_CATCH)
 	# El techo del hueco, en el medio.
 	var y := 0.0
@@ -336,7 +327,7 @@ func _finish_solids() -> void:
 		for z in [-0.6, 0.0, 0.6]:
 			if _inside(Vector3(0.0, y, z), pad):
 				roof = y
-		y += 0.1
+		y += 0.2
 	catch_top = roof * look_scale if roof > 0.0 else 0.0
 
 

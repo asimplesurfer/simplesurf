@@ -3,15 +3,24 @@ extends RefCounted
 ## Reparte los círculos de nitro y las rocas por la pista (con una semilla fija:
 ## el mismo mapa siempre tiene los mismos obstáculos), lejos de la largada y sin
 ## pegarse entre sí.
+##
+## Cada círculo tiene un diseño (delfines o un arco natural; ver RingLook): el
+## que le toca en el reparto del mapa, si entra donde cae. Uno ancho se corre
+## hacia el medio (no se mete en la orilla); bajo un techo (cueva, techo de
+## selva) solo va uno que entre de alto. Si no, el siguiente del reparto.
+
+## Cuánto se puede pasar un diseño de las corcheras (m): hasta la orilla hay agua.
+const SIDE_ROOM := 2.0
+## Lugar que se deja entre lo más alto de un diseño y un techo (m).
+const ROOF_ROOM := 1.0
 
 
 static func place(course: Course, ring_count: int, rock_count: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = course.layout_seed
 	var lane := course.half_width - 5.0
-	# Prueba de diseños (Tropical de día): cada círculo con uno distinto, con su
-	# cartel (ver RingLook.preview_for). Vacío: el aro celeste de siempre.
-	var looks := RingLook.preview_for(course, ring_count)
+	# El reparto de diseños del mapa (ver RingLook.designs_for).
+	var looks := RingLook.designs_for(course, ring_count)
 
 	for i in ring_count:
 		var angle := TAU * (i + 0.5) / ring_count + rng.randf_range(-0.15, 0.15)
@@ -19,8 +28,11 @@ static func place(course: Course, ring_count: int, rock_count: int) -> void:
 		if course.in_start_zone(angle):
 			angle += 0.6
 		var ring := NitroRing.new()
-		_set_look(ring, looks, course.rings.size())
-		ring.position = course.track.position_at(angle, rng.randf_range(-lane, lane))
+		var lateral := rng.randf_range(-lane, lane)
+		var fit := _fit(course, looks, course.rings.size(), lateral,
+			func(lat: float) -> Vector3: return course.track.position_at(angle, lat))
+		_set_look(ring, fit[0])
+		ring.position = course.track.position_at(angle, fit[1])
 		ring.rotation.y = course.track.heading_at(angle)
 		course.add_child(ring)
 		course.rings.append(ring)
@@ -50,8 +62,11 @@ static func place(course: Course, ring_count: int, rock_count: int) -> void:
 		for i in rings_here:
 			var s := b.length * (i + 0.5) / rings_here + rng.randf_range(-6.0, 6.0)
 			var ring := NitroRing.new()
-			_set_look(ring, looks, course.rings.size())
-			ring.position = track.branch_position(b, s, rng.randf_range(-lane, lane))
+			var lateral := rng.randf_range(-lane, lane)
+			var fit := _fit(course, looks, course.rings.size(), lateral,
+				func(lat: float) -> Vector3: return track.branch_position(b, s, lat))
+			_set_look(ring, fit[0])
+			ring.position = track.branch_position(b, s, fit[1])
 			var d := track.branch_position(b, s + 1.0) - track.branch_position(b, s)
 			ring.rotation.y = atan2(-d.x, -d.z)
 			course.add_child(ring)
@@ -70,11 +85,53 @@ static func place(course: Course, ring_count: int, rock_count: int) -> void:
 			done += 1
 
 
-static func _set_look(ring: NitroRing, looks: Array[String], index: int) -> void:
-	if looks.is_empty():
+static func _set_look(ring: NitroRing, id: String) -> void:
+	if id == "":
 		return
-	ring.look_id = looks[index % looks.size()]
-	ring.show_label = true
+	ring.look_id = id
+	# Mientras se eligen los diseños, cada uno con su cartel.
+	ring.show_label = RingLook.SHOW_LABELS
+
+
+## El diseño para un círculo y su desvío: el que le toca (`looks[index]`) o el
+## siguiente del reparto que entre. `pos_of(lateral)` da dónde queda con ese
+## desvío. Devuelve [id, desvío] ("" si no hay reparto: el aro celeste).
+static func _fit(course: Course, looks: Array[String], index: int, lateral: float, pos_of: Callable) -> Array:
+	if looks.is_empty():
+		return ["", lateral]
+	for k in looks.size():
+		var id := looks[(index + k) % looks.size()]
+		var half: float = RingLook.HALF_WIDTH[id]
+		var height: float = RingLook.HEIGHT[id]
+		# A lo ancho: que no se meta en la orilla (se corre hacia el medio).
+		var room := course.half_width + SIDE_ROOM - half
+		if room < 0.0:
+			continue
+		var lat := clampf(lateral, -room, room)
+		# A lo alto: bajo un techo, que entre (en la cueva el techo baja hacia
+		# las paredes: se prueba más al medio).
+		for tries in [lat, lat * 0.5, 0.0]:
+			var p: Vector3 = pos_of.call(tries)
+			if height + ROOF_ROOM <= _roof_at(course, p, tries, half):
+				return [id, tries]
+	return [looks[index % looks.size()], 0.0]
+
+
+## Hasta qué altura hay lugar en p (INF a cielo abierto): el techo de una cueva
+## (en arco: más bajo hacia las paredes, contando el ancho del diseño) o el de
+## la selva.
+static func _roof_at(course: Course, p: Vector3, lateral: float, half: float) -> float:
+	var roof := INF
+	for piece in course.pieces:
+		if piece is RockFormationPiece and piece.is_cave() and piece.covers(p.x, p.z):
+			var cave := piece as RockFormationPiece
+			# Corte del túnel: paredes rectas hasta wall y techo en arco.
+			var wall := cave.ceiling * 0.55
+			var x := clampf((absf(lateral) + half * 0.5) / course.half_width, 0.0, 1.0)
+			roof = minf(roof, wall + sin(acos(x)) * (cave.ceiling - wall))
+		elif piece is JungleCanopyPiece:
+			roof = minf(roof, (piece as JungleCanopyPiece).top_at(p.x, p.z))
+	return roof
 
 
 static func _add_rock(course: Course, rng: RandomNumberGenerator, pos: Vector3, rock_seed: int) -> void:
@@ -90,7 +147,8 @@ static func _add_rock(course: Course, rng: RandomNumberGenerator, pos: Vector3, 
 
 static func _too_close(course: Course, pos: Vector3, min_distance: float) -> bool:
 	for ring in course.rings:
-		if Vector2(ring.position.x - pos.x, ring.position.z - pos.z).length() < min_distance:
+		# (Más lejos de un arco ancho: ni pegada a sus patas.)
+		if Vector2(ring.position.x - pos.x, ring.position.z - pos.z).length() < min_distance + ring.solid_half_width():
 			return true
 	for rock in course.rocks:
 		if Vector2(rock.position.x - pos.x, rock.position.z - pos.z).length() < min_distance:
