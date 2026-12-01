@@ -77,6 +77,9 @@ const CATCH_MARGIN := 0.1
 const MAX_CATCH := 3.0
 
 var _time: float = 0.0
+## Partículas despiertas (se apagan solas: quietas no se dibujan, que en el
+## navegador cuesta aunque no tengan nada): nodo -> segundos que les quedan.
+var _awake: Dictionary = {}
 
 
 ## El diseño `id` (null si no existe).
@@ -133,7 +136,25 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	for p in _awake.keys():
+		var node := p as CPUParticles3D
+		if node.emitting and not node.one_shot:
+			continue
+		_awake[p] -= delta
+		if _awake[p] <= 0.0:
+			node.visible = false
+			_awake.erase(p)
 	animate(delta)
+
+
+## Prende unas partículas (que arrancan dormidas: ver `particles`). Se vuelven
+## a dormir solas cuando terminan.
+func wake(p: CPUParticles3D, from_start: bool = true) -> void:
+	p.visible = true
+	if from_start:
+		p.restart()
+	p.emitting = true
+	_awake[p] = p.lifetime + 0.2
 
 
 ## Arma todo (lo hace cada diseño).
@@ -159,13 +180,16 @@ func collected() -> void:
 	burst.initial_velocity_max = 8.0
 	burst.gravity = Vector3(0.0, -12.0, 0.0)
 	burst.position = Vector3(0.0, 0.8, 0.0)
-	burst.emitting = true
+	wake(burst)
 	get_tree().create_timer(1.2).timeout.connect(burst.queue_free)
 
 
 ## Partículas simples (bolitas que se achican al final), en el mundo.
+## Arrancan dormidas (sin dibujarse): se prenden con `wake`.
 func particles(amount: int, lifetime: float, size: float, color: Color) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
+	p.visible = false
+	p.emitting = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.amount = amount
 	p.lifetime = lifetime
@@ -173,8 +197,8 @@ func particles(amount: int, lifetime: float, size: float, color: Color) -> CPUPa
 	var mesh := SphereMesh.new()
 	mesh.radius = size * 0.5
 	mesh.height = size
-	mesh.radial_segments = 8
-	mesh.rings = 4
+	mesh.radial_segments = 6
+	mesh.rings = 3
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = color

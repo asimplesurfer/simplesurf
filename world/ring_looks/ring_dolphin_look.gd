@@ -59,6 +59,8 @@ class Jump:
 	var splash_in: CPUParticles3D
 	## La estela (el arco del salto) y las gotas de la cola.
 	var trail: ShaderMaterial
+	## (La malla de la estela: sin estela no se dibuja.)
+	var trail_mesh: MeshInstance3D
 	var drops: CPUParticles3D
 	## Dónde está en el arco (0..1 de `from` a `to`; más de 1 o menos de 0:
 	## abajo del agua) y para qué lado va.
@@ -120,6 +122,7 @@ func _jump(from: Vector3, to: Vector3, height: float, air: float, under: float, 
 	j.splash_out = _splash()
 	j.splash_in = _splash()
 	j.trail = _trail(j)
+	j.trail_mesh = get_child(get_child_count() - 1) as MeshInstance3D
 	# Gotas que caen de la cola (quedan en el aire, atrás: la estela).
 	j.drops = particles(20, 0.9, 0.2, Color(0.93, 0.98, 1.0))
 	j.drops.name = "Drops%d" % _jumps.size()
@@ -205,6 +208,11 @@ func _fit_trail(j: Jump) -> void:
 					break
 		back += 0.02
 	j.trail.set_shader_parameter("tail_len", length)
+	# Se dibuja solo si queda algo de estela sobre el arco (si no, en el
+	# navegador cuesta igual, aunque sea transparente).
+	var lo := minf(j.head, j.head - j.dir * length)
+	var hi := maxf(j.head, j.head - j.dir * length)
+	j.trail_mesh.visible = length > 0.01 and hi > 0.0 and lo < 1.0
 
 
 func _place(j: Jump) -> void:
@@ -228,6 +236,8 @@ func _place(j: Jump) -> void:
 		j.node.visible = false
 		j.drops.emitting = false
 		j.was_up = false
+		j.last_u = u
+		j.last_cycle = cycle
 		return
 	var rise := j.height + DEPTH
 	var p := _arc_point(a, b, j.height, u)
@@ -241,15 +251,17 @@ func _place(j: Jump) -> void:
 	j.drops.position = p + basis * Vector3(0.0, 0.0, 1.0 * DOLPHIN_SCALE)
 	# Chapuzones al salir y al entrar (donde el arco cruza el agua).
 	var cross := 0.5 * (1.0 - sqrt(maxf(1.0 - DEPTH / rise, 0.0)))
-	j.drops.emitting = u > cross and u < 1.0 - cross
+	var emit := u > cross and u < 1.0 - cross
+	if emit and not j.drops.emitting:
+		wake(j.drops, false)
+	elif not emit:
+		j.drops.emitting = false
 	if not j.was_up and u >= cross and u < 0.5:
 		j.splash_out.position = a.lerp(b, cross)
-		j.splash_out.restart()
-		j.splash_out.emitting = true
+		wake(j.splash_out)
 	if j.last_cycle == cycle and j.last_u < 1.0 - cross and u >= 1.0 - cross:
 		j.splash_in.position = a.lerp(b, 1.0 - cross)
-		j.splash_in.restart()
-		j.splash_in.emitting = true
+		wake(j.splash_in)
 	j.was_up = u >= cross
 	j.last_u = u
 	j.last_cycle = cycle
