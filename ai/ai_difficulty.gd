@@ -113,6 +113,25 @@ extends Resource
 const MASH_SPREAD := 0.8
 
 const NAMES := ["Fácil", "Normal", "Difícil", "Profesional", "Imposible"]
+## Elegido en el menú después de los niveles: los bots con dificultades
+## repartidas (ver mixed_levels).
+const MIXED := 5
+const MIXED_NAME := "Mezclados"
+
+
+## Dificultades repartidas para `count` bots, para que haya de todo un poco:
+## de Fácil a Imposible, parejas (con 5 o más, salen todas), en orden al azar.
+static func mixed_levels(count: int, rng: RandomNumberGenerator) -> Array[int]:
+	var out: Array[int] = []
+	var top := NAMES.size() - 1
+	for i in count:
+		out.append(roundi(float(i) * top / maxf(count - 1, 1)) if count > 1 else 2)
+	for i in range(out.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t := out[i]
+		out[i] = out[j]
+		out[j] = t
+	return out
 
 
 static func preset(level: int) -> AIDifficulty:

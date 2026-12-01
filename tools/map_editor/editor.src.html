@@ -253,6 +253,7 @@ const MAP_FIELDS = [
   ["name", "Nombre en el menú", "text"], ["order", "Número de mapa", "int"], ["laps", "Vueltas", "int"],
   ["half_width", "Mitad del ancho de pista (m)", "num"], ["smoothing", "Redondeo de curvas", "int"],
   ["ring_count", "Aros de nitro al azar", "int"], ["rock_count", "Rocas en la pista", "int"],
+  ["max_bots", "Bots como máximo (0 a 7)", "int"],
 ];
 
 // Mapa en el editor: los puntos son {p:[x,z], in:[dx,dz]|null, out:[dx,dz]|null}
@@ -285,7 +286,7 @@ function roundIsland(c, radius) {
 function fromJSON(d) {
   const m = {
     format: 1, id: d.id || "", name: d.name || d.id || "mapa nuevo", order: d.order ?? 3, laps: d.laps ?? 3,
-    half_width: d.half_width ?? 20, ring_count: d.ring_count ?? 10, rock_count: d.rock_count ?? 12,
+    half_width: d.half_width ?? 20, ring_count: d.ring_count ?? 10, rock_count: d.rock_count ?? 12, max_bots: d.max_bots ?? 3,
     smoothing: d.smoothing ?? 60, ring_radius: d.ring_radius ?? 82, water: d.water || "mar",
     // Pista anillo: solo si el mapa lo es de verdad (sin recorrido y con radio).
     // Un mapa nuevo arranca vacío.
@@ -321,6 +322,8 @@ function toJSON(m) {
   else if (m.ring) d.ring_radius = m.ring_radius;
   d.half_width = m.half_width; d.ring_count = m.ring_count; d.rock_count = m.rock_count;
   if (m.water && m.water !== "mar") d.water = m.water;
+  // Bots como máximo: solo si no es el de siempre (3).
+  if (m.max_bots !== undefined && m.max_bots !== 3) d.max_bots = Math.max(0, Math.min(7, m.max_bots));
   const r = (v) => Math.round(v * 1000) / 1000;
   d.pieces = m.pieces.map((p) => {
     const o = { type: p.type };
@@ -3097,6 +3100,7 @@ function refreshPanel() {
       if (k === "smoothing" && !map.path.length) continue;
       box.append(field(label, kind, map[k], (v) => { map[k] = v; if (k === "name" && !lockedId()) map.id = slug(v); }, { id: k }));
       if (k === "ring_count") ringsNote(box);
+      if (k === "max_bots") box.append(note("Cuántos bots se pueden elegir en el menú con este mapa. Con 3 o menos anda bien en cualquier mapa; más bots (hasta 7) solo en mapas livianos, sin mucha selva ni islas."));
     }
     if (!map.path.length && map.ring) box.append(field("Radio del anillo (m)", "num", map.ring_radius, (v) => (map.ring_radius = v), { id: "ring_radius" }));
     // Todas las guirnaldas a la vez: cuántos cables lleva cada una.

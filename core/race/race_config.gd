@@ -49,6 +49,11 @@ static func create(player_count: int, bot_count: int, bot_level: int) -> RaceCon
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var styles := bot_styles(config.slots, bot_count, rng)
+	# Mezclados: cada bot con su dificultad (y se ve en su nombre).
+	var mixed := bot_level == AIDifficulty.MIXED
+	var levels: Array[int] = []
+	if mixed:
+		levels = AIDifficulty.mixed_levels(bot_count, rng)
 	# Estilos que ya tiene alguien: si un bot tiene que repetir uno (hay más
 	# corredores que estilos), lo repite con otros colores (nunca igual a una
 	# persona ni a otro bot).
@@ -71,7 +76,9 @@ static func create(player_count: int, bot_count: int, bot_level: int) -> RaceCon
 			used[style] = true
 		else:
 			slot.character = CharacterData.random(rng)
-		slot.difficulty = AIDifficulty.preset(bot_level)
+		slot.difficulty = AIDifficulty.preset(levels[i] if mixed else bot_level)
+		if mixed:
+			slot.display_name += " (%s)" % slot.difficulty.display_name
 		config.slots.append(slot)
 	return config
 
@@ -215,4 +222,5 @@ func is_time_trial() -> bool:
 
 ## Configuración según lo elegido en el menú (GameSettings).
 static func from_settings() -> RaceConfig:
-	return create(GameSettings.player_count, GameSettings.bot_count, GameSettings.bot_level)
+	var bots := mini(GameSettings.bot_count, GameSettings.max_bots_for(GameSettings.track_layout))
+	return create(GameSettings.player_count, bots, GameSettings.bot_level)

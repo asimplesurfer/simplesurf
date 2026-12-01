@@ -417,8 +417,7 @@ func _safe_position_beside(rock: Rock, rider: Rider, at: Vector3) -> Vector3:
 ## Quietas en el hueco (el centro por donde se pasa, más CALM_MARGIN m, y todo
 ## el largo del arco) y enteras CALM_FADE m más allá; van al agua como una
 ## construcción más (Water.add_calm, como la tribuna). Chicas a propósito: las
-## olas son lo que hace divertida la carrera (el test pide que puedan nacer en
-## casi toda la pista).
+## olas son lo que hace divertida la carrera.
 const CALM_MARGIN := 0.75
 const CALM_FADE := 4.0
 

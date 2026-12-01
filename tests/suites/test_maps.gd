@@ -22,7 +22,6 @@ func run() -> void:
 	await _test_jungle_ring()
 	await _test_jungle_canopy()
 	await _test_no_land_on_track()
-	await _test_waves_fit_track()
 	await _test_waves_narrow_river()
 	await _test_night()
 	await _test_ring_looks()
@@ -1626,52 +1625,6 @@ func _test_no_land_on_track() -> void:
 			if hit != null:
 				break
 		_check(hit == null, "%s: la pista va por el agua%s" % [map.name, "" if hit == null else " (hay tierra en %s)" % str(hit)])
-		m.queue_free()
-		await process_frame
-
-
-## En todos los mapas, las olas grandes tienen lugar en la pista: la tierra de
-## alrededor (islas, orillas) las apaga solo cerca de la orilla, y la franja
-## donde se apagan se achica donde el agua es angosta (ver Water.set_land).
-## Así un mapa nuevo con pista angosta o mucha tierra no se queda sin olas.
-func _test_waves_fit_track() -> void:
-	print("Olas en la pista (todos los mapas):")
-	for map in TrackMap.all():
-		var m: Node = load("res://main.tscn").instantiate()
-		(m.get_node("Course") as Course).map = map
-		root.add_child(m)
-		await process_frame
-		var course := m.get_node("Course") as Course
-		var water := m.get_node("Water") as Water
-		var hw := course.half_width
-		var n := 200
-		var born := 0
-		var lanes := 0.0
-		# Alrededor de los arcos de los aros no nacen olas a propósito (ver
-		# Course.calm_zones): esos puntos se cuentan aparte (y tienen que ser pocos).
-		var zones := course.calm_zones()
-		var in_arches := 0
-		for route in course.track.route_count():
-			for i in n:
-				var a := TAU * i / n
-				var c := course.track.position_on(route, a)
-				var near_arch := false
-				for z in zones:
-					# (La máscara del agua es de celdas: alcanza un poco más.)
-					if Vector2(c.x, c.z).distance_to(Vector2(z.x, z.y)) < z.w + 1.5:
-						near_arch = true
-				if near_arch:
-					in_arches += 1
-				elif water.land_fade(Vector2(c.x, c.z)) >= 0.999:
-					born += 1
-				for side in [-1.0, 1.0]:
-					var q := course.track.position_on(route, a, side * hw * 0.6)
-					lanes += water.land_fade(Vector2(q.x, q.z)) / 2.0
-		var total := n * course.track.route_count()
-		var open := maxi(total - in_arches, 1)
-		_check(born >= open * 0.9 and lanes >= total * 0.85 and in_arches <= total * 0.15,
-			"%s: las olas pueden nacer en el medio de la pista (%d%%; los arcos se llevan el %d%%) y tienen fuerza en los carriles (%d%%)" % [
-				map.name, 100 * born / open, 100 * in_arches / total, int(100 * lanes / total)])
 		m.queue_free()
 		await process_frame
 

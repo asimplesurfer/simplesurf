@@ -113,6 +113,10 @@ var _count_label: Label
 var _stick_armed: Dictionary = {}
 ## Fila de opciones que tiene el foco (null: el foco está en otro lado).
 var _focus_row: Control = null
+## La pantalla de la partida: dónde están las filas y la de los bots (se
+## rearma al cambiar de mapa, ver set_track_layout).
+var _setup_box: Control = null
+var _bots_row_node: Control = null
 
 
 func _ready() -> void:
@@ -336,9 +340,11 @@ func _build_setup() -> void:
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 10)
 	root.add_child(_panel(box))
-	var first := _setup_row(box, "Bots", ["Sin bots", "1 bot", "2 bots", "3 bots"], GameSettings.bot_count,
-		func(i: int) -> void: GameSettings.bot_count = i)
-	_setup_row(box, "Dificultad", AIDifficulty.NAMES, GameSettings.bot_level,
+	_setup_box = box
+	var first := _bots_row(box)
+	var levels: Array = AIDifficulty.NAMES.duplicate()
+	levels.append(AIDifficulty.MIXED_NAME)
+	_setup_row(box, "Dificultad", levels, GameSettings.bot_level,
 		func(i: int) -> void: GameSettings.bot_level = i)
 	_setup_row(box, "Olas", _capitalized(GameSettings.WAVE_MODE_NAMES), GameSettings.wave_mode, set_wave_mode)
 	_setup_row(box, "Mapa", _capitalized(GameSettings.track_layout_names()), GameSettings.track_layout,
@@ -446,7 +452,7 @@ func _capitalized(names: Array) -> Array:
 
 
 ## Una fila de opciones en cuadrados; devuelve el primer botón.
-func _setup_row(parent: Control, title: String, names: Array, selected: int, on_pick: Callable) -> Button:
+func _setup_row(parent: Control, title: String, names: Array, selected: int, on_pick: Callable, tile_width: float = 150.0) -> Button:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	parent.add_child(row)
@@ -465,7 +471,7 @@ func _setup_row(parent: Control, title: String, names: Array, selected: int, on_
 		GameSettings.save_settings()
 	for i in names.size():
 		var b := _button(names[i], 18)
-		b.custom_minimum_size = Vector2(150.0, 54.0)
+		b.custom_minimum_size = Vector2(tile_width, 54.0)
 		_style_tile(b, i == selected)
 		var index := i
 		b.pressed.connect(func() -> void:
@@ -505,6 +511,28 @@ func set_wave_mode(mode: int) -> void:
 ## El mapa elegido en la lista (exactamente ese, no el siguiente).
 func set_track_layout(layout: int) -> void:
 	GameSettings.set_track_layout(layout)
+	# Cada mapa admite su cantidad de bots: la fila se rearma (y si había más
+	# de los que entran, quedan los que entran).
+	if _setup_box and is_instance_valid(_setup_box) and _bots_row_node and is_instance_valid(_bots_row_node):
+		var at := _bots_row_node.get_index()
+		_bots_row_node.queue_free()
+		_setup_box.remove_child(_bots_row_node)
+		_bots_row(_setup_box)
+		_setup_box.move_child(_bots_row_node, at)
+
+
+## La fila "Bots": de ninguno hasta los que admite el mapa elegido (ver
+## TrackMap.max_bots). Con muchos, los botones son más angostos.
+func _bots_row(box: Control) -> Button:
+	var most := GameSettings.max_bots_for(GameSettings.track_layout)
+	GameSettings.bot_count = mini(GameSettings.bot_count, most)
+	var names := ["Sin bots"]
+	for i in range(1, most + 1):
+		names.append("1 bot" if i == 1 else "%d bots" % i)
+	var first := _setup_row(box, "Bots", names, GameSettings.bot_count,
+		func(i: int) -> void: GameSettings.bot_count = i, 150.0 if names.size() <= 5 else 104.0)
+	_bots_row_node = first.get_parent()
+	return first
 
 
 # ---------------------------------------------------------------- flujo
