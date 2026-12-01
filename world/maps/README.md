@@ -66,6 +66,14 @@ puede abrir en el editor para cambiarlo.
 
   Después, el juego redondea un poco todo (`smoothing`), para que no queden
   esquinas imposibles de doblar.
+- **Agrandar o achicar todo el mapa** (en el editor, **Ctrl+A**): elige todo y
+  se agranda o achica arrastrando una esquina del recuadro, con "Achicar /
+  Agrandar 10 %" o escribiendo el largo de la vuelta. La pista conserva su forma
+  y **su ancho no cambia** (`half_width` queda igual). Lo que está cerca de la
+  pista (islas, orillas, aros, controles) queda a la misma distancia de ella y
+  lo de lejos se acerca o se aleja con todo; las piezas no cambian de tamaño.
+  La selva muy pegada a la pista (o entre caminos alternativos) conviene
+  rehacerla después con **Agregar borde**.
 - **Recta de la meta** (`start`, opcional, recomendada): `{"x", "z", "angle",
   "back", "front", "bend"}`. La largada va en una recta de `back` metros antes
   y `front` después de la meta (40 y 60 por defecto), en la dirección `angle`

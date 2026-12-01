@@ -758,6 +758,14 @@ function draw() {
   if (map.start) drawStartHandles(C, sel?.kind === "start" || tool === "start");
   if (sel?.kind === "piece" && DRAWN[map.pieces[sel.i]?.type]) drawNodes(nodesOf(map.pieces[sel.i]), C, sel.node ?? -1, isClosed(map.pieces[sel.i]), isClosed(map.pieces[sel.i]));
   if (drawing?.kind === "shape") drawNodes(nodesOf(drawing.piece), C, -1, false, isClosed(drawing.piece));
+  if (sel?.kind === "all") {
+    const cs = allCorners();
+    if (cs.length) {
+      ctx.strokeStyle = C.sel; ctx.lineWidth = 1.6; ctx.setLineDash([7, 5]);
+      ctx.beginPath(); cs.forEach((q, k) => (k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+      for (const q of cs) { ctx.fillStyle = C.sel; ctx.fillRect(q[0] - 6, q[1] - 6, 12, 12); ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1.2; ctx.strokeRect(q[0] - 6, q[1] - 6, 12, 12); }
+    }
+  }
   drawScale();
 }
 function drawGrid(C) {
@@ -2310,6 +2318,11 @@ function hitSegment(nodes, s) {
 }
 function hitTest(s) {
   const w = toWorld(s);
+  // Todo el mapa elegido: sus esquinas lo agrandan o achican.
+  if (sel?.kind === "all") {
+    const cs = allCorners();
+    for (let k = 0; k < cs.length; k++) if (Math.abs(cs[k][0] - s[0]) < 10 && Math.abs(cs[k][1] - s[1]) < 10) return { kind: "all", corner: k };
+  }
   if (sel?.kind === "branch" && map.branches[sel.i]) {
     const h = hitNodes(map.branches[sel.i].path, s);
     if (h) return { kind: "branch", i: sel.i, ...h };
@@ -2426,6 +2439,11 @@ function onDown(e) {
   if (!hit) { sel = { kind: "map" }; refreshPanel(); draw(); drag = { kind: "pan", s, cam: { ...cam } }; return; }
   if (hit.kind === "path" && hit.node === undefined) { sel = { kind: "path", node: -1 }; refreshPanel(); draw(); drag = { kind: "pan", s, cam: { ...cam } }; return; }
   if (hit.kind === "start") { sel = { kind: "start" }; refreshPanel(); draw(); drag = { kind: "start", part: hit.part, start: w, orig: { ...map.start }, moved: false }; return; }
+  if (hit.kind === "all") {
+    const b = mapBounds();
+    drag = { kind: "scaleAll", c: b.c, d0: Math.max(dist(b.c, w), 1), orig: snapshot(), anchors: scaleAnchors(), moved: false };
+    return;
+  }
   if (hit.kind === "branch" && (hit.node === undefined || hit.node === null)) { sel = { kind: "branch", i: hit.i, node: -1 }; refreshPanel(); draw(); drag = { kind: "pan", s, cam: { ...cam } }; return; }
   sel = { kind: hit.kind, i: hit.i, node: hit.node ?? -1, sky: hit.sky };
   refreshPanel(); draw();
@@ -2635,6 +2653,17 @@ function onMove(e) {
     }
     invalidate(); refreshFieldsValues(); return;
   }
+  if (drag.kind === "scaleAll") {
+    // Desde como estaba al empezar a arrastrar (así no se acumulan redondeos).
+    const k = Math.max(0.05, dist(drag.c, w) / drag.d0);
+    map = JSON.parse(drag.orig);
+    scaleMap(k, drag.c, drag.anchors);
+    sel = { kind: "all" };
+    drag.k = k;
+    invalidate();
+    $("hint").textContent = `Todo el mapa al ${Math.round(k * 100)} %: la vuelta mide ${Math.round(computed().length)} m. El ancho de la pista sigue igual (${map.half_width * 2} m).`;
+    return;
+  }
   if (drag.kind === "rotate") { const t = drag.target; t.angle = Math.round((Math.atan2(-(w[1] - t.z), w[0] - t.x) * 180) / Math.PI); invalidate(); refreshFieldsValues(); }
 }
 function onUp(e) {
@@ -2690,7 +2719,7 @@ cv.addEventListener("dblclick", (e) => {
 // Herramientas, teclado y botones
 // ---------------------------------------------------------------------------
 const HINTS = {
-  select: "Tocá algo para elegirlo y arrastralo para moverlo. En los puntos: arrastrá las manijas para curvar (Alt las separa), doble clic hace esquina o curva. Supr borra.",
+  select: "Tocá algo para elegirlo y arrastralo para moverlo. En los puntos: arrastrá las manijas para curvar (Alt las separa), doble clic hace esquina o curva. Supr borra. Ctrl+A elige todo el mapa para agrandarlo o achicarlo.",
   pan: "Arrastrá para mover la vista. Rueda o pellizco para acercar.",
   paint: "Pintá la pista arrastrando (Shift: goma). Ctrl+Z deshace el último trazo; clic derecho mueve la vista. Cuando esté, tocá \"Listo: pasarlo a pista\".",
   track: "Clic: un punto (tramo recto). Clic y arrastrar: punto con manijas (curva). Tocá el primer punto o Enter para cerrar la vuelta. El primer punto es la largada.",
@@ -2798,6 +2827,150 @@ function pasteClipboard(at) {
   map.pieces.push(p); sel = { kind: "piece", i: map.pieces.length - 1 };
   commit(); refreshPanel(); draw();
 }
+// --- Todo el mapa (Ctrl+A): agrandarlo o achicarlo sin perder la forma. La
+// pista (y sus caminos alternativos y la recta de la meta) se agranda o achica
+// alrededor del medio del mapa, pero su ancho NO cambia (sigue siendo el
+// número de "Mitad del ancho de pista"). Por eso lo que está cerca de la pista
+// (islas, orillas, aros, controles) conserva su distancia a ella y viaja con el
+// punto de la pista que tiene al lado: si no, la tierra pegada a las corcheras
+// terminaba pisando la pista. Lo que está más lejos (más allá de KEEP_NEAR
+// metros de las corcheras) se acerca o se aleja en la misma medida que la
+// pista. Las piezas no cambian de tamaño (un arco, una cascada): solo de lugar.
+const KEEP_NEAR = 25;
+function mapBounds() {
+  const pts = [];
+  const { line, branches } = computed();
+  line.forEach((q) => pts.push(q));
+  branches.forEach((l) => l.forEach((q) => pts.push(q)));
+  for (const p of map.pieces) {
+    if ("x" in p) pts.push([p.x, p.z]);
+    if (DRAWN[p.type]) nodesOf(p).forEach((n) => pts.push(n.p));
+    if (p.a) pts.push(p.a);
+    if (p.b) pts.push(p.b);
+  }
+  if (!pts.length) return null;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const q of pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+  const pad = map.half_width;
+  return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad, c: [(x0 + x1) / 2, (z0 + z1) / 2] };
+}
+// Para cada punto de las piezas (como está ahora): el punto de la pista (o de
+// un camino alternativo) que tiene más cerca. Se calcula una vez, antes de
+// escalar (al arrastrar, se usa el mismo en cada movimiento).
+function scaleAnchors() {
+  const anchors = new Map();
+  const add = (q) => { const key = q[0] + "," + q[1]; if (!anchors.has(key)) anchors.set(key, nearestOnTrack(q)); };
+  for (const p of map.pieces) {
+    if ("x" in p) add([p.x, p.z]);
+    if (DRAWN[p.type]) nodesOf(p).forEach((n) => add(n.p));
+    if (p.a) add(p.a);
+    if (p.b) add(p.b);
+    (p.skylights || []).forEach(add);
+  }
+  return anchors;
+}
+function scaleMap(k, c, anchors) {
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const sp = (q) => [r3(c[0] + (q[0] - c[0]) * k), r3(c[1] + (q[1] - c[1]) * k)];
+  // Cerca de la pista: el punto de la pista al lado (escalado) más la misma
+  // distancia hasta la pista; más lejos, lo que sobra también se escala.
+  const keep = map.half_width + KEEP_NEAR;
+  const near = (q) => {
+    const a = anchors.get(q[0] + "," + q[1]);
+    if (!a) return sp(q);
+    const o = sub(q, a.q), d = len(o);
+    const nd = Math.min(d, keep) + Math.max(d - keep, 0) * k;
+    const base = sp(a.q);
+    return d > 1e-6 ? [r3(base[0] + (o[0] / d) * nd), r3(base[1] + (o[1] / d) * nd)] : base;
+  };
+  const sh = (h) => (h ? [r3(h[0] * k), r3(h[1] * k)] : null);
+  const sn = (n) => ({ p: sp(n.p), in: sh(n.in), out: sh(n.out) });
+  const snNear = (n) => ({ p: near(n.p), in: sh(n.in), out: sh(n.out) });
+  // Las puntas de las guirnaldas van atadas a su isla: se mueven con el punto
+  // de la isla que tienen más cerca y, si la isla cambió de forma (una isla
+  // entre dos tramos que se acercan), quedan adentro igual (si no, podían
+  // quedar en el agua).
+  const isles = map.pieces.filter((p) => p.type === "tropical_island")
+    .map((p) => ({ piece: p, before: nodesOf(p).map((n) => n.p), poly: shapePolygon(JSON.parse(JSON.stringify(nodesOf(p)))) }));
+  const ends = [];
+  for (const p of map.pieces) {
+    if (p.type !== "light_string") continue;
+    for (const e of ["a", "b"]) if (p[e]) ends.push({ p, e, isle: isles.find((i) => i.poly.length >= 3 && pointInPoly(p[e], i.poly)) });
+  }
+  for (const p of map.pieces) {
+    if ("x" in p) { const q = near([p.x, p.z]); p.x = q[0]; p.z = q[1]; }
+    if (DRAWN[p.type]) p[DRAWN[p.type].key] = nodesOf(p).map(snNear);
+    if (p.a && p.type !== "light_string") p.a = near(p.a);
+    if (p.b && p.type !== "light_string") p.b = near(p.b);
+    if (p.skylights) p.skylights = p.skylights.map(near);
+  }
+  for (const { p, e, isle } of ends) {
+    const q = p[e];
+    if (!isle) { p[e] = near(q); continue; }
+    let best = 0;
+    isle.before.forEach((v, i) => { if (dist(v, q) < dist(isle.before[best], q)) best = i; });
+    const now = nodesOf(isle.piece);
+    let to = add(now[best].p, sub(q, isle.before[best]));
+    const poly = shapePolygon(now);
+    if (poly.length >= 3 && !pointInPoly(to, poly)) {
+      // Al punto de la isla más cercano, un poco hacia adentro.
+      const mid = centroid(poly);
+      let close = poly[0];
+      poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], ab = sub(b, a), L = len(ab) || 1e-6;
+        const t = Math.max(0, Math.min(1, ((to[0] - a[0]) * ab[0] + (to[1] - a[1]) * ab[1]) / (L * L))), c2 = add(a, mul(ab, t));
+        if (dist(c2, to) < dist(close, to)) close = c2; });
+      const inward = sub(mid, close), il = len(inward) || 1;
+      to = add(close, mul(inward, Math.min(4, il * 0.5) / il));
+      if (!pointInPoly(to, poly)) to = mid;
+    }
+    p[e] = [r3(to[0]), r3(to[1])];
+  }
+  map.path = map.path.map(sn);
+  for (const b of map.branches || []) b.path = b.path.map(sn);
+  if (map.start) {
+    const q = sp([map.start.x, map.start.z]);
+    map.start.x = q[0]; map.start.z = q[1];
+    map.start.back = Math.max(10, r3(map.start.back * k)); map.start.front = Math.max(10, r3(map.start.front * k));
+  }
+  if (!map.path.length && map.ring) map.ring_radius = r3(map.ring_radius * k);
+  for (const st of map.paint || []) st.pts = st.pts.map(sp);
+  cache = null;
+}
+// Elige todo el mapa (Ctrl+A).
+function selectAll() {
+  if (!mapBounds()) { toast("Todavía no hay nada en el mapa."); return; }
+  if (drawing) cancelDrawing();
+  if (tool !== "select") setTool("select");
+  sel = { kind: "all" };
+  // Que se vea entero, con lugar para agarrar las esquinas.
+  fit(); cam.zoom *= 0.85;
+  refreshPanel(); draw();
+}
+// Agranda o achica todo por `k` (1.1 = 10 % más grande) y lo deja elegido.
+function scaleAll(k) {
+  const b = mapBounds();
+  if (!b || !(k > 0)) return;
+  scaleMap(k, b.c, scaleAnchors());
+  sel = { kind: "all" };
+  commit(); refreshPanel();
+}
+// Cuánto mide la vuelta de los otros mapas del juego (m), para comparar.
+let otherLengthsCache = null;
+function otherLengths() {
+  if (!otherLengthsCache) {
+    otherLengthsCache = [];
+    for (const b of BUILTIN) {
+      try { const l = trackLine(fromJSON(b)); if (l.length > 2) otherLengthsCache.push({ id: b.id, name: b.name, m: Math.round(lineLength(l)) }); } catch {}
+    }
+  }
+  return otherLengthsCache.filter((o) => o.id !== map.id);
+}
+// Las esquinas del recuadro de todo el mapa (en pantalla).
+function allCorners() {
+  const b = mapBounds();
+  if (!b) return [];
+  return [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]].map(toScreen);
+}
 function deleteSelection() {
   if (!sel && drawing?.kind === "path") sel = { kind: "path", node: -1 };
   if (!sel) return;
@@ -2848,6 +3021,7 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (drawing?.kind === "path") setTool("select"); else if (drawing) cancelDrawing(); else { sel = { kind: "map" }; refreshPanel(); draw(); } return; }
   if (e.key === "Delete" || e.key === "Backspace") { deleteSelection(); return; }
   const isC = e.code === "KeyC" || k === "c", isV = e.code === "KeyV" || k === "v", isD = e.code === "KeyD" || k === "d";
+  if (mod && (e.code === "KeyA" || k === "a")) { e.preventDefault(); selectAll(); return; }
   if (mod && isC) { if (selectedShape()) { e.preventDefault(); copySelection(); } return; }
   if (mod && isV) { e.preventDefault(); pasteClipboard(mouseWorld); return; }
   if (mod && isD) { e.preventDefault(); if (copySelection()) pasteClipboard(null); return; }
@@ -2930,7 +3104,21 @@ function refreshPanel() {
       if (counts.length > 1) box.append(note("Ahora tienen cantidades distintas (" + counts.join(", ") + "). Poné un número para igualarlas todas."));
     }
     box.append(field("Agua", "choice", map.water || "mar", (v) => (map.water = v), { id: "water", choices: [["mar", "Mar"], ["rio", "Río"]] }));
+    box.append(btn("Agrandar o achicar todo el mapa (Ctrl+A)", selectAll));
     box.append(note(`Archivo: world/maps/${map.id || slug(map.name)}.json. El número de mapa es el lugar en el menú: se puede cambiar (los récords siguen al mapa por su nombre), pero no a la vez que el nombre del archivo.`));
+  } else if (s.kind === "all") {
+    title.textContent = "Todo el mapa";
+    const { length } = computed();
+    box.append(note(`La vuelta mide ${Math.round(length)} m. Arrastrá una esquina del recuadro para agrandar o achicar todo el mapa (pista, caminos, recta de la meta, islas y piezas) sin perder la forma.`));
+    box.append(note(`El ancho de la pista no cambia: sigue en ${map.half_width * 2} m (mitad del ancho: ${map.half_width} m). Lo que está cerca de la pista (islas, orillas, aros, controles) queda a la misma distancia de ella; lo que está lejos se acerca o se aleja con todo. Las piezas no cambian de tamaño, solo de lugar.`));
+    const row = document.createElement("div"); row.className = "row";
+    row.append(btn("Achicar 10 %", () => scaleAll(1 / 1.1)), btn("Agrandar 10 %", () => scaleAll(1.1)));
+    box.append(row);
+    if (length > 0) box.append(field("Largo de la vuelta (m)", "num", Math.round(length), (v) => { if (v > 0) scaleMap(v / computed().length, mapBounds().c, scaleAnchors()); }, { id: "lap_length" }));
+    const others = otherLengths().filter((o) => o.m > 0);
+    if (others.length) box.append(note("Los otros mapas: " + others.map((o) => `${o.name} ${o.m} m`).join(", ") + "."));
+    if (map.pieces.some((p) => p.type === "jungle_bank")) box.append(note("La selva pegada a la pista (y entre caminos alternativos) puede quedar pisándola: después de achicar, rehacela con Agregar borde (O), que la pone siguiendo la pista nueva."));
+    box.append(note("Esc (o tocar el agua vacía) para dejar de elegir todo."));
   } else if (s.kind === "start" && map.start) {
     const st = map.start;
     title.textContent = "Recta de la meta";
