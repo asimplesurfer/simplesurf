@@ -7,6 +7,11 @@ extends GameSession
 ## El progreso de cada corredor es el ángulo recorrido alrededor de la isla,
 ## acumulado (si va para atrás, resta). Así no se puede hacer trampa dando la
 ## vuelta al revés, y el orden de carrera sale de comparar ese número.
+##
+## Con puntos de control en el mapa (CheckpointPiece), además hay que pasar por
+## todos, en orden, para que la meta cuente la vuelta. El progreso no pasa del
+## próximo control que falta (el que corta camino no adelanta) y al cruzar cada
+## control queda justo en ese lugar de la vuelta.
 
 signal countdown_tick(value: int)
 signal race_started
@@ -15,6 +20,11 @@ signal racer_finished(rider: Rider, place: int)
 signal race_finished(ranking: Array[Rider])
 ## Se descargó el registro de la carrera (dónde quedó).
 signal record_downloaded(where: String)
+## Pasó el punto de control número `number` (de `count`) de esta vuelta.
+signal checkpoint_passed(rider: Rider, number: int, count: int)
+## Cruzó la meta sin pasar por el punto de control número `number`: la vuelta
+## no cuenta hasta que vuelva a pasar por ahí.
+signal checkpoint_missed(rider: Rider, number: int)
 
 enum State { COUNTDOWN, RACING, FINISHED }
 
@@ -31,6 +41,9 @@ const GRID_MIN_SPACING := 5.0
 const GRID_EDGE := 2.5
 ## Distancia entre filas (m).
 const GRID_ROW_GAP := 7.0
+## La meta con puntos de control: cuánto más allá de las corcheras se cuenta
+## que la cruzó (m).
+const FINISH_REACH_MARGIN := 3.0
 
 @export var countdown_time: float = 3.0
 @export var course_path: NodePath
@@ -44,6 +57,18 @@ var finish_times: Dictionary = {}
 
 var _progress: Dictionary = {}
 var _last_angle: Dictionary = {}
+## Puntos de control del mapa, en el orden de la carrera (vacío: no hay).
+var _gates: Array[CheckpointPiece] = []
+## La meta como línea a cruzar (con puntos de control): centro, dirección, alcance.
+var _finish_center := Vector2.ZERO
+var _finish_dir := Vector2.RIGHT
+var _finish_reach := 0.0
+## Por corredor (con puntos de control): el próximo control (== _gates.size():
+## le falta la meta), las vueltas hechas, el avance sin tope y dónde estaba.
+var _next_gate: Dictionary = {}
+var _laps_done: Dictionary = {}
+var _raw: Dictionary = {}
+var _last_flat: Dictionary = {}
 var _wrong_way_time: Dictionary = {}
 var _finish_order: Array[Rider] = []
 var _countdown: float = 0.0
@@ -61,7 +86,9 @@ func _ready() -> void:
 	add_to_group("race_manager")
 	course = get_node(course_path) as Course
 	_setup_input()
+	_setup_gates()
 	_spawn_racers()
+	_update_guides()
 	# La línea de carrera de los bots se calcula ahora (al cargar), no al largar.
 	if course and course.track:
 		RacingLine.for_track(course.track, course.half_width - 3.0)
@@ -160,6 +187,10 @@ func _spawn_racers() -> void:
 		_progress[rider] = slot.x
 		_last_angle[rider] = slot.x
 		_wrong_way_time[rider] = 0.0
+		_raw[rider] = slot.x
+		_next_gate[rider] = 0
+		_laps_done[rider] = 0
+		_last_flat[rider] = Vector2(rider.global_position.x, rider.global_position.z)
 
 
 ## Lugar de largada del corredor `i` de `n`: Vector2(ángulo, lateral). Todos
@@ -231,6 +262,8 @@ func _update_progress(r: Rider, delta: float) -> void:
 		return
 	var before: float = _progress[r]
 	var now := before + d
+	if not _gates.is_empty():
+		now = _gated_progress(r, d)
 	_progress[r] = now
 
 	var lap_before := lap_from_progress(before)
@@ -248,6 +281,103 @@ func _update_progress(r: Rider, delta: float) -> void:
 
 	if now >= config.laps * TAU:
 		_finish(r)
+
+
+## Los puntos de control del mapa y la meta como línea a cruzar.
+func _setup_gates() -> void:
+	if course == null or course.track == null:
+		return
+	_gates = CheckpointPiece.ordered(course)
+	var c := course.track.position_at(0.0)
+	var t := course.track.tangent_at(0.0)
+	_finish_center = Vector2(c.x, c.z)
+	_finish_dir = Vector2(t.x, t.z).normalized()
+	_finish_reach = course.half_width + FINISH_REACH_MARGIN
+
+
+## Progreso con puntos de control: el avance de siempre (`d` de este paso),
+## pero sin pasar del próximo control que falta; al cruzarlo, queda justo ahí.
+## La vuelta la cuenta la meta, solo con todos los controles pasados.
+func _gated_progress(r: Rider, d: float) -> float:
+	var raw: float = float(_raw.get(r, 0.0)) + d
+	var at := Vector2(r.global_position.x, r.global_position.z)
+	var from: Vector2 = _last_flat.get(r, at)
+	_last_flat[r] = at
+	var k: int = _next_gate.get(r, 0)
+	var done: int = _laps_done.get(r, 0)
+	var changed := false
+	if k < _gates.size() and _gates[k].crossed(from, at):
+		raw = done * TAU + _gates[k].track_angle()
+		k += 1
+		changed = true
+		checkpoint_passed.emit(r, k, _gates.size())
+	elif CheckpointPiece.gate_crossed(_finish_center, _finish_dir, _finish_reach, from, at):
+		if k >= _gates.size():
+			done += 1
+			k = 0
+			raw = done * TAU
+			changed = true
+		elif raw - done * TAU > PI:
+			# Llegó a la meta dando la vuelta (más de media) sin un control:
+			# no cuenta. (Al largar también se cruza la meta: eso no avisa.)
+			checkpoint_missed.emit(r, k + 1)
+	_raw[r] = raw
+	_next_gate[r] = k
+	_laps_done[r] = done
+	if changed:
+		_update_guides()
+	var limit := done * TAU + (_gates[k].track_angle() if k < _gates.size() else TAU - 0.0001)
+	return minf(raw, limit)
+
+
+## El próximo control de cada uno, para el HUD (0 si no hay controles; el
+## número de controles + 1 si ya pasó todos y le falta la meta).
+func next_checkpoint(r: Rider) -> int:
+	if _gates.is_empty():
+		return 0
+	return int(_next_gate.get(r, 0)) + 1
+
+
+func checkpoint_count() -> int:
+	return _gates.size()
+
+
+## La guía (la luz del próximo control, con los metros que faltan) de cada
+## persona, en su pantalla: solo la del próximo, las demás no se ven. Con todos
+## pasados (o al llegar), ninguna: la guía es la meta.
+func _update_guides() -> void:
+	if _gates.is_empty():
+		return
+	var people := _guide_views()
+	for view in people.size():
+		var k: int = _next_gate.get(people[view], 0)
+		for i in _gates.size():
+			_gates[i].set_guide(view, i == k and not finished(people[view]))
+	_update_meters()
+
+
+## Los metros (en línea recta) de cada persona hasta su próximo control.
+func _update_meters() -> void:
+	var people := _guide_views()
+	for view in people.size():
+		var r := people[view]
+		var k: int = _next_gate.get(r, 0)
+		if k < _gates.size():
+			_gates[k].set_meters(view, _gates[k].spot().distance_to(Vector2(r.global_position.x, r.global_position.z)))
+
+
+## A quién sigue cada pantalla: en el orden de las personas; sin personas (la
+## demo), en el de los corredores (como SplitScreen).
+func _guide_views() -> Array[Rider]:
+	var people := humans()
+	if people.is_empty():
+		people = racers.slice(0, 4)
+	return people
+
+
+func _process(_delta: float) -> void:
+	if not _gates.is_empty():
+		_update_meters()
 
 
 ## Handicap: empareja a las personas entre sí. Cuanto más lejos de la persona
@@ -271,6 +401,7 @@ func _update_catchup() -> void:
 
 func _finish(r: Rider) -> void:
 	_finish_order.append(r)
+	_update_guides()
 	finish_times[r] = race_time
 	r.race_finished = true
 	racer_finished.emit(r, _finish_order.size())

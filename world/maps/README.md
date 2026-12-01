@@ -117,6 +117,7 @@ pieza se puede repetir todas las veces que haga falta.
 | Pieza | Qué es | Parámetros |
 |---|---|---|
 | `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`; sin `look`, automático: el que le toca en el reparto del mapa y entra ahí) |
+| `checkpoint` | Punto de control: la vuelta cuenta solo si se pasa por todos (ver abajo) | `x`, `z` |
 | `geyser` | Géiser que explota cada tanto y lanza al que pasa | `x`, `z`; `phase`, `calm`, `warn`, `erupt` (s), `launch_speed` |
 | `rock_arch` | Arco de roca de paisaje, se pasa por debajo | `x`, `z`; `angle` (grados), `span`, `height`, `shape_seed`, `stone_color`, `moss_color` |
 | `shipwreck` | Barco hundido de paisaje | `x`, `z`; `angle` (grados), `size` |
@@ -133,6 +134,26 @@ Los colores se escriben como en la web: `"#8a6d5a"`.
 Si un mapa pide una pieza que no existe, le falta un parámetro obligatorio o
 tiene uno mal escrito, el juego lo avisa al cargar. Los tests (`test_maps`)
 revisan que todos los mapas de la carpeta estén bien escritos.
+
+### Puntos de control (`checkpoint`)
+
+Para mapas donde se podría cortar camino, por ejemplo un ocho (la pista se
+cruza consigo misma y en el cruce se puede doblar y saltearse un lazo). Con
+puntos de control, la meta cuenta la vuelta solo si se pasó por todos:
+
+- Se pasa cruzando, hacia adelante, la línea que atraviesa la pista en ese
+  lugar, por cualquier parte del ancho (no hace falta tocar la luz).
+- El orden lo da la pista (desde la meta), no el orden del mapa. El que corta
+  no avanza en las posiciones más allá del control que le falta; si llega a la
+  meta sin él, la vuelta no cuenta y el HUD dice "¡Te falta un control!".
+- Se ve solo la luz del próximo control de cada jugador (en su pantalla), con
+  un número chico de los metros que faltan: es la guía. Blanca de día, turquesa
+  a la tarde, dorada de noche. Con todos pasados, la guía es la meta.
+- Van donde hay un solo camino: ni en un tramo con caminos alternativos (el que
+  va por el otro no lo pasaría) ni en un cruce o pegado a otro tramo. El
+  validador y el editor lo revisan.
+
+Los mapas sin puntos de control cuentan las vueltas como siempre.
 
 ### Rocas y cuevas (`rock_formation`)
 

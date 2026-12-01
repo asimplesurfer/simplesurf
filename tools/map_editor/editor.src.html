@@ -168,6 +168,7 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <hr>
     <button class="tool" data-tool="geyser" title="Géiser (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="19" rx="6" ry="2"/><path d="M12 17V6m-3 4l3-4 3 4M8 13c-1-2 0-4 1-5m7 5c1-2 0-4-1-5"/></svg><span class="key">G</span></button>
     <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
+    <button class="tool" data-tool="checkpoint" title="Punto de control: clic sobre la pista; la vuelta cuenta solo si se pasa por todos, en orden (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v14"/><path d="M3 19h18" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="7" r="3" fill="currentColor" stroke="none"/></svg><span class="key">C</span></button>
     <button class="tool" data-tool="rock_arch" title="Arco de roca (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20V12a9 9 0 0118 0v8h-4v-8a5 5 0 00-10 0v8z"/></svg></button>
     <button class="tool" data-tool="waterfall" title="Cascada (ponela en la salida de una cueva, cruzando la pista)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4h16M7 4v12M11 4v14M15 4v12M19 4v10"/><path d="M4 20c2-1.5 4-1.5 6 0s4 1.5 6 0 3-1 4-.5"/></svg></button>
     <button class="tool" data-tool="shipwreck" title="Barco hundido (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 15h18l-3 5H6z"/><path d="M11 15V4l6 7h-6"/></svg></button>
@@ -583,7 +584,7 @@ function nearestOnTrack(w) {
       const a = l[i], b = l[(i + 1) % l.length], ab = sub(b, a), L = len(ab) || 1e-6;
       const t = Math.max(0, Math.min(1, ((w[0] - a[0]) * ab[0] + (w[1] - a[1]) * ab[1]) / (L * L)));
       const d = dist(w, add(a, mul(ab, t)));
-      if (!best || d < best.d) best = { d, dir: mul(ab, 1 / L), s: main ? acc + t * L : null };
+      if (!best || d < best.d) best = { d, dir: mul(ab, 1 / L), s: main ? acc + t * L : null, q: add(a, mul(ab, t)) };
       acc += L;
     }
   };
@@ -873,8 +874,28 @@ function drawNitroRing(p, C, on) {
   }
   if (on) ring(s, half, C.sel, false);
 }
+const CHECKPOINT_COLOR = "#ffc74d";
+// Punto de control: la línea que hay que cruzar (de corchera a corchera, un
+// poco más) y dónde va la luz. Sin número: en el juego no importa el orden,
+// se ve solo la luz del próximo.
+function drawCheckpoint(p, C, on) {
+  const s = toScreen([p.x, p.z]);
+  const near = nearestOnTrack([p.x, p.z]);
+  if (near) {
+    const n = [near.dir[1], -near.dir[0]], r = map.half_width + 3;
+    const a = toScreen(add(near.q, mul(n, r))), b = toScreen(add(near.q, mul(n, -r)));
+    ctx.strokeStyle = CHECKPOINT_COLOR; ctx.lineWidth = Math.max(2.5, 0.6 * cam.zoom); ctx.lineCap = "round"; ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.beginPath(); ctx.arc(s[0], s[1], 8, 0, Math.PI * 2); ctx.fillStyle = CHECKPOINT_COLOR; ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1.5; ctx.stroke();
+  // La luz: una rayita para arriba.
+  ctx.strokeStyle = "#fff7e0"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(s[0], s[1] + 4); ctx.lineTo(s[0], s[1] - 4); ctx.stroke();
+  if (on) ring(s, 8, C.sel, false);
+}
 function drawPiece(p, C, on) {
   if (p.type === "nitro_ring") return drawNitroRing(p, C, on);
+  if (p.type === "checkpoint") return drawCheckpoint(p, C, on);
   const s = toScreen([p.x, p.z]);
   if (p.type === "geyser") {
     const r = Math.max(5, GEYSER_RADIUS * cam.zoom);
@@ -2776,7 +2797,7 @@ window.addEventListener("keydown", (e) => {
   if (mod && isV) { e.preventDefault(); pasteClipboard(mouseWorld); return; }
   if (mod && isD) { e.preventDefault(); if (copySelection()) pasteClipboard(null); return; }
   if (selectedShape() && (k === "q" || k === "e")) { rotateSelection(k === "q" ? -15 : 15); return; }
-  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", o: "border", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser", n: "nitro_ring" };
+  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", o: "border", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser", n: "nitro_ring", c: "checkpoint" };
   if (map_[k]) setTool(map_[k]);
   if (k === "f") fit();
   if (k === "+" || k === "=") zoomAt([W / 2, H / 2], 1.25);
@@ -2947,6 +2968,10 @@ function refreshPanel() {
       }));
       box.append(row);
     }
+    if (p.type === "checkpoint") {
+      box.append(note("En el juego: la vuelta cuenta solo si pasaste por todos los puntos de control. Se pasa cruzando la línea punteada por cualquier parte del ancho de la pista (no hace falta tocar la luz)."));
+      box.append(note("Se ve una columna de luz solo en el próximo control al que tenés que ir, con los metros que faltan: es la guía. Los demás no se ven."));
+    }
     if (p.type === "nitro_ring") {
       const fam = ringFamily(p.look);
       if (fam === "auto") box.append(note("Automático: el juego le pone el diseño que le toca en el reparto del mapa (salen todos) y que entre ahí, a lo ancho y a lo alto."));
@@ -3101,6 +3126,48 @@ function review() {
     if (ringsOut) out.push(["bad", ringsOut === 1 ? "Hay un aro de nitro fuera de la pista: arrastralo adentro de las corcheras." : `Hay ${ringsOut} aros de nitro fuera de la pista: arrastralos adentro de las corcheras.`]);
     if (ringsWide) out.push(["warn", ringsWide === 1 ? "Un aro de nitro no entra a lo ancho donde está: se mete en la orilla. Corrélo más al medio o elegí un diseño más angosto (o Automático)." : `${ringsWide} aros de nitro no entran a lo ancho donde están: se meten en la orilla. Corrélos más al medio o elegí diseños más angostos (o Automático).`]);
     if (ringsStart) out.push(["warn", ringsStart === 1 ? "Hay un aro de nitro en la largada: los surfistas arrancan justo ahí." : `Hay ${ringsStart} aros de nitro en la largada: los surfistas arrancan justo ahí.`]);
+    // Puntos de control: sobre la pista, donde hay un solo camino (ni en un
+    // tramo con caminos alternativos ni en un cruce), no pegados entre sí.
+    const cps = map.pieces.filter((p) => p.type === "checkpoint");
+    let cpOut = 0, cpBranch = 0, cpCross = 0, cpClose = 0;
+    const cpS = [];
+    const { branches: cpBl } = computed();
+    for (const p of cps) {
+      const near = nearestOnTrack([p.x, p.z]);
+      if (!near || near.d > map.half_width) { cpOut++; continue; }
+      if (near.s === null || cpBl.some((bl) => bl.length > 1 && near.s >= bl.sFrom - map.half_width && near.s <= bl.sTo + map.half_width)) { cpBranch++; continue; }
+      // La línea no puede tocar otra parte de la pista (un cruce, un tramo
+      // pegado) ni un camino alternativo (como CheckpointPiece.check).
+      const n = [near.dir[1], -near.dir[0]], reach = map.half_width + 3;
+      const g0 = add(near.q, mul(n, -reach)), g1 = add(near.q, mul(n, reach));
+      const room = map.half_width + 2, local = map.half_width * 2 + 20;
+      let crosses = false, acc = 0;
+      for (let i = 0; i < line.length && !crosses; i++) {
+        const gap = Math.abs(acc - near.s);
+        if (Math.min(gap, total - gap) >= local && segDist(line[i], g0, g1) < room) crosses = true;
+        acc += dist(line[i], line[(i + 1) % line.length]);
+      }
+      for (const bl of cpBl) {
+        let along = 0;
+        const bLen = bl.length > 1 ? openLength(bl) : 0;
+        for (let i = 0; i < bl.length && !crosses; i++) {
+          if (along >= local && along <= bLen - local && segDist(bl[i], g0, g1) < room) crosses = true;
+          if (i + 1 < bl.length) along += dist(bl[i], bl[i + 1]);
+        }
+      }
+      if (crosses) { cpCross++; continue; }
+      cpS.push(near.s);
+    }
+    cpS.sort((a, b) => a - b);
+    for (let k = 0; k < cpS.length; k++) {
+      const gap = k + 1 < cpS.length ? cpS[k + 1] - cpS[k] : total - cpS[k] + cpS[0];
+      if (cpS.length > 1 && gap < 30) cpClose++;
+    }
+    const many = (k, one, more) => (k === 1 ? one : more.replace("#", k));
+    if (cpOut) out.push(["bad", many(cpOut, "Hay un punto de control fuera de la pista: arrastralo adentro de las corcheras.", "Hay # puntos de control fuera de la pista: arrastralos adentro de las corcheras.")]);
+    if (cpBranch) out.push(["bad", many(cpBranch, "Hay un punto de control en un tramo con caminos alternativos: el que va por el otro camino no lo pasaría. Ponelo donde haya un solo camino.", "Hay # puntos de control en tramos con caminos alternativos: ponelos donde haya un solo camino.")]);
+    if (cpCross) out.push(["bad", many(cpCross, "Hay un punto de control en un cruce o pegado a otro tramo de la pista (o a un camino alternativo): corrélo adonde haya un solo tramo.", "Hay # puntos de control en cruces o pegados a otro tramo: corrélos adonde haya un solo tramo.")]);
+    if (cpClose) out.push(["warn", "Hay puntos de control muy pegados entre sí (menos de 30 m): con uno alcanza."]);
     // Curvas demasiado cerradas (radio chico en la pista final).
     let tight = 0;
     for (let i = 0; i < line.length; i += 2) {
@@ -3118,7 +3185,8 @@ function review() {
       if (Math.abs(jj - i) < 40 || line.length - Math.abs(jj - i) < 40) continue;
       if (dist(line[i], line[jj]) < map.half_width * 2) cross = true;
     }
-    if (cross) out.push(["warn", "La pista pasa muy cerca de sí misma: los tramos se pueden tocar."]);
+    // Con puntos de control es a propósito (un ocho): ellos evitan el atajo.
+    if (cross && !map.pieces.some((p) => p.type === "checkpoint")) out.push(["warn", "La pista pasa muy cerca de sí misma (o se cruza): los tramos se pueden tocar y se puede cortar camino. Si es a propósito (un ocho), poné puntos de control (C) en los tramos que no se pueden saltear."]);
     // Caminos alternativos (lo mismo que revisa el juego al leer el mapa).
     const { branches } = computed();
     map.branches.forEach((b, i) => {
@@ -3144,7 +3212,7 @@ function refreshReview() {
   const geysers = map.pieces.filter((p) => p.type === "geyser").length;
   const caves = map.pieces.filter((p, i) => p.type === "rock_formation" && computed().line.length > 2 && computed().shapes[i]?.length >= 3 && rockTouchesTrack(computed().shapes[i], computed().line)).length;
   $("stats").innerHTML = "";
-  for (const [v, l] of [[Math.round(length), "m por vuelta"], [map.pieces.filter((p) => p.type === "tropical_island").length, "islas"], [caves, caves === 1 ? "cueva" : "cuevas"], [map.laps, "vueltas"], [map.path.length, "puntos"], [geysers, "géiseres"], [map.pieces.filter((p) => p.type === "nitro_ring").length + map.ring_count, "aros"]]) {
+  for (const [v, l] of [[Math.round(length), "m por vuelta"], [map.pieces.filter((p) => p.type === "tropical_island").length, "islas"], [caves, caves === 1 ? "cueva" : "cuevas"], [map.laps, "vueltas"], [map.path.length, "puntos"], [geysers, "géiseres"], [map.pieces.filter((p) => p.type === "nitro_ring").length + map.ring_count, "aros"], [map.pieces.filter((p) => p.type === "checkpoint").length, "controles"]]) {
     const d = document.createElement("div"); d.className = "stat";
     const b = document.createElement("b"); b.textContent = v; const sp = document.createElement("span"); sp.textContent = l;
     d.append(b, sp); $("stats").append(d);

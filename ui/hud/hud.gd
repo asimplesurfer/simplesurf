@@ -275,6 +275,7 @@ func _ready() -> void:
 		race.countdown_tick.connect(_on_countdown_tick)
 		race.lap_started.connect(_on_lap_started)
 		race.racer_finished.connect(_on_racer_finished)
+		race.checkpoint_missed.connect(_on_checkpoint_missed)
 	# La ayuda (tecla H) solo en el modo libre: en carrera no se muestra.
 	_help.visible = show_help and free_ride
 	_update_help()
@@ -460,6 +461,13 @@ func _on_lap_started(r: Rider, lap: int) -> void:
 		show_center("¡Última vuelta!", PROMPT_COLOR, 1.5)
 	else:
 		show_center("Vuelta %d" % lap, Color.WHITE, 1.2)
+
+
+## Llegó a la meta sin pasar por un control: la vuelta no cuenta (la luz
+## sigue marcando adónde ir).
+func _on_checkpoint_missed(r: Rider, _number: int) -> void:
+	if r == rider:
+		show_center("¡Te falta un control!", BEHIND_COLOR, 2.0)
 
 
 func _on_racer_finished(r: Rider, place: int) -> void:
