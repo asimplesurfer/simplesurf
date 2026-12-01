@@ -342,6 +342,19 @@ func checkpoint_count() -> int:
 	return _gates.size()
 
 
+## El tramo de la vuelta donde tiene que andar `r` ahora: del último punto de
+## control que pasó (o la meta) al que le toca (o la meta), en ángulos de 0 a
+## TAU. Lo usan los bots para ir hacia su próximo control. (-1, -1) sin
+## controles.
+func route_span(r: Rider) -> Vector2:
+	if _gates.is_empty():
+		return Vector2(-1.0, -1.0)
+	var k: int = _next_gate.get(r, 0)
+	var from := _gates[k - 1].track_angle() if k > 0 else 0.0
+	var to := _gates[k].track_angle() if k < _gates.size() else TAU
+	return Vector2(from, to)
+
+
 ## Los próximos puntos de control de `r` (hasta `count`), en el orden en que
 ## tiene que pasarlos: los de esta vuelta y, si le quedan vueltas, los de la
 ## siguiente. Para el minimapa.

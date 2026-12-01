@@ -1,28 +1,34 @@
 class_name CheckpointPiece
 extends MapPiece
 ## Punto de control: un lugar de la pista por donde hay que pasar en cada
-## vuelta. La vuelta cuenta solo si se pasó por todos (ver RaceManager). Así
-## un mapa que se cruza consigo mismo (un ocho) no deja cortar camino: el que
-## corta no avanza más allá del control que le falta y la meta no le cuenta la
-## vuelta.
+## vuelta. Van numerados: el número es el orden en el mapa (el orden en que se
+## ponen en el editor), en el sentido de la carrera desde la meta. Solo cuenta
+## el que te toca ahora (pasar por otro no hace nada) y la vuelta cuenta solo
+## si pasaste por todos, en orden (ver RaceManager). Así un mapa que se cruza
+## consigo mismo (un ocho) no deja cortar camino: el que corta no avanza más
+## allá del control que le falta y la meta no le cuenta la vuelta. Los bots
+## van hacia su próximo control.
 ##
 ## Se pasa cruzando, hacia adelante, la línea que atraviesa la pista en ese
-## lugar, por cualquier parte del ancho (no hace falta tocar la luz).
+## lugar, por cualquier parte del ancho (no hace falta tocar la luz). En un
+## cruce la pista pasa dos veces por el mismo lugar: el orden dice cuál de las
+## dos pasadas es (la que viene después del control anterior), así que también
+## se puede poner un control en el cruce.
 ##
-## No tienen número: cada jugador ve solo la luz del próximo control al que
-## tiene que ir (en su pantalla; los demás no se ven), con un número chico de
-## los metros que faltan. Es la guía. Con todos pasados, la guía es la meta.
-## El orden lo da la pista (desde la meta), no el orden del mapa.
+## En el juego no se ve el número: cada jugador ve solo la luz del próximo
+## control al que tiene que ir (en su pantalla; los demás no se ven), con un
+## número chico de los metros que faltan. Es la guía. Con todos pasados, la
+## guía es la meta.
 ##
-## Va donde hay un solo camino (ni en un tramo con caminos alternativos ni en
-## un cruce): ver `check`.
+## No va en un tramo con caminos alternativos (el que va por el otro camino no
+## lo pasaría): ver `check`.
 
 const REQUIRED := ["x", "z"]
 
 ## Cómo se ve en el editor de mapas (ver MapPiece.editor_entry).
 const EDITOR := {
 	"name": "Punto de control", "place": "point",
-	"hint": "Clic sobre la pista para poner un punto de control: la vuelta cuenta solo si se pasa por todos. Se pasa por cualquier parte del ancho de la pista; en el juego se ve la luz del próximo.",
+	"hint": "Clic sobre la pista para poner un punto de control. Se numeran en el orden en que los ponés (el sentido de la carrera, desde la meta): solo cuenta el que te toca y la vuelta cuenta si pasaste por todos.",
 }
 
 ## Cuánto más allá de las corcheras llega la línea que hay que cruzar (m).
@@ -64,18 +70,28 @@ var _guides: Dictionary = {}
 
 
 func prepare(course: Course) -> void:
-	setup(course.track, course.half_width)
 	course.register("checkpoint", self)
 
 
-## Calcula la línea que hay que cruzar en esta pista.
-func setup(track: TrackSpace, half_width: float) -> void:
-	_angle = wrapf(track.angle_of(Vector3(x, 0.0, z)), 0.0, TAU)
+## Ubica la línea que hay que cruzar en esta pista, en la primera pasada que
+## viene después de `after` (ángulo de la vuelta, de 0 a TAU): en un cruce la
+## pista pasa dos veces por acá y el control anterior dice cuál es. Devuelve
+## false si no hay ninguna pasada después (está fuera de orden) o si no está
+## sobre la pista; entonces queda en la más cercana.
+func setup(track: TrackSpace, half_width: float, after: float = 0.0) -> bool:
+	var at := Vector3(x, 0.0, z)
+	var best := INF
+	for a in track.angles_near(at, half_width):
+		if a >= after - 0.0001 and a < best:
+			best = a
+	var ok := best < INF
+	_angle = best if ok else wrapf(track.angle_of(at), 0.0, TAU)
 	var c := track.position_at(_angle)
 	var t := track.tangent_at(_angle)
 	_center = Vector2(c.x, c.z)
 	_dir = Vector2(t.x, t.z).normalized()
 	_reach = half_width + REACH_MARGIN
+	return ok
 
 
 func build(course: Course) -> void:
@@ -86,13 +102,44 @@ func build(course: Course) -> void:
 	course.add_child(_root, true)
 
 
-## Los puntos de control del mapa, en el orden de la carrera (desde la meta).
+## Los puntos de control del mapa, por número (el orden en el mapa), cada uno
+## ubicado en su pasada (ver `setup`).
 static func ordered(course: Course) -> Array[CheckpointPiece]:
 	var out: Array[CheckpointPiece] = []
 	for p in course.registered("checkpoint"):
 		out.append(p as CheckpointPiece)
-	out.sort_custom(func(a: CheckpointPiece, b: CheckpointPiece) -> bool: return a._angle < b._angle)
+	place_all(out, course.track, course.half_width)
 	return out
+
+
+## Ubica cada control en su pasada, en orden (cada uno después del anterior).
+## Devuelve el número (1, 2...) del primero que no va después del anterior, o 0
+## si están todos en orden.
+static func place_all(gates: Array, track: TrackSpace, half_width: float) -> int:
+	var after := 0.0
+	var bad := 0
+	for i in gates.size():
+		var g := gates[i] as CheckpointPiece
+		if not g.setup(track, half_width, after) and bad == 0:
+			bad = i + 1
+		after = g._angle
+	return bad
+
+
+## Para el validador: si los controles del mapa (`pieces`, como en el archivo)
+## van en el orden de la carrera; "" si sí, o qué está mal.
+static func check_order(pieces: Array, track: TrackSpace, half_width: float) -> String:
+	var gates: Array = []
+	for d in pieces:
+		if str(d.get("type", "")) == "checkpoint":
+			var g := MapPiece.create(d) as CheckpointPiece
+			if g:
+				gates.append(g)
+	var bad := place_all(gates, track, half_width)
+	if bad == 0:
+		return ""
+	return "los puntos de control no van en el orden de la carrera: el %d no viene después del %d (se numeran en el sentido de la carrera, desde la meta)" % [bad, bad - 1] if bad > 1 \
+		else "el punto de control 1 no está sobre la pista"
 
 
 ## Dónde está en la vuelta (de 0 a TAU desde la meta).
@@ -222,47 +269,22 @@ func _beam() -> MeshInstance3D:
 	return mi
 
 
-## Tiene que estar sobre la pista, donde hay un solo camino: ni en un tramo con
-## caminos alternativos (el que va por el otro camino no lo pasaría) ni en un
-## cruce o pegado a otro tramo (la línea tocaría la otra parte de la pista).
+## Tiene que estar sobre la pista y no en un tramo con caminos alternativos
+## (el que va por el otro camino no lo pasaría). El orden lo revisa
+## `check_order` (con todos los controles del mapa).
 func check(track: TrackSpace, half_width: float) -> String:
 	var at := Vector3(x, 0.0, z)
 	var where := "cerca de (%d, %d)" % [roundi(x), roundi(z)]
 	var loc := track.locate_route(at)
 	if absf(loc.y) > half_width:
 		return "un punto de control quedó fuera de la pista %s" % where
-	setup(track, half_width)
-	var path := track as PathTrack
-	if path:
-		var s := _angle / TAU * path.length()
-		for b in path.branches:
-			if s >= b.s_from - half_width and s <= b.s_to + half_width:
-				return "un punto de control está en un tramo con caminos alternativos %s: ponelo donde haya un solo camino" % where
 	if int(loc.z) != 0:
 		return "un punto de control está en un camino alternativo %s: ponelo donde haya un solo camino" % where
-	# La línea no puede tocar otra parte de la pista (un cruce, un tramo
-	# pegado) ni un camino alternativo: se pasaría yendo por ahí.
-	var normal := Vector2(_dir.y, -_dir.x)
-	var end0 := _center - normal * _reach
-	var end1 := _center + normal * _reach
-	var room := half_width + 2.0
-	var local := half_width * 2.0 + 20.0
+	var path := track as PathTrack
 	if path:
-		var length := path.length()
-		var s0 := _angle / TAU * length
-		var step := length / path.points.size()
-		for i in path.points.size():
-			if absf(wrapf(i * step - s0, -length * 0.5, length * 0.5)) < local:
-				continue
-			var p := path.points[i]
-			if Geometry2D.get_closest_point_to_segment(p, end0, end1).distance_to(p) < room:
-				return "un punto de control queda en un cruce o pegado a otro tramo de la pista %s: corrélo adonde haya un solo tramo" % where
-		for br in path.branches:
-			for i in br.points.size():
-				var along := i * br.seg_len
-				if along < local or along > br.length - local:
-					continue
-				var p := br.points[i]
-				if Geometry2D.get_closest_point_to_segment(p, end0, end1).distance_to(p) < room:
-					return "un punto de control queda pegado a un camino alternativo %s: corrélo adonde haya un solo camino" % where
+		for a in path.angles_near(at, half_width):
+			var s := a / TAU * path.length()
+			for b in path.branches:
+				if s >= b.s_from - half_width and s <= b.s_to + half_width:
+					return "un punto de control está en un tramo con caminos alternativos %s: ponelo donde haya un solo camino" % where
 	return ""

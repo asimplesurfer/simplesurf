@@ -141,19 +141,30 @@ Para mapas donde se podría cortar camino, por ejemplo un ocho (la pista se
 cruza consigo misma y en el cruce se puede doblar y saltearse un lazo). Con
 puntos de control, la meta cuenta la vuelta solo si se pasó por todos:
 
+- **Van numerados**: el número es el orden en el mapa (el orden en que se
+  ponen en el editor, que también se puede cambiar), en el sentido de la
+  carrera desde la meta. **Solo cuenta el que te toca**: pasar por otro no hace
+  nada.
 - Se pasa cruzando, hacia adelante, la línea que atraviesa la pista en ese
   lugar, por cualquier parte del ancho (no hace falta tocar la luz).
-- El orden lo da la pista (desde la meta), no el orden del mapa. El que corta
-  no avanza en las posiciones más allá del control que le falta; si llega a la
-  meta sin él, la vuelta no cuenta y el HUD dice "¡Te falta un control!".
+- **En un cruce también se puede poner**: la pista pasa dos veces por ahí y el
+  número dice cuál de las dos pasadas es (la primera que viene después del
+  control anterior). En el Ocho, el 2 es el cruce bajando y el 6, subiendo.
+- El que corta no avanza en las posiciones más allá del control que le falta;
+  si llega a la meta sin él, la vuelta no cuenta y el HUD dice "¡Te falta un
+  control!".
 - Se ve solo la luz del próximo control de cada jugador (en su pantalla), con
   un número chico de los metros que faltan: es la guía. Blanca de día, turquesa
-  a la tarde, dorada de noche. Con todos pasados, la guía es la meta.
-- Van donde hay un solo camino: ni en un tramo con caminos alternativos (el que
-  va por el otro no lo pasaría) ni en un cruce o pegado a otro tramo. El
-  validador y el editor lo revisan.
+  a la tarde, dorada de noche. Con todos pasados, la guía es la meta. En el
+  minimapa, el próximo va marcado grande y el que le sigue, tenue.
+- **Los bots van hacia su próximo control**: se ubican en el tramo de la pista
+  entre el último que pasaron y el que les toca, así en un cruce siguen derecho.
+- No van en un tramo con caminos alternativos (el que va por el otro no lo
+  pasaría) y tienen que ir en el orden de la carrera. El validador y el editor
+  lo revisan.
 
-Los mapas sin puntos de control cuentan las vueltas como siempre.
+Los mapas sin puntos de control cuentan las vueltas (y guían a los bots) como
+siempre.
 
 ### Rocas y cuevas (`rock_formation`)
 

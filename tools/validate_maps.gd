@@ -71,6 +71,10 @@ func _check_track(file: String, m: TrackMap) -> void:
 		var problem := piece.check(track, m.half_width)
 		if problem != "":
 			_fail(file, problem)
+	# Los puntos de control, en el orden de la carrera.
+	var order := CheckpointPiece.check_order(m.pieces, track, m.half_width)
+	if order != "":
+		_fail(file, order)
 
 
 ## Cómo se llama una pieza en los avisos (para quien sube el mapa).
