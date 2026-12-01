@@ -147,8 +147,8 @@ puntos de control, la meta cuenta la vuelta solo si se pasó por todos:
   no avanza en las posiciones más allá del control que le falta; si llega a la
   meta sin él, la vuelta no cuenta y el HUD dice "¡Te falta un control!".
 - Se ve solo la luz del próximo control de cada jugador (en su pantalla), con
-  un número chico de los metros que faltan: es la guía. Blanca de día, rosa a
-  la tarde, dorada de noche. Con todos pasados, la guía es la meta.
+  un número chico de los metros que faltan: es la guía. Blanca de día, turquesa
+  a la tarde, dorada de noche. Con todos pasados, la guía es la meta.
 - Van donde hay un solo camino: ni en un tramo con caminos alternativos (el que
   va por el otro no lo pasaría) ni en un cruce o pegado a otro tramo. El
   validador y el editor lo revisan.

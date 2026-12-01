@@ -32,11 +32,11 @@ const BEAM_HEIGHT := 40.0
 const BEAM_RADIUS := 1.5
 const STRENGTH := 1.0
 ## Su color según la hora (GameSettings.TimeOfDay): blanca de día (contra el
-## cielo y el mar celestes), rosa a la tarde (contra el cielo naranja) y dorada
-## de noche.
+## cielo y el mar celestes), turquesa a la tarde (contra el cielo naranja) y
+## dorada de noche. Elegidos por el usuario con capturas.
 const COLORS := {
 	GameSettings.TimeOfDay.DAY: Color(1.0, 1.0, 1.0),
-	GameSettings.TimeOfDay.SUNSET: Color(1.0, 0.42, 0.78),
+	GameSettings.TimeOfDay.SUNSET: Color(0.18, 1.0, 0.78),
 	GameSettings.TimeOfDay.NIGHT: Color(1.0, 0.66, 0.16),
 }
 ## Los metros que faltan: a qué altura (m sobre el agua). Se ven siempre del
