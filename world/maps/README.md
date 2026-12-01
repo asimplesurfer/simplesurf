@@ -27,10 +27,10 @@ puede abrir en el editor para cambiarlo.
 ```jsonc
 {
   "format": 1,              // versión del formato
-  "id": "atoll",            // nombre interno (igual al del archivo)
-  "name": "el atolón",      // como se ve en el menú
-  "order": 2,               // número del mapa (ver abajo)
-  "laps": 3,
+  "id": "tropical",         // nombre interno (igual al del archivo)
+  "name": "Tropical",       // como se ve en el menú
+  "order": 4,               // número del mapa (ver abajo)
+  "laps": 2,
   "path": [                 // recorrido, en el sentido de la carrera
     [215, 0],                                        // punto con curva automática
     {"p": [200, -85], "in": [10, -20], "out": [-10, 20]}  // punto con manijas

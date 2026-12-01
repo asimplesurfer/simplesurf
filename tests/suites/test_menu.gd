@@ -14,8 +14,8 @@ func run() -> void:
 		"por defecto las olas son grandes que aparecen solas"
 	)
 	_check(
-		defaults.track_layout == TrackMap.index_of("archipelago"),
-		"por defecto el mapa es el archipiélago"
+		defaults.track_layout == TrackMap.index_of("tropical"),
+		"por defecto el mapa es Tropical"
 	)
 	_test_glyphs()
 	await _test_menu()

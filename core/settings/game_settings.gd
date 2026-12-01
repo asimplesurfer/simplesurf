@@ -60,9 +60,9 @@ const TRICK_TIMES: Array[int] = [60, 120, 180, 300]
 const TRICK_TIME_NAMES := ["1 minuto", "2 minutos", "3 minutos", "5 minutos"]
 static var trick_map: int = 0
 static var trick_time: int = 1
-## La demo siempre es igual: dos bots en Imposible, en El Atolón con tormenta
+## La demo siempre es igual: dos bots en Imposible, en Tropical con tormenta
 ## (ver RaceConfig.demo; el modo de la partida va en su RaceConfig, no acá).
-const DEMO_MAP := "atoll"
+const DEMO_MAP := "tropical"
 const DEMO_WEATHER := Weather.STORM
 const DEMO_BOTS := 2
 const DEMO_LEVEL := 4
@@ -186,13 +186,12 @@ static func track_layout_names() -> Array[String]:
 	return TrackMap.names()
 
 
-## Vueltas de la carrera según el mapa (el archipiélago y el atolón son mucho
-## más largos que la isla).
 ## Segundos que dura una partida del modo trucos (según lo elegido).
 static func trick_seconds() -> int:
 	return TRICK_TIMES[clampi(trick_time, 0, TRICK_TIMES.size() - 1)]
 
 
+## Vueltas de la carrera según el mapa (cada mapa dice las suyas).
 static func laps_for(layout: int) -> int:
 	return TrackMap.for_layout(layout).laps
 
