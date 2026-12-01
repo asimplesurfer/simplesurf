@@ -25,6 +25,14 @@ const NAMES := {
 	"delfines4": "Delfines 4", "delfines5": "Delfines 5",
 	"arco1": "Arco 1", "arco3": "Arco 3", "arco4": "Arco 4",
 }
+## Cómo se llama cada diseño en el editor de mapas: lo que se ve, en palabras
+## (el cartel del juego sigue con NAMES mientras se eligen los diseños).
+const DESCRIPTIONS := {
+	"delfines1": "Delfines uno tras otro", "delfines2": "Delfines que se cruzan",
+	"delfines3": "Manada de delfines", "delfines4": "Delfines rosados",
+	"delfines5": "Delfines acróbatas",
+	"arco1": "Roca con musgo", "arco3": "Palmeras cruzadas", "arco4": "Raíz retorcida",
+}
 ## Mientras se eligen los diseños: un cartel con el nombre arriba de cada uno.
 const SHOW_LABELS := true
 ## Cuánto ocupa cada diseño (m, en el mundo): hasta dónde llega hacia los

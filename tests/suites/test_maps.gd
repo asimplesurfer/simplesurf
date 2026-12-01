@@ -634,6 +634,14 @@ func _test_placed_rings() -> void:
 	errors = PackedStringArray()
 	MapPiece.create({"type": "nitro_ring", "x": 0.0, "z": 0.0, "look": "arco9"}, errors)
 	_check(not errors.is_empty(), "un diseño que no existe es un error del mapa")
+	# En el editor, cada diseño con un nombre que dice qué es (no "Arco 3").
+	var named := true
+	for id in RingLook.NAMES:
+		named = named and RingLook.DESCRIPTIONS.has(id) and not str(RingLook.DESCRIPTIONS[id]).right(1).is_valid_int()
+	var entry: Dictionary = MapPiece.create({"type": "nitro_ring", "x": 0.0, "z": 0.0}).editor_entry()
+	var options: Array = entry.params[0][4]
+	_check(named and options.size() == RingLook.NAMES.size() + 1 and str(options[3][1]).begins_with(RingLook.DESCRIPTIONS[options[3][0]]),
+		"en el editor cada diseño tiene un nombre que dice qué es (%s)" % options[3][1])
 	await process_frame
 
 

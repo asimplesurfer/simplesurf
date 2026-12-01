@@ -97,6 +97,10 @@ aside section { padding: 12px 14px; border-bottom: 1px solid var(--line); displa
 aside h2 { font-family: var(--f-display); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; color: var(--muted); }
 .field { display: grid; grid-template-columns: 1fr 108px; gap: 8px; align-items: center; }
 .field label { font-size: 13px; min-width: 0; }
+/* Las listas usan todo el ancho que deja la etiqueta (nombres largos, como
+   "Palmeras cruzadas (Arco 3)"). */
+.field:has(select) { grid-template-columns: auto minmax(108px, 1fr); }
+.field select { min-width: 0; width: 100%; }
 .field input[type="number"], .field input[type="text"] {
   width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; background: var(--panel-2); font-family: var(--f-mono); font-size: 12.5px; font-variant-numeric: tabular-nums;
 }
@@ -878,7 +882,7 @@ function drawNitroRing(p, C, on) {
   ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.lineWidth = 1.5; ctx.stroke();
   if (on || cam.zoom > 3) {
     ctx.fillStyle = "#fff"; ctx.font = "600 11px Inter, sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(ringName(p.look).toLowerCase(), s[0], s[1] - half - 8); ctx.textAlign = "start";
+    ctx.fillText(ringName(p.look).replace(/ \(.*\)$/, "").toLowerCase(), s[0], s[1] - half - 8); ctx.textAlign = "start";
   }
   if (on) ring(s, half, C.sel, false);
 }
