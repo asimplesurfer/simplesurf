@@ -61,6 +61,22 @@ func route_count() -> int:
 	return 1
 
 
+## Las pasadas de la pista a menos de `reach` m de `p` (ver
+## PathTrack.angles_near). El anillo no se cruza: una sola, o ninguna.
+func angles_near(p: Vector3, reach: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	if absf(lateral_of(p)) <= reach:
+		out.append(wrapf(angle_of(p), 0.0, TAU))
+	return out
+
+
+## Como locate, pero en el tramo entre `from` y `to` (ver
+## PathTrack.locate_between). En el anillo no hay cruces: es locate.
+func locate_between(p: Vector3, _from: float, _to: float, _margin: float) -> Vector3:
+	var l := locate(p)
+	return Vector3(l.x, l.y, absf(l.y))
+
+
 ## Ángulo, lateral y ruta juntos: Vector3(ángulo, lateral, ruta), sobre el
 ## camino más cercano.
 func locate_route(p: Vector3) -> Vector3:

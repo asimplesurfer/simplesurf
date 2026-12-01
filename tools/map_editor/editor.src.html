@@ -875,23 +875,78 @@ function drawNitroRing(p, C, on) {
   if (on) ring(s, half, C.sel, false);
 }
 const CHECKPOINT_COLOR = "#ffc74d";
+// Las pasadas de la pista (la principal) a menos de `reach` m de `w`: el punto
+// más cercano de cada una {s, q, dir}. En un cruce son dos (como
+// PathTrack.angles_near).
+function passesNear(w, reach) {
+  const line = computed().line;
+  const out = [];
+  if (line.length < 3 || line.open) return out;
+  const n = line.length;
+  let start = 0;
+  for (let i = 0; i < n; i++) if (dist(line[i], w) > reach) { start = i; break; }
+  const cum = [0];
+  for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + dist(line[i - 1], line[i % n]));
+  let run = null;
+  for (let k = 0; k <= n; k++) {
+    const i = (start + k) % n, a = line[i], b = line[(i + 1) % n], ab = sub(b, a), L = len(ab) || 1e-6;
+    const t = Math.max(0, Math.min(1, ((w[0] - a[0]) * ab[0] + (w[1] - a[1]) * ab[1]) / (L * L)));
+    const q = add(a, mul(ab, t)), d = dist(w, q);
+    if (d <= reach) {
+      if (!run || d < run.d) run = { d, q, s: cum[i] + t * L, dir: mul(ab, 1 / L), open: true };
+    } else if (run) { out.push(run); run = null; }
+  }
+  if (run) out.push(run);
+  return out;
+}
+// Los puntos de control en su orden (el número es el orden en el mapa), cada
+// uno en su pasada: la primera después del anterior (como
+// CheckpointPiece.place_all). [{i: índice de la pieza, n: número, pass, ok}]
+function checkpointPlan() {
+  const out = [];
+  let after = 0;
+  map.pieces.forEach((p, i) => {
+    if (p.type !== "checkpoint") return;
+    const passes = passesNear([p.x, p.z], map.half_width);
+    let pick = null;
+    for (const c of passes) if (c.s >= after - 0.01 && (!pick || c.s < pick.s)) pick = c;
+    const ok = !!pick;
+    if (!pick) { const near = nearestOnTrack([p.x, p.z]); pick = near && near.s !== null ? { s: near.s, q: near.q, dir: near.dir } : null; }
+    out.push({ i, n: out.length + 1, pass: pick, ok, onTrack: passes.length > 0 });
+    if (pick) after = pick.s;
+  });
+  return out;
+}
 // Punto de control: la línea que hay que cruzar (de corchera a corchera, un
-// poco más) y dónde va la luz. Sin número: en el juego no importa el orden,
-// se ve solo la luz del próximo.
+// poco más), en la pasada que le toca, y la luz con su número (el orden en que
+// hay que pasarlos; en el juego no se ve, se ve solo la luz del próximo).
 function drawCheckpoint(p, C, on) {
   const s = toScreen([p.x, p.z]);
-  const near = nearestOnTrack([p.x, p.z]);
-  if (near) {
-    const n = [near.dir[1], -near.dir[0]], r = map.half_width + 3;
-    const a = toScreen(add(near.q, mul(n, r))), b = toScreen(add(near.q, mul(n, -r)));
-    ctx.strokeStyle = CHECKPOINT_COLOR; ctx.lineWidth = Math.max(2.5, 0.6 * cam.zoom); ctx.lineCap = "round"; ctx.setLineDash([8, 6]);
+  const plan = checkpointPlan().find((c) => c.i === map.pieces.indexOf(p));
+  if (plan?.pass) {
+    const n = [plan.pass.dir[1], -plan.pass.dir[0]], r = map.half_width + 3;
+    const a = toScreen(add(plan.pass.q, mul(n, r))), b = toScreen(add(plan.pass.q, mul(n, -r)));
+    ctx.strokeStyle = plan.ok ? CHECKPOINT_COLOR : C.bad; ctx.lineWidth = Math.max(2.5, 0.6 * cam.zoom); ctx.lineCap = "round"; ctx.setLineDash([8, 6]);
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
+    // Hacia dónde se cruza (el sentido de la carrera en esa pasada).
+    const tip = toScreen(add(plan.pass.q, mul(plan.pass.dir, Math.max(6, 16 / cam.zoom))));
+    ctx.strokeStyle = plan.ok ? CHECKPOINT_COLOR : C.bad; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
   }
-  ctx.beginPath(); ctx.arc(s[0], s[1], 8, 0, Math.PI * 2); ctx.fillStyle = CHECKPOINT_COLOR; ctx.fill();
+  ctx.beginPath(); ctx.arc(s[0], s[1], 10, 0, Math.PI * 2); ctx.fillStyle = plan && !plan.ok ? C.bad : CHECKPOINT_COLOR; ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1.5; ctx.stroke();
-  // La luz: una rayita para arriba.
-  ctx.strokeStyle = "#fff7e0"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(s[0], s[1] + 4); ctx.lineTo(s[0], s[1] - 4); ctx.stroke();
-  if (on) ring(s, 8, C.sel, false);
+  ctx.fillStyle = "#2a1d00"; ctx.font = "700 12px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(String(plan?.n ?? "?"), s[0], s[1] + 0.5); ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+  if (on) ring(s, 10, C.sel, false);
+}
+// Cambia el número de un punto de control: lo cambia de lugar con el anterior
+// (-1) o el siguiente (+1) en el mapa.
+function moveCheckpoint(i, step) {
+  const idx = map.pieces.map((p, k) => (p.type === "checkpoint" ? k : -1)).filter((k) => k >= 0);
+  const at = idx.indexOf(i), other = idx[at + step];
+  if (other === undefined) return;
+  const t = map.pieces[i]; map.pieces[i] = map.pieces[other]; map.pieces[other] = t;
+  sel = { kind: "piece", i: other };
+  commit(); refreshPanel();
 }
 function drawPiece(p, C, on) {
   if (p.type === "nitro_ring") return drawNitroRing(p, C, on);
@@ -2969,8 +3024,15 @@ function refreshPanel() {
       box.append(row);
     }
     if (p.type === "checkpoint") {
-      box.append(note("En el juego: la vuelta cuenta solo si pasaste por todos los puntos de control. Se pasa cruzando la línea punteada por cualquier parte del ancho de la pista (no hace falta tocar la luz)."));
-      box.append(note("Se ve una columna de luz solo en el próximo control al que tenés que ir, con los metros que faltan: es la guía. Los demás no se ven."));
+      const plan = checkpointPlan();
+      const me = plan.find((c) => c.i === s.i);
+      box.append(note(`Punto de control ${me?.n ?? "?"} de ${plan.length}. El número es el orden en que hay que pasarlos, en el sentido de la carrera desde la meta (el orden en que los pusiste).`));
+      const row = document.createElement("div"); row.className = "row";
+      const prev = btn("Que sea antes (número -1)", () => moveCheckpoint(s.i, -1)), next = btn("Que sea después (número +1)", () => moveCheckpoint(s.i, 1));
+      prev.disabled = !me || me.n <= 1; next.disabled = !me || me.n >= plan.length;
+      row.append(prev, next); box.append(row);
+      box.append(note("En el juego: solo cuenta el que te toca (pasar por otro no hace nada) y la vuelta cuenta si pasaste por todos. Se pasa cruzando la línea punteada, hacia donde marca la flechita, por cualquier parte del ancho de la pista. En un cruce también se puede poner: el número dice cuál de las dos pasadas es."));
+      box.append(note("Se ve una columna de luz solo en el próximo control al que tenés que ir, con los metros que faltan: es la guía. Los bots también van hacia su próximo control."));
     }
     if (p.type === "nitro_ring") {
       const fam = ringFamily(p.look);
@@ -3126,48 +3188,24 @@ function review() {
     if (ringsOut) out.push(["bad", ringsOut === 1 ? "Hay un aro de nitro fuera de la pista: arrastralo adentro de las corcheras." : `Hay ${ringsOut} aros de nitro fuera de la pista: arrastralos adentro de las corcheras.`]);
     if (ringsWide) out.push(["warn", ringsWide === 1 ? "Un aro de nitro no entra a lo ancho donde está: se mete en la orilla. Corrélo más al medio o elegí un diseño más angosto (o Automático)." : `${ringsWide} aros de nitro no entran a lo ancho donde están: se meten en la orilla. Corrélos más al medio o elegí diseños más angostos (o Automático).`]);
     if (ringsStart) out.push(["warn", ringsStart === 1 ? "Hay un aro de nitro en la largada: los surfistas arrancan justo ahí." : `Hay ${ringsStart} aros de nitro en la largada: los surfistas arrancan justo ahí.`]);
-    // Puntos de control: sobre la pista, donde hay un solo camino (ni en un
-    // tramo con caminos alternativos ni en un cruce), no pegados entre sí.
-    const cps = map.pieces.filter((p) => p.type === "checkpoint");
-    let cpOut = 0, cpBranch = 0, cpCross = 0, cpClose = 0;
-    const cpS = [];
+    // Puntos de control: sobre la pista, no en un tramo con caminos
+    // alternativos, en el orden de la carrera y no pegados entre sí (como
+    // CheckpointPiece.check y check_order).
+    const plan = checkpointPlan();
     const { branches: cpBl } = computed();
-    for (const p of cps) {
-      const near = nearestOnTrack([p.x, p.z]);
-      if (!near || near.d > map.half_width) { cpOut++; continue; }
-      if (near.s === null || cpBl.some((bl) => bl.length > 1 && near.s >= bl.sFrom - map.half_width && near.s <= bl.sTo + map.half_width)) { cpBranch++; continue; }
-      // La línea no puede tocar otra parte de la pista (un cruce, un tramo
-      // pegado) ni un camino alternativo (como CheckpointPiece.check).
-      const n = [near.dir[1], -near.dir[0]], reach = map.half_width + 3;
-      const g0 = add(near.q, mul(n, -reach)), g1 = add(near.q, mul(n, reach));
-      const room = map.half_width + 2, local = map.half_width * 2 + 20;
-      let crosses = false, acc = 0;
-      for (let i = 0; i < line.length && !crosses; i++) {
-        const gap = Math.abs(acc - near.s);
-        if (Math.min(gap, total - gap) >= local && segDist(line[i], g0, g1) < room) crosses = true;
-        acc += dist(line[i], line[(i + 1) % line.length]);
-      }
-      for (const bl of cpBl) {
-        let along = 0;
-        const bLen = bl.length > 1 ? openLength(bl) : 0;
-        for (let i = 0; i < bl.length && !crosses; i++) {
-          if (along >= local && along <= bLen - local && segDist(bl[i], g0, g1) < room) crosses = true;
-          if (i + 1 < bl.length) along += dist(bl[i], bl[i + 1]);
-        }
-      }
-      if (crosses) { cpCross++; continue; }
-      cpS.push(near.s);
+    let cpOut = 0, cpBranch = 0, cpClose = 0;
+    const firstBad = plan.find((c) => c.onTrack && !c.ok);
+    for (const c of plan) {
+      const p = map.pieces[c.i];
+      if (!c.onTrack) { cpOut++; continue; }
+      if (passesNear([p.x, p.z], map.half_width).some((q) => cpBl.some((bl) => bl.length > 1 && q.s >= bl.sFrom - map.half_width && q.s <= bl.sTo + map.half_width))) cpBranch++;
     }
-    cpS.sort((a, b) => a - b);
-    for (let k = 0; k < cpS.length; k++) {
-      const gap = k + 1 < cpS.length ? cpS[k + 1] - cpS[k] : total - cpS[k] + cpS[0];
-      if (cpS.length > 1 && gap < 30) cpClose++;
-    }
+    for (let k = 1; k < plan.length; k++) if (plan[k].ok && plan[k - 1].pass && plan[k].pass.s - plan[k - 1].pass.s < 30) cpClose++;
     const many = (k, one, more) => (k === 1 ? one : more.replace("#", k));
     if (cpOut) out.push(["bad", many(cpOut, "Hay un punto de control fuera de la pista: arrastralo adentro de las corcheras.", "Hay # puntos de control fuera de la pista: arrastralos adentro de las corcheras.")]);
     if (cpBranch) out.push(["bad", many(cpBranch, "Hay un punto de control en un tramo con caminos alternativos: el que va por el otro camino no lo pasaría. Ponelo donde haya un solo camino.", "Hay # puntos de control en tramos con caminos alternativos: ponelos donde haya un solo camino.")]);
-    if (cpCross) out.push(["bad", many(cpCross, "Hay un punto de control en un cruce o pegado a otro tramo de la pista (o a un camino alternativo): corrélo adonde haya un solo tramo.", "Hay # puntos de control en cruces o pegados a otro tramo: corrélos adonde haya un solo tramo.")]);
-    if (cpClose) out.push(["warn", "Hay puntos de control muy pegados entre sí (menos de 30 m): con uno alcanza."]);
+    if (firstBad) out.push(["bad", `Los puntos de control no van en el orden de la carrera: el ${firstBad.n} no viene después del ${firstBad.n - 1}. Van numerados en el sentido de la carrera desde la meta: cambiales el número (elegí uno y tocá "Que sea antes" o "Que sea después").`]);
+    if (cpClose) out.push(["warn", "Hay puntos de control muy pegados (menos de 30 m uno del siguiente): con uno alcanza."]);
     // Curvas demasiado cerradas (radio chico en la pista final).
     let tight = 0;
     for (let i = 0; i < line.length; i += 2) {

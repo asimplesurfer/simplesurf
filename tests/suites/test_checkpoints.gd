@@ -1,8 +1,9 @@
 extends "res://tests/test_base.gd"
-## Puntos de control (CheckpointPiece): en un ocho, cortar por el cruce no
-## cuenta la vuelta; la vuelta completa, pasando por todos, sí. Se pasan por
-## cualquier parte del ancho de la pista y solo se ve la luz del próximo (la
-## guía), con los metros que faltan.
+## Puntos de control (CheckpointPiece): van numerados (el orden del mapa) y
+## solo cuenta el que te toca. En un ocho, cortar por el cruce no cuenta la
+## vuelta; la vuelta completa, pasando por todos, sí. Se pasan por cualquier
+## parte del ancho de la pista y solo se ve la luz del próximo (la guía), con
+## los metros que faltan. Los bots van hacia su próximo control.
 
 ## Un ocho (como el "Ocho" del editor): la pista se cruza en el medio. Sin
 ## controles, el lazo de arriba solo (la mitad) contaba como una vuelta.
@@ -14,6 +15,11 @@ const EIGHT := {
 }
 ## Arriba a la derecha (antes del cruce) y abajo (el lazo que se cortaba).
 const GATES := [[90.001, -75.367], [22.353, 129.287]]
+## Los del Ocho del editor, en orden: arriba a la derecha, el cruce (bajando),
+## los tres del lazo de abajo, el cruce (subiendo), arriba a la izquierda y
+## antes de la meta.
+const EIGHT_GATES := [[91.812, -106.04], [19.012, -20.545], [-73.228, 52.693], [21.85, 129.882],
+	[106.548, 65.512], [16.207, -19.693], [-74.766, -107.674], [8.937, -169.977]]
 
 var _missed: Array[int] = []
 var _passed: Array[int] = []
@@ -22,12 +28,13 @@ var _passed: Array[int] = []
 func run() -> void:
 	_test_rules()
 	await _test_figure_eight()
+	await _test_bots_figure_eight()
 
 
-func _map(with_gates: bool) -> TrackMap:
+func _map(with_gates: bool, gates: Array = GATES) -> TrackMap:
 	var d: Dictionary = EIGHT.duplicate(true)
 	if with_gates:
-		for g in GATES:
+		for g in gates:
 			(d.pieces as Array).append({"type": "checkpoint", "x": g[0], "z": g[1]})
 	var errors := PackedStringArray()
 	var m := TrackMap.from_dict(d, errors)
@@ -40,11 +47,27 @@ func _test_rules() -> void:
 	print("Puntos de control: dónde van")
 	var track := _map(false).make_track() as PathTrack
 	var ok := MapPiece.create({"type": "checkpoint", "x": GATES[1][0], "z": GATES[1][1]})
-	_check(ok.check(track, 15.0) == "", "sobre la pista, en un solo tramo, está bien")
-	# El cruce del ocho: la línea tocaría el otro tramo.
-	var crossing := _crossing(track)
-	var at_cross := MapPiece.create({"type": "checkpoint", "x": crossing.x, "z": crossing.y})
-	_check(at_cross.check(track, 15.0).contains("cruce"), "en el cruce, no (%s)" % at_cross.check(track, 15.0))
+	_check(ok.check(track, 15.0) == "", "sobre la pista está bien")
+	# En el cruce también: el orden dice cuál de las dos pasadas es.
+	var pieces: Array = []
+	for g in EIGHT_GATES:
+		pieces.append({"type": "checkpoint", "x": g[0], "z": g[1]})
+	_check(CheckpointPiece.check_order(pieces, track, 15.0) == "", "los del Ocho van en orden (dos en el cruce)")
+	var gates: Array = []
+	for d in pieces:
+		gates.append(MapPiece.create(d))
+	CheckpointPiece.place_all(gates, track, 15.0)
+	var down: float = gates[1].track_angle() / TAU
+	var up: float = gates[5].track_angle() / TAU
+	_check(down > 0.2 and down < 0.3 and up > 0.7 and up < 0.8,
+		"en el cruce, el 2 es la pasada de bajada y el 6 la de subida (%.2f y %.2f de la vuelta)" % [down, up])
+	# Fuera de orden (el 3 antes que el 2): error.
+	var swapped := pieces.duplicate(true)
+	var t: Variant = swapped[2]
+	swapped[2] = swapped[3]
+	swapped[3] = t
+	var msg := CheckpointPiece.check_order(swapped, track, 15.0)
+	_check(msg.contains("orden"), "fuera de orden, no (%s)" % msg)
 	var outside := MapPiece.create({"type": "checkpoint", "x": 400.0, "z": 400.0})
 	_check(outside.check(track, 15.0).contains("fuera"), "fuera de la pista, no")
 	# En un tramo con caminos alternativos, no (el que va por el otro no lo pasa).
@@ -61,18 +84,6 @@ func _test_rules() -> void:
 	var on_branch := MapPiece.create({"type": "checkpoint", "x": on_branch_p.x, "z": on_branch_p.z})
 	_check(on_main.check(forked, 16.0).contains("alternativos") and on_branch.check(forked, 16.0) != "",
 		"en un tramo con caminos alternativos, no")
-
-
-## Donde la pista del ocho se cruza consigo misma.
-func _crossing(track: PathTrack) -> Vector2:
-	var pts := track.points
-	var n := pts.size()
-	for i in n:
-		for j in range(i + 20, n - 20):
-			var hit: Variant = Geometry2D.segment_intersects_segment(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])
-			if hit != null:
-				return hit
-	return Vector2.ZERO
 
 
 ## Los índices de las muestras de la pista donde está el cruce (ida y vuelta).
@@ -185,4 +196,63 @@ func _test_figure_eight() -> void:
 	_check(_race.upcoming_checkpoints(_rider).is_empty(), "al llegar, el minimapa no marca ninguno")
 	_check(not gates[0].is_guide(0) and not gates[1].is_guide(0), "al llegar, no queda ninguna guía prendida")
 	_main.queue_free()
+	await process_frame
+
+	# Con los del Ocho (dos en el cruce): solo cuenta el que te toca. Cortando
+	# por el cruce pasa el 1 y el 2 (el cruce, bajando), sube por el otro tramo
+	# y pasa por el 7 y la meta: el 7 no le toca (le toca el 3) y no cuenta.
+	await _start(_map(true, EIGHT_GATES))
+	await _ride(shortcut)
+	_check(_passed == [1, 2], "en el atajo solo cuentan el 1 y el 2; el 7 no le tocaba (%s)" % str(_passed))
+	_check(_missed == [3] and _race.lap_of(_rider) == 1, "y la meta no cuenta la vuelta: le falta el 3 (%s)" % str(_missed))
+	# La vuelta entera: pasa del 3 al 8 en orden, el 6 en el cruce subiendo.
+	await _ride(range(12, n) + range(0, 12))
+	_check(_passed == [1, 2, 3, 4, 5, 6, 7, 8] and _race.lap_of(_rider) == 2,
+		"la vuelta entera pasa por todos en orden y cuenta (%s)" % str(_passed))
+	_main.queue_free()
+	await process_frame
+
+
+## Bots en el ocho: siguen el tramo por el que vienen (en el cruce no se
+## cambian al otro), así pasan por todos los controles y terminan. Antes
+## doblaban en el cruce y daban vueltas sin terminar.
+func _test_bots_figure_eight() -> void:
+	print("Bots en un ocho con puntos de control:")
+	var d: Dictionary = EIGHT.duplicate(true)
+	d.laps = 1
+	for g in EIGHT_GATES:
+		(d.pieces as Array).append({"type": "checkpoint", "x": g[0], "z": g[1]})
+	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
+	var config := RaceConfig.new()
+	config.laps = 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for level in [1, 4]:
+		var slot := RacerSlot.new()
+		slot.kind = RacerSlot.Kind.BOT
+		slot.display_name = "Bot %d" % level
+		slot.character = CharacterData.random(rng)
+		slot.difficulty = AIDifficulty.preset(level)
+		config.slots.append(slot)
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = TrackMap.from_dict(d)
+	var race := m.get_node("RaceManager") as RaceManager
+	race.config = config
+	race.catchup_enabled = false
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var missed: Array[int] = []
+	race.checkpoint_missed.connect(func(_r: Rider, number: int) -> void: missed.append(number))
+	race.skip_countdown()
+	var frames := 0
+	while race.state != RaceManager.State.FINISHED and frames < 150 * FPS:
+		await process_frame
+		frames += 1
+	var done := 0
+	for r in race.racers:
+		done += 1 if race.finished(r) else 0
+	_check(done == race.racers.size(), "los bots terminan la carrera (%d de %d, en %.0f s)" % [done, race.racers.size(), frames / float(FPS)])
+	_check(missed.is_empty(), "sin saltearse ningún control (%s)" % str(missed))
+	m.queue_free()
 	await process_frame
