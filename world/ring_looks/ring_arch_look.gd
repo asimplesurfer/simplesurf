@@ -55,7 +55,7 @@ func collected() -> void:
 		p.initial_velocity_min = 2.0
 		p.initial_velocity_max = 5.0
 		p.gravity = Vector3(0.0, -3.0, 0.0)
-		p.emitting = true
+		wake(p)
 		get_tree().create_timer(1.6).timeout.connect(p.queue_free)
 
 
