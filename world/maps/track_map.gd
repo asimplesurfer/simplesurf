@@ -22,7 +22,7 @@ const FOLDER := "res://world/maps/"
 ## Versión del formato del archivo.
 const FORMAT := 1
 ## El mapa que se elige si no hay otro (la primera vez, o si el guardado ya no está).
-const DEFAULT_ID := "archipelago"
+const DEFAULT_ID := "tropical"
 
 ## Nombre interno (el del archivo) y el que se ve en el menú.
 var id: String = ""
@@ -305,7 +305,7 @@ static func find(map_id: String, map_order: int = -1) -> int:
 	return default_index()
 
 
-## Lugar en la lista del mapa por defecto (el archipiélago, o el primero).
+## Lugar en la lista del mapa por defecto (Tropical, o el primero).
 static func default_index() -> int:
 	return maxi(index_of(DEFAULT_ID), 0)
 

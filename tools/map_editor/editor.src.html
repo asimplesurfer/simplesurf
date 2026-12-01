@@ -619,8 +619,10 @@ function lineLength(line) { let s = 0; for (let i = 0; i < line.length; i++) s +
 // ---------------------------------------------------------------------------
 // Estado
 // ---------------------------------------------------------------------------
-let map = fromJSON(BUILTIN[1]);
-let currentKey = "builtin:1";
+// Arranca en Tropical (el mapa por defecto del juego), o en el primero.
+const START_MAP = Math.max(0, BUILTIN.findIndex((m) => m.id === "tropical"));
+let map = fromJSON(BUILTIN[START_MAP]);
+let currentKey = "builtin:" + START_MAP;
 let tool = "select";
 let sel = null; // {kind:"map"|"path"|"island"|"piece", i, node, sky}
 let drawing = null; // {kind:"path"} o {kind:"shape", piece}
@@ -3598,7 +3600,7 @@ let toastTimer = 0;
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), 3200); }
 
 // ---------------------------------------------------------------------------
-// Arranque: abre el archipiélago (o el borrador que quedó).
+// Arranque: abre Tropical (o el borrador que quedó).
 // ---------------------------------------------------------------------------
 new ResizeObserver(resize).observe(cv);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);

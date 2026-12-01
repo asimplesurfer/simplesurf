@@ -47,7 +47,7 @@ func _test_bot_paths() -> void:
 	_check(distinct >= 4, "los caminos van por lugares distintos (%d distintos)" % distinct)
 	ai.free()
 	# Línea de carrera: la más corta dentro de la pista (corta las curvas).
-	var map := TrackMap.for_layout(TrackMap.index_of("archipelago"))
+	var map := _test_map("archipelago")
 	var track := PathTrack.new(map.path, map.half_width)
 	var lane := map.half_width - 3.0
 	var line := RacingLine.for_track(track, lane)
@@ -277,8 +277,8 @@ func _test_demo() -> void:
 		if ai == null or ai.difficulty.display_name != "Imposible":
 			impossible = false
 	_check(impossible, "los dos en Imposible")
-	_check(demo_course.map.id == "atoll" and demo_course.storm != null, "en El Atolón con tormenta")
-	_check(race.config.laps == 3, "a 3 vueltas")
+	_check(demo_course.map.id == "tropical" and demo_course.storm != null, "en Tropical con tormenta")
+	_check(race.config.laps == demo_course.map.laps, "con las vueltas del mapa (%d)" % race.config.laps)
 	_check(
 		GameSettings.track_layout == TrackMap.index_of("classic") and GameSettings.weather == GameSettings.Weather.SUNNY,
 		"sin cambiar el mapa ni el clima elegidos"

@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
-## Mapas: los archivos de mapas y piezas, archipiélago y El Atolón (con tormenta).
+## Mapas: los archivos de mapas y piezas, y los mapas de prueba de tests/maps/
+## (archipiélago, la cueva y El Atolón con tormenta), que ya no están en el juego.
 
 
 func run() -> void:
@@ -35,11 +36,13 @@ func _test_map_files() -> void:
 	print("Archivos de mapas:")
 	var maps := TrackMap.all()
 	_check(maps.size() >= 3, "se leen los mapas de la carpeta (%d)" % maps.size())
+	var listed := PackedStringArray()
+	for m in maps:
+		listed.append(m.id)
 	_check(
-		maps[TrackMap.index_of("classic")].id == "classic"
-		and maps[TrackMap.index_of("archipelago")].id == "archipelago"
-		and maps[TrackMap.index_of("atoll")].id == "atoll",
-		"los primeros mapas conservan su número (récords y configuración guardada)"
+		listed.has("classic") and listed.has("tropical") and listed.has("amazonas") and listed.has("ocho")
+		and not listed.has("archipelago") and not listed.has("atoll") and not listed.has("cave"),
+		"en el juego están Anillo, Tropical, Amazonas y Ocho (%s)" % ", ".join(listed)
 	)
 	var orders := {}
 	var ids := {}
@@ -56,11 +59,11 @@ func _test_map_files() -> void:
 	_check(orders.size() == maps.size() and ids.size() == maps.size(), "cada mapa tiene su número y su nombre propios")
 	_check(GameSettings.track_layout_names().size() == maps.size(), "el menú muestra todos los mapas")
 	# Ida y vuelta: leer y volver a escribir un mapa da lo mismo.
-	var atoll := maps[TrackMap.index_of("atoll")]
-	var again := TrackMap.from_dict(JSON.parse_string(JSON.stringify(atoll.to_dict())))
+	var tropical := maps[TrackMap.index_of("tropical")]
+	var again := TrackMap.from_dict(JSON.parse_string(JSON.stringify(tropical.to_dict())))
 	_check(
-		again.path == atoll.path and again.pieces == atoll.pieces
-		and again.laps == atoll.laps,
+		again.path == tropical.path and again.pieces == tropical.pieces
+		and again.laps == tropical.laps,
 		"un mapa se puede exportar y volver a leer igual"
 	)
 
@@ -183,7 +186,7 @@ func _test_water_palette() -> void:
 	var bad := PackedStringArray()
 	TrackMap.from_dict({"id": "x", "water": "lago"}, bad)
 	_check(not bad.is_empty(), "un agua desconocida da error")
-	_check(TrackMap.for_layout(TrackMap.index_of("atoll")).water == WaterPalette.SEA, "los mapas de siempre son de mar")
+	_check(TrackMap.for_layout(TrackMap.index_of("tropical")).water == WaterPalette.SEA, "los mapas de siempre son de mar")
 
 
 func _test_pieces() -> void:
@@ -375,8 +378,7 @@ func _circle_ring_shape(r: float, width: float, n: int = 48) -> Array:
 ## El archipiélago con una cueva dibujada sobre la pista y una roca de paisaje.
 func _test_cave() -> void:
 	print("Cueva y roca dibujadas:")
-	GameSettings.track_layout = TrackMap.index_of("archipelago")
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/archipelago.json"))
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_MAPS + "archipelago.json"))
 	d.pieces = [
 		{"type": "rock_formation", "shape": [[55, -125], [100, -140], [145, -95], [138, -50], [105, -52], [85, -85], [50, -92]],
 			"ceiling": 9.0, "skylights": [[118, -88]]},
@@ -434,13 +436,10 @@ func _test_cave() -> void:
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
-## El mapa La cueva: se entra a la cueva, se sale por detrás de la cascada y
-## los bots dan la vuelta.
+## El mapa de prueba La cueva (tests/maps): se entra a la cueva, se sale por
+## detrás de la cascada y los bots dan la vuelta.
 func _test_cave_map() -> void:
-	print("Mapa la cueva:")
-	var idx := TrackMap.index_of("cave")
-	_check(idx >= 0, "el mapa de la cueva está en la lista")
-	GameSettings.track_layout = idx
+	print("Mapa de prueba la cueva:")
 	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
 	var config := RaceConfig.new()
 	config.laps = 1
@@ -453,7 +452,7 @@ func _test_cave_map() -> void:
 		slot.character = CharacterData.random(rng)
 		slot.difficulty = AIDifficulty.preset(level)
 		config.slots.append(slot)
-	var m: Node = load("res://main.tscn").instantiate()
+	var m := _main_on("cave")
 	var race := m.get_node("RaceManager") as RaceManager
 	race.config = config
 	race.catchup_enabled = false
@@ -519,8 +518,7 @@ func _test_night() -> void:
 	print("De noche:")
 	var saved := GameSettings.time_of_day
 	GameSettings.time_of_day = GameSettings.TimeOfDay.NIGHT
-	GameSettings.track_layout = TrackMap.index_of("archipelago")
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/archipelago.json"))
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_MAPS + "archipelago.json"))
 	d.pieces = [
 		{"type": "tropical_island", "shape": ISLAND_SHAPE, "crowd": 1},
 		{"type": "island_split", "path": [[170, -20], [290, -20]], "width": 14},
@@ -866,8 +864,7 @@ static func _arch_leg(look: RingLook) -> Vector3:
 ## MultiMesh) y se choca como una isla.
 func _test_tropical_island() -> void:
 	print("Isla tropical dibujada:")
-	GameSettings.track_layout = TrackMap.index_of("archipelago")
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/archipelago.json"))
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_MAPS + "archipelago.json"))
 	d.pieces = [
 		{"type": "tropical_island", "shape": ISLAND_SHAPE, "crowd": 1},
 		{"type": "island_split", "path": [[170, -20], [290, -20]], "width": 14},
@@ -1092,9 +1089,10 @@ func _test_tropical_island() -> void:
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
+## El mapa de prueba archipiélago (tests/maps): recorrido propio con muchas
+## islas, siempre con olas, y los bots dan la vuelta.
 func _test_archipelago() -> void:
-	print("Mapa archipiélago:")
-	GameSettings.track_layout = TrackMap.index_of("archipelago")
+	print("Mapa de prueba archipiélago:")
 	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
 	var config := RaceConfig.new()
 	config.laps = 1
@@ -1107,7 +1105,7 @@ func _test_archipelago() -> void:
 		slot.character = CharacterData.random(rng)
 		slot.difficulty = AIDifficulty.preset(level)
 		config.slots.append(slot)
-	var m: Node = load("res://main.tscn").instantiate()
+	var m := _main_on("archipelago")
 	var race := m.get_node("RaceManager") as RaceManager
 	race.config = config
 	race.catchup_enabled = false
@@ -1125,7 +1123,6 @@ func _test_archipelago() -> void:
 		track.length() > 700.0 and track.length() < 1000.0,
 		"una vuelta mide %.0f m" % track.length()
 	)
-	_check(config.laps == 1 and GameSettings.laps_for(TrackMap.index_of("archipelago")) == 3, "en el archipiélago se corren 3 vueltas")
 
 	# Ida y vuelta: posición <-> (ángulo, lateral).
 	var roundtrip := true
@@ -1208,9 +1205,10 @@ func _test_archipelago() -> void:
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
+## El mapa de prueba El Atolón (tests/maps), con tormenta: géiseres, arco de
+## roca, barco hundido, y los bots dan la vuelta.
 func _test_atoll() -> void:
-	print("Mapa el atolón (con tormenta):")
-	GameSettings.track_layout = TrackMap.index_of("atoll")
+	print("Mapa de prueba el atolón (con tormenta):")
 	GameSettings.weather = GameSettings.Weather.STORM
 	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
 	var config := RaceConfig.new()
@@ -1224,7 +1222,7 @@ func _test_atoll() -> void:
 		slot.character = CharacterData.random(rng)
 		slot.difficulty = AIDifficulty.preset(level)
 		config.slots.append(slot)
-	var m: Node = load("res://main.tscn").instantiate()
+	var m := _main_on("atoll")
 	var race := m.get_node("RaceManager") as RaceManager
 	race.config = config
 	race.catchup_enabled = false
