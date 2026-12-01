@@ -68,6 +68,9 @@ func _check_track(file: String, m: TrackMap) -> void:
 		var q: Variant = piece.blocks_track(samples)
 		if q is Vector2:
 			_fail(file, "%s tapa la pista cerca de (%d, %d)" % [_piece_name(piece.type), roundi(q.x), roundi(q.y)])
+		var problem := piece.check(track, m.half_width)
+		if problem != "":
+			_fail(file, problem)
 
 
 ## Cómo se llama una pieza en los avisos (para quien sube el mapa).

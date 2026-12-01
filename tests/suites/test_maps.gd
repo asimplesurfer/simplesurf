@@ -26,6 +26,7 @@ func run() -> void:
 	await _test_waves_narrow_river()
 	await _test_night()
 	await _test_ring_looks()
+	await _test_placed_rings()
 	await _test_archipelago()
 	await _test_atoll()
 
@@ -553,6 +554,89 @@ func _test_night() -> void:
 	await process_frame
 	GameSettings.time_of_day = saved
 	GameSettings.track_layout = TrackMap.index_of("classic")
+
+
+## Aros de nitro puestos a mano en el mapa (pieza nitro_ring): salen justo
+## donde dice el mapa, mirando hacia donde va la carrera (también en un camino
+## alternativo) y con su diseño. Los que se reparten al azar (ring_count) se
+## suman aparte y no cambian por tener aros puestos; las rocas los esquivan.
+func _test_placed_rings() -> void:
+	print("Aros de nitro puestos en el mapa:")
+	var d := {
+		"id": "test_rings", "name": "prueba", "order": 98, "laps": 1, "half_width": 16,
+		"start": {"x": 0, "z": 0, "angle": 0},
+		"path": [[250, -20], [320, -150], [250, -300], [0, -330], [-180, -250], [-200, -80]],
+		"branches": [{"from": 1, "to": 3, "path": [[440, -300], [220, -460]]}],
+		"ring_count": 0, "rock_count": 6, "pieces": [],
+	}
+	var track := TrackMap.from_dict(d.duplicate(true)).make_track() as PathTrack
+	var b: PathTrack.Branch = track.branches[0]
+	var spots := [track.position_at(1.2, 5.0), track.position_at(-2.0, -8.0), track.branch_position(b, b.length * 0.5, 3.0)]
+	var looks := ["", "arco3", "delfines1"]
+	for i in spots.size():
+		var piece := {"type": "nitro_ring", "x": spots[i].x, "z": spots[i].z}
+		if looks[i] != "":
+			piece["look"] = looks[i]
+		(d.pieces as Array).append(piece)
+	var errors := PackedStringArray()
+	var m := TrackMap.from_dict(d.duplicate(true), errors)
+	_check(errors.is_empty(), "el mapa con aros puestos se lee sin errores %s" % str(errors))
+	var again := TrackMap.from_dict(JSON.parse_string(JSON.stringify(m.to_dict())))
+	_check(again.pieces.size() == 3 and again.pieces[1].get("look") == "arco3", "los aros se guardan y se vuelven a leer igual")
+	var course := _course_for(m)
+	await process_frame
+	_check(course.rings.size() == 3, "sin aros al azar, solo los puestos (%d)" % course.rings.size())
+	var placed_ok := true
+	var facing_ok := true
+	var looks_ok := true
+	for i in mini(course.rings.size(), 3):
+		var r := course.rings[i]
+		placed_ok = placed_ok and Vector2(r.position.x - spots[i].x, r.position.z - spots[i].z).length() < 0.01
+		var loc := course.track.locate_route(r.position)
+		facing_ok = facing_ok and (-r.global_transform.basis.z).dot(course.track.tangent_on(int(loc.z), loc.x)) > 0.99
+		looks_ok = looks_ok and r.look_id == looks[i] and (r.look != null) == (looks[i] != "")
+	_check(placed_ok, "cada aro sale justo donde dice el mapa")
+	_check(facing_ok, "y mira hacia donde va la carrera (también en el camino alternativo)")
+	_check(looks_ok, "con el diseño elegido (aro celeste, arco, delfines)")
+	course.queue_free()
+	# Con aros al azar: se suman, y los del azar y las rocas quedan donde estaban.
+	var with_random: Dictionary = d.duplicate(true)
+	with_random.ring_count = 5
+	var only_random: Dictionary = with_random.duplicate(true)
+	only_random.pieces = []
+	var c1 := _course_for(TrackMap.from_dict(with_random))
+	var c2 := _course_for(TrackMap.from_dict(only_random))
+	await process_frame
+	# (5 en la pista y algunos más en el camino alternativo, según su largo.)
+	var same := c2.rings.size() > 5 and c1.rings.size() == c2.rings.size() + 3
+	for i in mini(c2.rings.size(), maxi(c1.rings.size() - 3, 0)):
+		same = same and c1.rings[i + 3].position.is_equal_approx(c2.rings[i].position)
+	_check(same, "los del azar se suman (%d) y no se mueven por tener aros puestos" % c1.rings.size())
+	var apart := true
+	for rock in c1.rocks:
+		for r in c1.rings:
+			apart = apart and Vector2(rock.position.x - r.position.x, rock.position.z - r.position.z).length() >= 10.0
+	_check(apart and c1.rocks.size() == c2.rocks.size(), "las rocas no caen encima de ningún aro (%d rocas)" % c1.rocks.size())
+	c1.queue_free()
+	c2.queue_free()
+	# El validador avisa si uno queda fuera de la pista; un diseño mal escrito es error.
+	var outside := MapPiece.create({"type": "nitro_ring", "x": 600.0, "z": 600.0})
+	var inside := MapPiece.create(d.pieces[0])
+	_check(outside.check(track, 16.0) != "" and inside.check(track, 16.0) == "", "un aro fuera de la pista es un error del mapa")
+	errors = PackedStringArray()
+	MapPiece.create({"type": "nitro_ring", "x": 0.0, "z": 0.0, "look": "arco9"}, errors)
+	_check(not errors.is_empty(), "un diseño que no existe es un error del mapa")
+	await process_frame
+
+
+## Una pista suelta (sin carrera) con el mapa `m`.
+func _course_for(m: TrackMap) -> Course:
+	var course := Course.new()
+	course.map = m
+	course.time_of_day = GameSettings.TimeOfDay.DAY
+	course.weather = GameSettings.Weather.SUNNY
+	root.add_child(course)
+	return course
 
 
 ## Prueba de diseños de los círculos de nitro (Tropical de día): delfines y

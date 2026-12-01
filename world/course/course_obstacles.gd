@@ -1,17 +1,35 @@
 class_name CourseObstacles
 extends RefCounted
-## Reparte los círculos de nitro y las rocas por la pista (con una semilla fija:
-## el mismo mapa siempre tiene los mismos obstáculos), lejos de la largada y sin
-## pegarse entre sí.
+## Pone los círculos de nitro y las rocas en la pista. Los círculos puestos a
+## mano en el mapa (piezas nitro_ring) van donde dicen; los demás (`ring_count`)
+## y las rocas se reparten al azar (con una semilla fija: el mismo mapa siempre
+## tiene los mismos obstáculos), lejos de la largada y sin pegarse entre sí.
 
 
 static func place(course: Course, ring_count: int, rock_count: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = course.layout_seed
 	var lane := course.half_width - 5.0
-	# Prueba de diseños (Tropical de día): cada círculo con uno distinto, con su
-	# cartel (ver RingLook.preview_for). Vacío: el aro celeste de siempre.
-	var looks := RingLook.preview_for(course, ring_count)
+	var spots := course.registered("nitro_ring")
+	# Prueba de diseños (Tropical de día): cada círculo sin diseño elegido, con
+	# uno distinto y su cartel (ver RingLook.preview_for). Vacío: el aro celeste.
+	var looks := RingLook.preview_for(course, ring_count + spots.size())
+
+	# Los puestos a mano: en su lugar, mirando hacia donde va la carrera ahí
+	# (en un camino alternativo, hacia donde va ese camino). No usan el azar:
+	# los que se reparten solos quedan como siempre (las rocas los esquivan).
+	for spot in spots:
+		var piece := spot as NitroRingPiece
+		var ring := NitroRing.new()
+		if piece.look != "":
+			ring.look_id = piece.look
+		else:
+			_set_look(ring, looks, course.rings.size())
+		ring.position = Vector3(piece.x, 0.0, piece.z)
+		var loc := course.track.locate_route(ring.position)
+		ring.rotation.y = course.track.heading_on(int(loc.z), loc.x)
+		course.add_child(ring)
+		course.rings.append(ring)
 
 	for i in ring_count:
 		var angle := TAU * (i + 0.5) / ring_count + rng.randf_range(-0.15, 0.15)

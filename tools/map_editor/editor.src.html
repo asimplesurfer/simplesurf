@@ -167,6 +167,7 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="island" title="Isla tropical redonda (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="16" rx="8" ry="3.5"/><path d="M12 15V8m0 0c-2-2-4-2-5-1m5 1c2-2 4-2 5-1m-5 1c-1-2-1-3.5 0-4.5"/></svg><span class="key">I</span></button>
     <hr>
     <button class="tool" data-tool="geyser" title="Géiser (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="19" rx="6" ry="2"/><path d="M12 17V6m-3 4l3-4 3 4M8 13c-1-2 0-4 1-5m7 5c1-2 0-4-1-5"/></svg><span class="key">G</span></button>
+    <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
     <button class="tool" data-tool="rock_arch" title="Arco de roca (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20V12a9 9 0 0118 0v8h-4v-8a5 5 0 00-10 0v8z"/></svg></button>
     <button class="tool" data-tool="waterfall" title="Cascada (ponela en la salida de una cueva, cruzando la pista)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4h16M7 4v12M11 4v14M15 4v12M19 4v10"/><path d="M4 20c2-1.5 4-1.5 6 0s4 1.5 6 0 3-1 4-.5"/></svg></button>
     <button class="tool" data-tool="shipwreck" title="Barco hundido (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 15h18l-3 5H6z"/><path d="M11 15V4l6 7h-6"/></svg></button>
@@ -246,7 +247,7 @@ const isClosed = (p) => DRAWN[p.type]?.closed !== false;
 const MAP_FIELDS = [
   ["name", "Nombre en el menú", "text"], ["order", "Número de mapa", "int"], ["laps", "Vueltas", "int"],
   ["half_width", "Mitad del ancho de pista (m)", "num"], ["smoothing", "Redondeo de curvas", "int"],
-  ["ring_count", "Círculos de nitro", "int"], ["rock_count", "Rocas en la pista", "int"],
+  ["ring_count", "Aros de nitro al azar", "int"], ["rock_count", "Rocas en la pista", "int"],
 ];
 
 // Mapa en el editor: los puntos son {p:[x,z], in:[dx,dz]|null, out:[dx,dz]|null}
@@ -569,6 +570,42 @@ function distToLine(p, line, closed = true) {
   for (let i = 0; i < (closed ? n : n - 1); i++) best = Math.min(best, segDist(p, line[i], line[(i + 1) % n]));
   return best;
 }
+// Lo más cerca de `w` en la pista o en un camino alternativo: {d: distancia,
+// dir: hacia dónde va la carrera ahí, s: metros desde la meta (null en un
+// camino alternativo)}. null si todavía no hay pista.
+function nearestOnTrack(w) {
+  const { line, branches } = computed();
+  let best = null;
+  const scan = (l, closed, main) => {
+    let acc = 0;
+    const n = closed ? l.length : l.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = l[i], b = l[(i + 1) % l.length], ab = sub(b, a), L = len(ab) || 1e-6;
+      const t = Math.max(0, Math.min(1, ((w[0] - a[0]) * ab[0] + (w[1] - a[1]) * ab[1]) / (L * L)));
+      const d = dist(w, add(a, mul(ab, t)));
+      if (!best || d < best.d) best = { d, dir: mul(ab, 1 / L), s: main ? acc + t * L : null };
+      acc += L;
+    }
+  };
+  if (line.length > 2) scan(line, !line.open, true);
+  branches.forEach((l) => { if (l.length > 1) scan(l, false, false); });
+  return best;
+}
+// El punto a `s` metros del principio de la línea, corrido `lateral` metros
+// hacia un costado.
+function pointAlong(l, closed, s, lateral = 0) {
+  const n = closed ? l.length : l.length - 1;
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    const a = l[i], b = l[(i + 1) % l.length], L = dist(a, b);
+    if (acc + L >= s || i === n - 1) {
+      const t = L > 0 ? Math.max(0, Math.min(1, (s - acc) / L)) : 0, dir = L > 0 ? mul(sub(b, a), 1 / L) : [1, 0];
+      return add(add(a, mul(sub(b, a), t)), mul([dir[1], -dir[0]], lateral));
+    }
+    acc += L;
+  }
+  return l[0];
+}
 function lineLength(line) { let s = 0; for (let i = 0; i < line.length; i++) s += dist(line[i], line[(i + 1) % line.length]); return s; }
 
 // ---------------------------------------------------------------------------
@@ -796,7 +833,46 @@ function ring(s, r, color, handle) {
   ctx.beginPath(); ctx.arc(s[0], s[1], r + 3, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   if (handle) { ctx.fillStyle = color; ctx.fillRect(s[0] + r + 3 - 5, s[1] - 5, 10, 10); }
 }
+// Aros de nitro: cuánto ocupa cada diseño de costado (m) y su familia.
+const RING_HALF = PIECES.nitro_ring?.looks || { "": 1.9 };
+const ringFamily = (look) => (!look ? "aro" : look.startsWith("delfines") ? "delfines" : look.startsWith("arco") ? "arco" : "aro");
+const ringName = (look) => (PIECES.nitro_ring?.params.find((q) => q[0] === "look")?.[4] || []).find((o) => o[0] === (look || ""))?.[1] || "Aro celeste";
+// Visto desde arriba, de frente a la carrera: una raya que cruza la pista del
+// ancho del diseño (el aro, el salto de los delfines o el arco con sus patas)
+// y un punto celeste en el medio, por donde se pasa.
+function drawNitroRing(p, C, on) {
+  const s = toScreen([p.x, p.z]);
+  const near = nearestOnTrack([p.x, p.z]);
+  const dir = near?.dir || [1, 0];
+  const fam = ringFamily(p.look);
+  const half = Math.max((RING_HALF[p.look || ""] ?? 1.9) * cam.zoom, fam === "aro" ? 6 : 9);
+  const a = [s[0] - dir[1] * half, s[1] + dir[0] * half], b = [s[0] + dir[1] * half, s[1] - dir[0] * half];
+  ctx.lineCap = "round";
+  if (fam === "arco") {
+    ctx.strokeStyle = "#a9835f"; ctx.lineWidth = Math.max(3, 1.4 * cam.zoom);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    const r = Math.max(3.5, 1.3 * cam.zoom);
+    for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.fillStyle = "#7a5b40"; ctx.fill(); }
+  } else if (fam === "delfines") {
+    // El salto, de costado a costado (un poco curvo) con el chapuzón en cada punta.
+    const bow = [s[0] + dir[0] * half * 0.35, s[1] + dir[1] * half * 0.35];
+    ctx.strokeStyle = "#c8dcef"; ctx.lineWidth = Math.max(2.5, 0.7 * cam.zoom);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(bow[0], bow[1], b[0], b[1]); ctx.stroke();
+    for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], 2.5, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill(); }
+  } else {
+    ctx.strokeStyle = "#40e6ff"; ctx.lineWidth = Math.max(3, 0.5 * cam.zoom);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fillStyle = "#40e6ff"; ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.lineWidth = 1.5; ctx.stroke();
+  if (on || cam.zoom > 3) {
+    ctx.fillStyle = "#fff"; ctx.font = "600 11px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(ringName(p.look).toLowerCase(), s[0], s[1] - half - 8); ctx.textAlign = "start";
+  }
+  if (on) ring(s, half, C.sel, false);
+}
 function drawPiece(p, C, on) {
+  if (p.type === "nitro_ring") return drawNitroRing(p, C, on);
   const s = toScreen([p.x, p.z]);
   if (p.type === "geyser") {
     const r = Math.max(5, GEYSER_RADIUS * cam.zoom);
@@ -2196,7 +2272,8 @@ function hitTest(s) {
   for (let i = map.pieces.length - 1; i >= 0; i--) {
     const p = map.pieces[i];
     if (!("x" in p)) continue;
-    const r = p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12 : GEYSER_RADIUS + 2;
+    const r = p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12
+      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look || ""] ?? 0) : GEYSER_RADIUS + 2;
     if (dist(w, [p.x, p.z]) < Math.max(r, 9 / cam.zoom)) return { kind: "piece", i };
   }
   const { shapes, line } = computed();
@@ -2260,6 +2337,7 @@ function onDown(e) {
     else {
       const p = { type: tool, x: w[0], z: w[1] };
       map.pieces.push(p); sel = { kind: "piece", i: map.pieces.length - 1 };
+      if (tool === "nitro_ring" && map.ring_count > 0) toast(`Además el juego reparte ${map.ring_count} aros al azar. En el panel Mapa podés pasarlos al mapa para moverlos.`);
     }
     commit(); refreshPanel(); setTool("select");
     drag = { kind: "move", start: w, moved: false, orig: JSON.parse(JSON.stringify(map.pieces[sel.i])) };
@@ -2696,7 +2774,7 @@ window.addEventListener("keydown", (e) => {
   if (mod && isV) { e.preventDefault(); pasteClipboard(mouseWorld); return; }
   if (mod && isD) { e.preventDefault(); if (copySelection()) pasteClipboard(null); return; }
   if (selectedShape() && (k === "q" || k === "e")) { rotateSelection(k === "q" ? -15 : 15); return; }
-  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", o: "border", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser" };
+  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", o: "border", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser", n: "nitro_ring" };
   if (map_[k]) setTool(map_[k]);
   if (k === "f") fit();
   if (k === "+" || k === "=") zoomAt([W / 2, H / 2], 1.25);
@@ -2762,6 +2840,7 @@ function refreshPanel() {
     for (const [k, label, kind] of MAP_FIELDS) {
       if (k === "smoothing" && !map.path.length) continue;
       box.append(field(label, kind, map[k], (v) => { map[k] = v; if (k === "name" && !lockedId()) map.id = slug(v); }, { id: k }));
+      if (k === "ring_count") ringsNote(box);
     }
     if (!map.path.length && map.ring) box.append(field("Radio del anillo (m)", "num", map.ring_radius, (v) => (map.ring_radius = v), { id: "ring_radius" }));
     // Todas las guirnaldas a la vez: cuántos cables lleva cada una.
@@ -2866,6 +2945,12 @@ function refreshPanel() {
       }));
       box.append(row);
     }
+    if (p.type === "nitro_ring") {
+      box.append(note(ringFamily(p.look) === "arco"
+        ? "En el juego: pasar por el medio del arco carga nitro y da un empujón; chocar las patas o el techo tira de la tabla. Mira solo hacia donde va la carrera."
+        : "En el juego: pasar por el medio carga nitro y da un empujón. Mira solo hacia donde va la carrera."));
+      if (map.id === "tropical" && !p.look) box.append(note("En Tropical de día los aros celestes salen con un diseño al azar y su cartel (la prueba de diseños)."));
+    }
     if (p.type === "tropical_island") box.append(note("Arena en toda la figura y selva adentro. Del lado que da a la pista va más tupida; atrás, más rala. Se choca como una isla."));
     if (DRAWN[p.type]?.closed) {
       const rr = document.createElement("div"); rr.className = "row";
@@ -2889,6 +2974,54 @@ function refreshPanel() {
   }
   refreshReview();
   updateButtons();
+}
+// Aros de nitro en el panel del mapa: cuántos hay puestos y, si el juego
+// reparte otros al azar, el botón para pasarlos al mapa.
+function ringsNote(box) {
+  const placed = map.pieces.filter((p) => p.type === "nitro_ring").length;
+  const line = computed().line;
+  if (map.ring_count > 0) {
+    box.append(note(`El juego reparte ${map.ring_count} aros al azar por la pista (acá no se ven)${placed ? `, además de los ${placed} puestos en el mapa` : ""}. Pasalos al mapa para ver dónde va cada uno y moverlos.`));
+    if (line.length > 2 && !line.open) box.append(btn("Pasar los aros al mapa", ringsToMap, true));
+  } else {
+    box.append(note(placed
+      ? `${placed} ${placed === 1 ? "aro puesto" : "aros puestos"} en el mapa: siempre salen ahí. Arrastralos para moverlos; con Aro de nitro (N) agregás más.`
+      : "No hay aros de nitro. Ponelos con la herramienta Aro de nitro (N)."));
+  }
+}
+// Pasa los aros que el juego reparte al azar al mapa, uno por uno, para
+// moverlos. Los reparte parecido al juego (CourseObstacles.place): parejos por
+// la vuelta, lejos de la largada, de un costado o del otro, y en los caminos
+// alternativos según su largo. Desde ahí el juego ya no reparte ninguno.
+function ringsToMap() {
+  const { line, branches } = computed();
+  if (line.length < 3 || line.open) { toast("Primero cerrá la pista."); return; }
+  let seed = 42;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const range = (a, b) => a + (b - a) * rnd();
+  const lane = Math.max(map.half_width - 5, 0), total = lineLength(line), n = map.ring_count;
+  const put = (q) => map.pieces.push({ type: "nitro_ring", x: round(q[0]), z: round(q[1]) });
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    let a = (2 * Math.PI * (i + 0.5)) / n + range(-0.15, 0.15);
+    a = a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+    // Lejos de la largada (Course.in_start_zone).
+    if (a > -0.12 && a < 0.45) a += 0.6;
+    put(pointAlong(line, true, ((((a / (2 * Math.PI)) % 1) + 1) % 1) * total, range(-lane, lane))); count++;
+  }
+  for (const bl of branches) {
+    if (bl.length < 2) continue;
+    const bLen = openLength(bl), k = Math.round((n * bLen) / total);
+    for (let i = 0; i < k; i++) { put(pointAlong(bl, false, (bLen * (i + 0.5)) / k + range(-6, 6), range(-lane, lane))); count++; }
+  }
+  map.ring_count = 0;
+  commit(); refreshPanel();
+  toast(`Listo: ${count} aros en el mapa. Arrastralos para moverlos; siempre van a salir ahí.`);
 }
 // Valor automático de un parámetro (el juego lo decide si el mapa no lo dice):
 // el que va a tener ahora, o null si el mapa ya lo dice.
@@ -2951,6 +3084,19 @@ function review() {
       if (p.type === "rock_formation" && shapes[i]?.length >= 3 && rockTouchesTrack(shapes[i], line) && (p.ceiling ?? 12) < 7)
         out.push(["warn", "Una cueva tiene el techo muy bajo (menos de 7 m): la cámara puede quedar dentro de la roca."]);
     });
+    // Aros de nitro: sobre la pista, los arcos entre las corcheras y ninguno en la largada.
+    let ringsOut = 0, archesWide = 0, ringsStart = 0;
+    const total = lineLength(line);
+    for (const p of map.pieces) {
+      if (p.type !== "nitro_ring") continue;
+      const near = nearestOnTrack([p.x, p.z]);
+      if (!near || near.d > map.half_width) { ringsOut++; continue; }
+      if (ringFamily(p.look) === "arco" && near.d + (RING_HALF[p.look] ?? 0) > map.half_width + 1) archesWide++;
+      if (near.s !== null && (near.s < 0.0716 * total || near.s > total * (1 - 0.019))) ringsStart++;
+    }
+    if (ringsOut) out.push(["bad", ringsOut === 1 ? "Hay un aro de nitro fuera de la pista: arrastralo adentro de las corcheras." : `Hay ${ringsOut} aros de nitro fuera de la pista: arrastralos adentro de las corcheras.`]);
+    if (archesWide) out.push(["warn", archesWide === 1 ? "Un arco de nitro se sale de las corcheras: corrélo más al medio de la pista o elegí uno más angosto." : `${archesWide} arcos de nitro se salen de las corcheras: corrélos más al medio de la pista o elegí uno más angosto.`]);
+    if (ringsStart) out.push(["warn", ringsStart === 1 ? "Hay un aro de nitro en la largada: los surfistas arrancan justo ahí." : `Hay ${ringsStart} aros de nitro en la largada: los surfistas arrancan justo ahí.`]);
     // Curvas demasiado cerradas (radio chico en la pista final).
     let tight = 0;
     for (let i = 0; i < line.length; i += 2) {
@@ -2994,7 +3140,7 @@ function refreshReview() {
   const geysers = map.pieces.filter((p) => p.type === "geyser").length;
   const caves = map.pieces.filter((p, i) => p.type === "rock_formation" && computed().line.length > 2 && computed().shapes[i]?.length >= 3 && rockTouchesTrack(computed().shapes[i], computed().line)).length;
   $("stats").innerHTML = "";
-  for (const [v, l] of [[Math.round(length), "m por vuelta"], [map.pieces.filter((p) => p.type === "tropical_island").length, "islas"], [caves, caves === 1 ? "cueva" : "cuevas"], [map.laps, "vueltas"], [map.path.length, "puntos"], [geysers, "géiseres"]]) {
+  for (const [v, l] of [[Math.round(length), "m por vuelta"], [map.pieces.filter((p) => p.type === "tropical_island").length, "islas"], [caves, caves === 1 ? "cueva" : "cuevas"], [map.laps, "vueltas"], [map.path.length, "puntos"], [geysers, "géiseres"], [map.pieces.filter((p) => p.type === "nitro_ring").length + map.ring_count, "aros"]]) {
     const d = document.createElement("div"); d.className = "stat";
     const b = document.createElement("b"); b.textContent = v; const sp = document.createElement("span"); sp.textContent = l;
     d.append(b, sp); $("stats").append(d);
