@@ -82,6 +82,9 @@ func to_dict() -> Dictionary:
 ##   agua apaga las olas grandes cerca de la orilla, y las olas no salen ahí).
 ##   Si rodea agua, además outlines() -> Array[PackedVector2Array]: el borde de
 ##   afuera y los de sus agujeros (ver LandRegion).
+## - "calm": zona sin olas; tiene que tener outline() -> PackedVector2Array y
+##   `fade` (m antes del borde en los que se achican las olas que llegan). Ver
+##   CalmZonePiece.
 ## Una pieza también puede mirar las otras en course.pieces (así una isla
 ## tropical encuentra los cortes que la dividen) y sumar piezas nuevas ahí.
 func prepare(_course: Course) -> void:
