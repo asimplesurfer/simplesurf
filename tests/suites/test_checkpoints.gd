@@ -1,0 +1,181 @@
+extends "res://tests/test_base.gd"
+## Puntos de control (CheckpointPiece): en un ocho, cortar por el cruce no
+## cuenta la vuelta; la vuelta completa, pasando por todos, sí. Se pasan por
+## cualquier parte del ancho de la pista y solo se ve la luz del próximo (la
+## guía), con los metros que faltan.
+
+## Un ocho (como el "Ocho" del editor): la pista se cruza en el medio. Sin
+## controles, el lazo de arriba solo (la mitad) contaba como una vuelta.
+const EIGHT := {
+	"id": "test_eight", "name": "ocho", "order": 97, "laps": 2, "half_width": 15, "smoothing": 20,
+	"start": {"x": 14.248, "z": -170.253, "angle": 0.2, "back": 40, "front": 37},
+	"path": [[90.001, -75.367], [-70.924, 47.549], [22.353, 129.287], [110.719, 56.769], [-67.713, -86.605]],
+	"ring_count": 0, "rock_count": 0, "pieces": [],
+}
+## Arriba a la derecha (antes del cruce) y abajo (el lazo que se cortaba).
+const GATES := [[90.001, -75.367], [22.353, 129.287]]
+
+var _missed: Array[int] = []
+var _passed: Array[int] = []
+
+
+func run() -> void:
+	_test_rules()
+	await _test_figure_eight()
+
+
+func _map(with_gates: bool) -> TrackMap:
+	var d: Dictionary = EIGHT.duplicate(true)
+	if with_gates:
+		for g in GATES:
+			(d.pieces as Array).append({"type": "checkpoint", "x": g[0], "z": g[1]})
+	var errors := PackedStringArray()
+	var m := TrackMap.from_dict(d, errors)
+	_check(errors.is_empty(), "el ocho se lee sin errores %s" % str(errors))
+	return m
+
+
+## Dónde se puede poner un control (lo mismo que revisa el validador).
+func _test_rules() -> void:
+	print("Puntos de control: dónde van")
+	var track := _map(false).make_track() as PathTrack
+	var ok := MapPiece.create({"type": "checkpoint", "x": GATES[1][0], "z": GATES[1][1]})
+	_check(ok.check(track, 15.0) == "", "sobre la pista, en un solo tramo, está bien")
+	# El cruce del ocho: la línea tocaría el otro tramo.
+	var crossing := _crossing(track)
+	var at_cross := MapPiece.create({"type": "checkpoint", "x": crossing.x, "z": crossing.y})
+	_check(at_cross.check(track, 15.0).contains("cruce"), "en el cruce, no (%s)" % at_cross.check(track, 15.0))
+	var outside := MapPiece.create({"type": "checkpoint", "x": 400.0, "z": 400.0})
+	_check(outside.check(track, 15.0).contains("fuera"), "fuera de la pista, no")
+	# En un tramo con caminos alternativos, no (el que va por el otro no lo pasa).
+	var forked := TrackMap.from_dict({
+		"id": "test_fork", "name": "prueba", "order": 96, "laps": 1, "half_width": 16,
+		"start": {"x": 0, "z": 0, "angle": 0},
+		"path": [[250, -20], [320, -150], [250, -300], [0, -330], [-180, -250], [-200, -80]],
+		"branches": [{"from": 1, "to": 3, "path": [[440, -300], [220, -460]]}],
+	}).make_track() as PathTrack
+	var b := forked.branches[0]
+	var mid := forked.position_at(((b.s_from + b.s_to) * 0.5) / forked.length() * TAU)
+	var on_main := MapPiece.create({"type": "checkpoint", "x": mid.x, "z": mid.z})
+	var on_branch_p := forked.branch_position(b, b.length * 0.5)
+	var on_branch := MapPiece.create({"type": "checkpoint", "x": on_branch_p.x, "z": on_branch_p.z})
+	_check(on_main.check(forked, 16.0).contains("alternativos") and on_branch.check(forked, 16.0) != "",
+		"en un tramo con caminos alternativos, no")
+
+
+## Donde la pista del ocho se cruza consigo misma.
+func _crossing(track: PathTrack) -> Vector2:
+	var pts := track.points
+	var n := pts.size()
+	for i in n:
+		for j in range(i + 20, n - 20):
+			var hit: Variant = Geometry2D.segment_intersects_segment(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n])
+			if hit != null:
+				return hit
+	return Vector2.ZERO
+
+
+## Los índices de las muestras de la pista donde está el cruce (ida y vuelta).
+func _crossing_samples(track: PathTrack) -> Vector2i:
+	var pts := track.points
+	var n := pts.size()
+	for i in n:
+		for j in range(i + 20, n - 20):
+			if Geometry2D.segment_intersects_segment(pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]) != null:
+				return Vector2i(i, j)
+	return Vector2i(-1, -1)
+
+
+func _start(m: TrackMap) -> void:
+	_main = load("res://main.tscn").instantiate()
+	(_main.get_node("Course") as Course).map = m
+	root.add_child(_main)
+	await process_frame
+	await process_frame
+	_race = _main.get_node("RaceManager") as RaceManager
+	_course = _main.get_node("Course") as Course
+	_water = _main.get_node("Water") as Water
+	_rider = _race.humans()[0]
+	# Las vueltas de este mapa (la partida trae las del mapa del menú).
+	_race.config.laps = m.laps
+	_course.hazards_enabled = false
+	_race.skip_countdown()
+	_missed.clear()
+	_passed.clear()
+	_race.checkpoint_missed.connect(func(r: Rider, number: int) -> void:
+		if r == _rider:
+			_missed.append(number))
+	_race.checkpoint_passed.connect(func(r: Rider, number: int, _count: int) -> void:
+		if r == _rider:
+			_passed.append(number))
+	await process_frame
+
+
+## Lleva al surfista por estas muestras de la pista, una por cuadro (corrido
+## `lateral` metros: los controles se pasan por cualquier parte del ancho).
+func _ride(samples: Array, lateral: float = 0.0) -> void:
+	var track := _course.track as PathTrack
+	for i in samples:
+		var k := posmod(int(i), track.points.size())
+		var p := track.points[k]
+		var q := track.points[(k + 1) % track.points.size()]
+		var side := (q - p).normalized().orthogonal() * lateral
+		_teleport(Vector3(p.x + side.x, 0.0, p.y + side.y))
+		await process_frame
+
+
+func _test_figure_eight() -> void:
+	print("Puntos de control en un ocho:")
+	var hud: Hud = null
+	# Sin controles: el atajo por el cruce cuenta como vuelta (el problema).
+	await _start(_map(false))
+	var track := _course.track as PathTrack
+	var n := track.points.size()
+	var cross := _crossing_samples(track)
+	var shortcut := range(0, cross.x + 1) + range(cross.y + 1, n) + range(0, 12)
+	await _ride(shortcut)
+	_check(_race.lap_of(_rider) == 2, "sin controles, el lazo de arriba solo cuenta como vuelta (el problema; vuelta %d)" % _race.lap_of(_rider))
+	_main.queue_free()
+	await process_frame
+
+	# Con controles: el mismo atajo no cuenta y avisa cuál falta.
+	await _start(_map(true))
+	var gates := CheckpointPiece.ordered(_course)
+	_check(gates.size() == 2 and gates[0].spot() == Vector2(GATES[0][0], GATES[0][1]),
+		"los controles van en el orden de la carrera (desde la meta)")
+	_check(gates[0].is_guide(0) and not gates[1].is_guide(0),
+		"al largar se ve solo la luz del primero (la del otro no)")
+	var far := gates[0].meters_text(0)
+	await _ride(range(0, 30))
+	var near := gates[0].meters_text(0)
+	_check(far.ends_with(" m") and near.ends_with(" m") and int(near.to_int()) < int(far.to_int()),
+		"con los metros que faltan, que bajan al acercarse (%s, %s)" % [far, near])
+	var shown := 0
+	for node in _course.find_children("*", "Label3D", true, false):
+		if node.visible and (node as Label3D).text.is_valid_int():
+			shown += 1
+	_check(shown == 0, "sin números de orden en los controles")
+	for h in _main.find_children("*", "Hud", true, false):
+		if (h as Hud).rider == _rider:
+			hud = h
+	await _ride(range(30, cross.x + 1), 9.0)
+	_check(_passed == [1], "el primero se pasa por un costado de la pista, sin tocar la luz")
+	_check(gates[1].is_guide(0) and not gates[0].is_guide(0), "pasado, la luz pasa al próximo")
+	var at_gate := gates[1].track_angle()
+	await _ride(range(cross.y + 1, n) + range(0, 12))
+	_check(_race.lap_of(_rider) == 1, "con controles, cortar por el cruce no cuenta la vuelta (vuelta %d)" % _race.lap_of(_rider))
+	_check(_race.progress_of(_rider) <= at_gate + 0.0001, "ni adelanta más allá del control que le falta")
+	_check(_missed == [2], "al llegar a la meta avisa que falta uno (%s)" % str(_missed))
+	_check(hud != null and hud._center_label.text == "¡Te falta un control!", "y se ve en el HUD")
+	_check(gates[1].is_guide(0), "y la luz sigue marcando el que falta")
+	# La vuelta completa (ya había pasado el 1): pasa el 2 y la meta la cuenta.
+	await _ride(range(12, n) + range(0, 12), -9.0)
+	_check(_passed == [1, 2], "en el lazo de abajo pasa el control 2 (%s)" % str(_passed))
+	_check(_race.lap_of(_rider) == 2, "y la meta cuenta la vuelta (vuelta %d)" % _race.lap_of(_rider))
+	_check(gates[0].is_guide(0) and not gates[1].is_guide(0), "en la vuelta nueva, la luz vuelve al primero")
+	# Otra vuelta completa, por el medio: termina la carrera.
+	await _ride(range(12, n) + range(0, 12))
+	_check(_race.finished(_rider), "con todas las vueltas completas, llega a la meta")
+	_check(not gates[0].is_guide(0) and not gates[1].is_guide(0), "al llegar, no queda ninguna guía prendida")
+	_main.queue_free()
+	await process_frame

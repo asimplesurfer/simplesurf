@@ -18,6 +18,7 @@ const SUITES := [
 	"res://tests/suites/test_memory.gd",
 	"res://tests/suites/test_maps.gd",
 	"res://tests/suites/test_branches.gd",
+	"res://tests/suites/test_checkpoints.gd",
 	"res://tests/suites/test_explore.gd",
 	"res://tests/suites/test_sandbox.gd",
 	"res://tests/suites/test_time_trial.gd",
