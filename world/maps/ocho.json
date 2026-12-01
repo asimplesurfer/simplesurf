@@ -4,6 +4,7 @@
 	"name": "Ocho simétrico",
 	"order": 7,
 	"laps": 8,
+	"max_bots": 7,
 	"path": [
 		[41.076,-46.329],
 		[-1.516,0.049],

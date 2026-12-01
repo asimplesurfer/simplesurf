@@ -44,6 +44,11 @@ const GRID_ROW_GAP := 7.0
 ## La meta con puntos de control: cuánto más allá de las corcheras se cuenta
 ## que la cruzó (m).
 const FINISH_REACH_MARGIN := 3.0
+## Con puntos de control (ver _segment_angle): cuánto de más se busca en cada
+## punta del tramo (m) y cuánto antes de la meta se puede estar al largar (la
+## grilla, en ángulo de la vuelta).
+const SEGMENT_MARGIN := 20.0
+const START_SLACK := 0.5
 
 @export var countdown_time: float = 3.0
 @export var course_path: NodePath
@@ -326,8 +331,31 @@ func _gated_progress(r: Rider, d: float) -> float:
 	_laps_done[r] = done
 	if changed:
 		_update_guides()
-	var limit := done * TAU + (_gates[k].track_angle() if k < _gates.size() else TAU - 0.0001)
-	return minf(raw, limit)
+	return done * TAU + _segment_angle(r, k, done)
+
+
+## Dónde va `r` dentro del tramo de la vuelta que le toca (del último control
+## que pasó, o la meta, al próximo, o la meta), en ángulo de la vuelta. Se
+## busca solo en ese tramo: en un cruce (un ocho) la pista pasa dos veces por
+## el mismo lugar y el lugar más cercano de toda la pista a veces era la otra
+## pasada (el avance caía media vuelta y la posición saltaba). Nunca pasa del
+## próximo control (el que corta camino no adelanta) ni, en la vuelta, vuelve
+## antes del último que pasó (así la vuelta no cambia de número para atrás);
+## al largar puede estar un poco antes de la meta (la grilla).
+func _segment_angle(r: Rider, k: int, done: int) -> float:
+	var from := _gates[k - 1].track_angle() if k > 0 else 0.0
+	var to := _gates[k].track_angle() if k < _gates.size() else TAU - 0.0001
+	var a := course.track.locate_between(r.global_position, from, to, SEGMENT_MARGIN).x
+	# La vuelta del ángulo (a, a ± TAU) que cae en el tramo o más cerca de él.
+	var best := a
+	var best_gap := INF
+	for c in [a - TAU, a, a + TAU]:
+		var gap := 0.0 if c >= from and c <= to else minf(absf(c - from), absf(c - to))
+		if gap < best_gap:
+			best_gap = gap
+			best = c
+	var low := from - START_SLACK if k == 0 and done == 0 else from
+	return clampf(best, low, to)
 
 
 ## El próximo control de cada uno, para el HUD (0 si no hay controles; el

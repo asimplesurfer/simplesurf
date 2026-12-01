@@ -199,6 +199,22 @@ func _test_figure_eight() -> void:
 	_main.queue_free()
 	await process_frame
 
+	# El avance (de él sale la posición) nunca cae al pasar el cruce: antes, en
+	# el cruce, el lugar más cercano a veces era la otra pasada y el avance caía
+	# media vuelta (la posición saltaba).
+	await _start(_map(true, EIGHT_GATES))
+	var last := _race.progress_of(_rider)
+	var worst := 0.0
+	for k in n + 12:
+		await _ride([k])
+		var now := _race.progress_of(_rider)
+		worst = minf(worst, now - last)
+		last = now
+	_check(worst > -0.001 and _race.lap_of(_rider) == 2,
+		"yendo por el camino, el avance nunca cae al pasar el cruce (caída mayor: %.3f vueltas)" % (worst / TAU))
+	_main.queue_free()
+	await process_frame
+
 	# Con los del Ocho (dos en el cruce): solo cuenta el que te toca. Cortando
 	# por el cruce pasa el 1 y el 2 (el cruce, bajando), sube por el otro tramo
 	# y pasa por el 7 y la meta: el 7 no le toca (le toca el 3) y no cuenta.

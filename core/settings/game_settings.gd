@@ -88,8 +88,8 @@ static func load_settings() -> void:
 		weather = clampi(int(cfg.get_value("gameplay", "weather", Weather.SUNNY)), 0, WEATHER_NAMES.size() - 1) as Weather
 		time_of_day = clampi(int(cfg.get_value("gameplay", "time_of_day", TimeOfDay.DAY)), 0, TIME_NAMES.size() - 1) as TimeOfDay
 		wave_mode = clampi(int(cfg.get_value("gameplay", "wave_mode", WaveMode.SURGES)), 0, 1) as WaveMode
-		bot_count = clampi(int(cfg.get_value("gameplay", "bot_count", 1)), 0, 3)
-		bot_level = clampi(int(cfg.get_value("gameplay", "bot_level", 1)), 0, AIDifficulty.NAMES.size() - 1)
+		bot_count = clampi(int(cfg.get_value("gameplay", "bot_count", 1)), 0, TrackMap.MAX_BOTS)
+		bot_level = clampi(int(cfg.get_value("gameplay", "bot_level", 1)), 0, AIDifficulty.MIXED)
 		trick_map = clampi(int(cfg.get_value("tricks", "map", 0)), 0, TrickWorld.MAPS.size() - 1)
 		trick_time = clampi(int(cfg.get_value("tricks", "time", 1)), 0, TRICK_TIMES.size() - 1)
 		music_choice = clampi(int(cfg.get_value("audio", "music", MUSIC_SHUFFLE)), 0, MUSIC_SHUFFLE)
@@ -195,4 +195,9 @@ static func trick_seconds() -> int:
 
 static func laps_for(layout: int) -> int:
 	return TrackMap.for_layout(layout).laps
+
+
+## Cuántos bots se pueden poner en ese mapa como máximo.
+static func max_bots_for(layout: int) -> int:
+	return TrackMap.for_layout(layout).max_bots
 
