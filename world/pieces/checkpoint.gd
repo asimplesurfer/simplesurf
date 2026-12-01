@@ -45,9 +45,19 @@ const COLORS := {
 	GameSettings.TimeOfDay.SUNSET: Color(0.18, 1.0, 0.78),
 	GameSettings.TimeOfDay.NIGHT: Color(1.0, 0.66, 0.16),
 }
-## Los metros que faltan: a qué altura (m sobre el agua). Se ven siempre del
-## mismo tamaño en pantalla, chicos.
+## Los metros que faltan: a qué altura (m sobre el agua) y cuánto se ven. Se
+## ven siempre del mismo tamaño en pantalla, chicos.
 const LABEL_HEIGHT := 7.0
+const LABEL_ALPHA := 0.95
+## Cómo aparece y desaparece la luz: cuánto tarda en crecer desde el agua (s),
+## cuánto en irse al pasar el control (s), qué tan fina queda (parte del
+## ancho), cuánto sube (m) y qué tan fuerte es el destello del principio. Se
+## afina en vez de abrirse: abierta tapaba la vista justo al pasar.
+const SHOW_TIME := 0.5
+const PASS_TIME := 0.6
+const PASS_THIN := 0.12
+const PASS_RISE := 10.0
+const PASS_FLASH := 1.6
 const BEAM_SHADER := preload("res://world/shaders/checkpoint_beam.gdshader")
 
 ## Dónde va la luz (sobre la pista). La línea que hay que cruzar atraviesa la
@@ -64,8 +74,8 @@ var _reach := 0.0
 var _angle := 0.0
 var _root: Node3D
 var _color: Color = COLORS[GameSettings.TimeOfDay.DAY]
-## La guía de cada pantalla (vista 0 a 3): {"beam", "label"} (se crea la
-## primera vez que hace falta).
+## La guía de cada pantalla (vista 0 a 3): {pivot, beam, label, mat, on,
+## tween} (se crea la primera vez que hace falta; ver _make_guide).
 var _guides: Dictionary = {}
 
 
@@ -156,8 +166,7 @@ func color() -> Color:
 func set_color(c: Color) -> void:
 	_color = c
 	for view in _guides:
-		var mat := ((_guides[view].beam as MeshInstance3D).mesh as CylinderMesh).material as ShaderMaterial
-		mat.set_shader_parameter("color", c)
+		(_guides[view].mat as ShaderMaterial).set_shader_parameter("color", c)
 
 
 ## Dónde está la luz, vista desde arriba.
@@ -197,40 +206,100 @@ static func gate_crossed(center: Vector2, dir: Vector2, reach: float, from: Vect
 
 
 ## Prende o apaga la guía (la luz y los metros) en la pantalla `view` (0 a 3):
-## se ve solo ahí (ver Water.camera_cull_mask).
+## se ve solo ahí (ver Water.camera_cull_mask). No es de golpe: al prenderse
+## la luz crece desde el agua y al apagarse (al pasar el control) da un
+## destello, se afina y sube mientras se desvanece (ver `_show` y `_pass`).
 func set_guide(view: int, on: bool) -> void:
 	if _root == null or view < 0:
 		return
 	if on and not _guides.has(view):
-		var layer := 1 << (Water.FOLLOWER_LAYER_BASE + view)
-		var beam := _beam()
-		beam.name = "Beam%d" % (view + 1)
-		beam.layers = layer
-		_root.add_child(beam)
-		var label := Label3D.new()
-		label.name = "Meters%d" % (view + 1)
-		label.layers = layer
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.fixed_size = true
-		label.font_size = 56
-		label.outline_size = 12
-		label.pixel_size = 0.0006
-		label.modulate = Color(1.0, 1.0, 1.0, 0.95)
-		label.outline_modulate = Color(0.0, 0.0, 0.0, 0.55)
-		# Por delante de la luz (las dos son transparentes).
-		label.render_priority = 10
-		label.outline_render_priority = 9
-		label.position = Vector3(0.0, LABEL_HEIGHT, 0.0)
-		# (Sin letra propia: usa la del juego, que GameFont pone por defecto.)
-		_root.add_child(label)
-		_guides[view] = {"beam": beam, "label": label}
-	if _guides.has(view):
-		(_guides[view].beam as MeshInstance3D).visible = on
-		(_guides[view].label as Label3D).visible = on
+		_guides[view] = _make_guide(view)
+	if not _guides.has(view):
+		return
+	var g: Dictionary = _guides[view]
+	if bool(g.on) == on:
+		return
+	g.on = on
+	if g.tween and (g.tween as Tween).is_valid():
+		(g.tween as Tween).kill()
+	g.tween = _show(g) if on else _pass(g)
 
 
+## true si la guía de esa pantalla está prendida (aunque se esté apagando).
 func is_guide(view: int) -> bool:
-	return _guides.has(view) and (_guides[view].beam as MeshInstance3D).visible
+	return _guides.has(view) and bool(_guides[view].on)
+
+
+## La guía de una pantalla: la luz (colgada de un pivote al nivel del agua,
+## así crece desde abajo) y los metros. Empieza apagada.
+func _make_guide(view: int) -> Dictionary:
+	var layer := 1 << (Water.FOLLOWER_LAYER_BASE + view)
+	var pivot := Node3D.new()
+	pivot.name = "Guide%d" % (view + 1)
+	pivot.position.y = -1.0
+	_root.add_child(pivot)
+	var beam := _beam()
+	beam.name = "Beam"
+	beam.layers = layer
+	beam.position.y = BEAM_HEIGHT * 0.5
+	pivot.add_child(beam)
+	var label := Label3D.new()
+	label.name = "Meters%d" % (view + 1)
+	label.layers = layer
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.fixed_size = true
+	label.font_size = 56
+	label.outline_size = 12
+	label.pixel_size = 0.0006
+	label.modulate = Color(1.0, 1.0, 1.0, LABEL_ALPHA)
+	label.outline_modulate = Color(0.0, 0.0, 0.0, 0.55)
+	# Por delante de la luz (las dos son transparentes).
+	label.render_priority = 10
+	label.outline_render_priority = 9
+	label.position = Vector3(0.0, LABEL_HEIGHT, 0.0)
+	# (Sin letra propia: usa la del juego, que GameFont pone por defecto.)
+	_root.add_child(label)
+	pivot.visible = false
+	label.visible = false
+	var mat := (beam.mesh as CylinderMesh).material as ShaderMaterial
+	return {"pivot": pivot, "beam": beam, "label": label, "mat": mat, "on": false, "tween": null}
+
+
+## Se prende: la luz crece desde el agua y aparecen los metros.
+func _show(g: Dictionary) -> Tween:
+	var pivot := g.pivot as Node3D
+	var label := g.label as Label3D
+	var mat := g.mat as ShaderMaterial
+	pivot.visible = true
+	label.visible = true
+	pivot.scale = Vector3(1.0, 0.02, 1.0)
+	mat.set_shader_parameter("strength", 0.0)
+	label.modulate.a = 0.0
+	var tw := _root.create_tween().set_parallel(true)
+	tw.tween_property(pivot, "scale", Vector3.ONE, SHOW_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("strength", v), 0.0, STRENGTH, SHOW_TIME)
+	tw.tween_property(label, "modulate:a", LABEL_ALPHA, SHOW_TIME)
+	return tw
+
+
+## Al pasarlo: un destello (más fuerte), la luz se afina y sube mientras se
+## desvanece; los metros se van enseguida.
+func _pass(g: Dictionary) -> Tween:
+	var pivot := g.pivot as Node3D
+	var label := g.label as Label3D
+	var mat := g.mat as ShaderMaterial
+	var low := pivot.position.y
+	var tw := _root.create_tween().set_parallel(true)
+	tw.tween_property(pivot, "scale", Vector3(PASS_THIN, 1.3, PASS_THIN), PASS_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pivot, "position:y", low + PASS_RISE, PASS_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("strength", v), STRENGTH * PASS_FLASH, 0.0, PASS_TIME).set_ease(Tween.EASE_IN)
+	tw.tween_property(label, "modulate:a", 0.0, PASS_TIME * 0.35)
+	tw.chain().tween_callback(func() -> void:
+		pivot.visible = false
+		label.visible = false
+		pivot.scale = Vector3.ONE
+		pivot.position.y = low)
+	return tw
 
 
 ## Los metros que le faltan al jugador de la pantalla `view` (de 5 en 5; de
@@ -265,7 +334,6 @@ func _beam() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position.y = BEAM_HEIGHT * 0.5 - 1.0
 	return mi
 
 

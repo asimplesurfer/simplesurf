@@ -4,11 +4,15 @@ extends SceneTree
 ## guía, el control 1, a lo lejos), llegando al control 1, pasado el 1 (la
 ## guía pasa al 2, abajo) y una de costado. Con "anim", además, una tira de
 ## cuadros del control 1 (para ver el pulso de la luz). Con "color=rrggbb",
-## la luz de ese color (para probar colores).
+## la luz de ese color (para probar colores). Con "paso", en cambio, una tira
+## de cuadros pasando el control 1 (la luz se desvanece y crece la del 2); con
+## "paso costado", vista de costado.
 ##
 ## Uso (con pantalla, o con xvfb-run):
 ##   xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 \
 ##     --resolution 1280x720 --script res://tools/shot_checkpoints.gd -- carpeta [dia|atardecer|noche] [anim] [color=rrggbb]
+## (Para "paso", con --fixed-fps 60: si no, la animación corre con el reloj y
+## sin placa de video cada cuadro tarda mucho.)
 
 const EIGHT := {
 	"id": "shot_eight", "name": "ocho", "order": 97, "laps": 3, "half_width": 15, "smoothing": 20,
@@ -65,6 +69,32 @@ func _run() -> void:
 	var first := _sample_near(track, gates[0])
 	var second := _sample_near(track, gates[1])
 
+	if args.has("paso"):
+		await _ride_to(rider, water, track, first - 8)
+		if args.has("costado"):
+			var side := Camera3D.new()
+			side.fov = 60.0
+			side.far = 900.0
+			side.cull_mask = Water.camera_cull_mask(0)
+			(m.get_node("Views") as SplitScreen).views[0].add_child(side)
+			var at := gates[0]._root.position
+			side.look_at_from_position(at + Vector3(38.0, 9.0, 14.0), at + Vector3(0.0, 10.0, 0.0))
+			side.current = true
+		var i := first - 8
+		# Con --fixed-fps 60: una foto cada 4 cuadros (2 de avance y 2 de la foto),
+		# 1/15 s.
+		for k in 14:
+			for f in 2:
+				i += 1
+				var p := track.points[posmod(i, track.points.size())]
+				rider.position = Vector3(p.x, water.height_at(p.x, p.y), p.y)
+				rider.heading = track.heading_at(float(i) / track.points.size() * TAU)
+				rider.speed = 12.0
+				await process_frame
+			await _shot(dir, "paso_%02d" % k, false)
+		print("captura: paso")
+		quit()
+		return
 	# Al largar: la guía (control 1) a lo lejos.
 	await _ride_to(rider, water, track, 4)
 	await _shot(dir, "1_largada")
