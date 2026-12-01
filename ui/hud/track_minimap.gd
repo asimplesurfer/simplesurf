@@ -3,7 +3,9 @@ extends Control
 ## Minimapa (vista desde arriba, igual que en el editor de mapas: x a la
 ## derecha, z hacia abajo), minimalista: la pista como una línea blanca finita
 ## con un contorno oscuro, un punto blanco por rival y uno amarillo para este
-## jugador.
+## jugador. Con puntos de control, el próximo de este jugador marcado grande
+## (una raya que cruza la pista, del color de su luz) y el que le sigue, más
+## tenue.
 ##
 ## La pone la HUD arriba a la derecha. Sin pista (el modo libre en mar
 ## abierto) no se ve.
@@ -12,6 +14,11 @@ const LINE := Color(1, 1, 1)
 const OUTLINE := Color(0.05, 0.13, 0.2, 0.6)
 const ME := Color(1.0, 0.84, 0.35)
 const OTHERS := Color(1, 1, 1)
+## Puntos de control: largo (px) y grosor de la raya del próximo, y cuánto se
+## ve el que le sigue.
+const GATE_LENGTH := 16.0
+const GATE_WIDTH := 4.5
+const GATE_AFTER_ALPHA := 0.45
 
 ## La HUD que lo tiene (de ahí salen el jugador y la partida).
 var hud: Hud
@@ -97,6 +104,20 @@ func _to_map(world: Vector3) -> Vector2:
 	return Vector2(world.x, world.z) * _scale + _offset
 
 
+## Un punto de control: una raya que cruza la pista, del color de su luz, con
+## un borde oscuro. `size_k`: 1 el próximo; menos, el que le sigue.
+func _draw_gate(gate: CheckpointPiece, size_k: float, alpha: float) -> void:
+	var c := gate.gate_center() * _scale + _offset
+	var d := gate.gate_direction()
+	var across := Vector2(d.y, -d.x) * GATE_LENGTH * 0.5 * size_k
+	var outline := OUTLINE
+	outline.a *= alpha
+	var col := gate.color()
+	col.a = alpha
+	draw_line(c - across, c + across, outline, GATE_WIDTH * size_k + 2.5, true)
+	draw_line(c - across, c + across, col, GATE_WIDTH * size_k, true)
+
+
 func _draw() -> void:
 	if _line.size() < 3:
 		return
@@ -108,9 +129,16 @@ func _draw() -> void:
 		draw_polyline(line, OUTLINE, 4.0, true)
 	for line in lines:
 		draw_polyline(line, LINE, 1.8, true)
-	# Rivales: puntos blancos con borde; este jugador, amarillo y un poco más grande.
 	var me: Rider = hud.rider if hud else null
 	var session := hud.session if hud else null
+	# Puntos de control: el próximo, grande; el que le sigue, tenue (primero
+	# el tenue, así el próximo queda arriba si se pisan).
+	var race := session as RaceManager
+	if race and me and is_instance_valid(me):
+		var gates := race.upcoming_checkpoints(me, 2)
+		for i in range(gates.size() - 1, -1, -1):
+			_draw_gate(gates[i], 1.0 if i == 0 else 0.6, 1.0 if i == 0 else GATE_AFTER_ALPHA)
+	# Rivales: puntos blancos con borde; este jugador, amarillo y un poco más grande.
 	if session:
 		for r in session.racers:
 			if r != me and is_instance_valid(r):

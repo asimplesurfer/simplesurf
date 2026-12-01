@@ -145,6 +145,9 @@ func _test_figure_eight() -> void:
 		"los controles van en el orden de la carrera (desde la meta)")
 	_check(gates[0].is_guide(0) and not gates[1].is_guide(0),
 		"al largar se ve solo la luz del primero (la del otro no)")
+	var next := _race.upcoming_checkpoints(_rider)
+	_check(next.size() == 2 and next[0] == gates[0] and next[1] == gates[1],
+		"el minimapa marca el próximo y el que le sigue")
 	var far := gates[0].meters_text(0)
 	await _ride(range(0, 30))
 	var near := gates[0].meters_text(0)
@@ -161,6 +164,9 @@ func _test_figure_eight() -> void:
 	await _ride(range(30, cross.x + 1), 9.0)
 	_check(_passed == [1], "el primero se pasa por un costado de la pista, sin tocar la luz")
 	_check(gates[1].is_guide(0) and not gates[0].is_guide(0), "pasado, la luz pasa al próximo")
+	next = _race.upcoming_checkpoints(_rider)
+	_check(next.size() == 2 and next[0] == gates[1] and next[1] == gates[0],
+		"y en el minimapa, el próximo es el otro y después el de la vuelta siguiente")
 	var at_gate := gates[1].track_angle()
 	await _ride(range(cross.y + 1, n) + range(0, 12))
 	_check(_race.lap_of(_rider) == 1, "con controles, cortar por el cruce no cuenta la vuelta (vuelta %d)" % _race.lap_of(_rider))
@@ -176,6 +182,7 @@ func _test_figure_eight() -> void:
 	# Otra vuelta completa, por el medio: termina la carrera.
 	await _ride(range(12, n) + range(0, 12))
 	_check(_race.finished(_rider), "con todas las vueltas completas, llega a la meta")
+	_check(_race.upcoming_checkpoints(_rider).is_empty(), "al llegar, el minimapa no marca ninguno")
 	_check(not gates[0].is_guide(0) and not gates[1].is_guide(0), "al llegar, no queda ninguna guía prendida")
 	_main.queue_free()
 	await process_frame
