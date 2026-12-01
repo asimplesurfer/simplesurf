@@ -8,7 +8,9 @@ extends RefCounted
 ## Cada círculo tiene un diseño (delfines o un arco natural; ver RingLook): el
 ## que le toca en el reparto del mapa, si entra donde cae. Uno ancho se corre
 ## hacia el medio (no se mete en la orilla); bajo un techo (cueva, techo de
-## selva) solo va uno que entre de alto. Si no, el siguiente del reparto. Uno
+## selva) solo va uno que entre de alto; donde la pista pasa dos veces (un
+## cruce, como el del ocho, o un tramo pegado a otro) no va uno que se choca
+## (un arco taparía la otra pasada). Si no, el siguiente del reparto. Uno
 ## puesto a mano no se corre: lleva el diseño que dice el mapa o, si no dice
 ## (automático), el primero del reparto que entre ahí.
 
@@ -142,7 +144,7 @@ static func _fit(course: Course, looks: Array[String], index: int, lateral: floa
 		# las paredes: se prueba más al medio).
 		for tries in [lat, lat * 0.5, 0.0]:
 			var p: Vector3 = pos_of.call(tries)
-			if height + ROOF_ROOM <= _roof_at(course, p, tries, half):
+			if height + ROOF_ROOM <= _roof_at(course, p, tries, half) and not _blocks_other_pass(course, id, p, half):
 				return [id, tries]
 	return [looks[index % looks.size()], 0.0]
 
@@ -158,9 +160,17 @@ static func _fit_at(course: Course, looks: Array[String], index: int, p: Vector3
 		var half: float = RingLook.HALF_WIDTH[id]
 		if absf(lateral) + half > course.half_width + SIDE_ROOM:
 			continue
-		if RingLook.HEIGHT[id] + ROOF_ROOM <= _roof_at(course, p, lateral, half):
+		if RingLook.HEIGHT[id] + ROOF_ROOM <= _roof_at(course, p, lateral, half) and not _blocks_other_pass(course, id, p, half):
 			return id
 	return looks[index % looks.size()]
+
+
+## true si en `p` el diseño `id` se choca y taparía otra pasada de la pista
+## (un cruce o un tramo pegado: a su alcance pasa la pista más de una vez).
+static func _blocks_other_pass(course: Course, id: String, p: Vector3, half: float) -> bool:
+	if not RingLook.design_is_solid(id):
+		return false
+	return course.track.angles_near(p, course.half_width + half).size() > 1
 
 
 ## Hasta qué altura hay lugar en p (INF a cielo abierto): el techo de una cueva
