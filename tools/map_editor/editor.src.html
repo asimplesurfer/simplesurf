@@ -165,6 +165,7 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="tropical_island" title="Isla tropical: dibujá la figura (T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 18c3-3 6-2 9-3s6-3 9-1"/><path d="M8 15V9m0 0c-2-2-4-1.5-5 0m5 0c1.5-2 3.5-2 5-.5M15 14V8m0 0c-1.5-1.8-3.5-1.5-4.5 0m4.5 0c1.5-2 3.5-1.8 4.5-.2" stroke-linecap="round"/></svg><span class="key">T</span></button>
     <button class="tool" data-tool="jungle_bank" title="Orilla de selva: dibujá la figura (J). Tierra con árboles de jungla y bambú, para los lados del río"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M7 20v-7M17 20v-9"/><path d="M7 13c-3 0-4-2-3-4s4-2 5-1c1-2 4-2 5 0s0 4-3 5H7z"/><path d="M17 11c-2 0-3-1.5-2.5-3S17 5 18 6s3 1 3 3-2 2-4 2z"/><path d="M11 20V9M11 12l-2-1M11 15l2-1"/></svg><span class="key">J</span></button>
     <button class="tool" data-tool="jungle_canopy" title="Techo de selva: dibujá la zona del río que queda bajo los árboles (no se ve el cielo y se salta más bajo)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c0-6 2-11 9-11s9 5 9 11"/><path d="M2 21h20" stroke-dasharray="2 2"/><circle cx="6" cy="8" r="3" fill="currentColor" stroke="none"/><circle cx="12" cy="5.5" r="3.4" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="3" fill="currentColor" stroke="none"/></svg></button>
+    <button class="tool" data-tool="calm_zone" title="Zona sin olas: clic pone un punto, arrastrar hace curva; cerrala tocando el primer punto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5c1.7-1.4 3.3-1.4 5 0s3.3 1.4 5 0"/><rect x="5" y="9" width="16" height="11" rx="4.5" stroke-dasharray="2.5 2.2"/><path d="M9 14.5h8"/></svg></button>
     <button class="tool" data-tool="border" title="Agregar borde: selva sola alrededor de la pista, siguiendo su forma (O). Tiene dos modos: borde de la pista o en todos lados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="6.5" width="11" height="11" rx="4.5" stroke-dasharray="2.4 2.2"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.6" cy="3.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.4" cy="4.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.8" cy="20.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.2" cy="19.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="2.6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="21.4" r="1.4" fill="currentColor" stroke="none"/></svg><span class="key">O</span></button>
     <button class="tool" data-tool="island_split" title="Dividir isla: dibujá una línea que cruce una isla tropical y queda partida en dos, con mar en el medio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c2-4 5-5 7-4v14c-3 1-6 0-7-4z"/><path d="M14 5c2-1 5 0 7 4v6c-1 4-4 5-7 4z"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg></button>
     <button class="tool" data-tool="light_string" title="Guirnalda de luces: tocá una isla tropical y después otra (de noche se prenden)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6c5 6 13 6 18 0"/><circle cx="7" cy="10" r="1.6" fill="currentColor"/><circle cx="12" cy="11.5" r="1.6" fill="currentColor"/><circle cx="17" cy="10" r="1.6" fill="currentColor"/><path d="M3 4v16M21 4v16"/></svg></button>
@@ -746,6 +747,7 @@ function draw() {
     const on = sel?.kind === "piece" && sel.i === i;
     if (p.type === "rock_formation") drawRock(p, shapes[i], line, C, on);
     else if (p.type === "light_string") drawLights(p, C, on);
+    else if (p.type === "calm_zone") drawCalm(p, shapes[i], C, on);
     else if (p.type === "tropical_island" || p.type === "island_split" || p.type === "jungle_bank") return; // ya dibujadas
     else if (DRAWN[p.type]) drawShapeGeneric(p, shapes[i], C, on);
     else if (p.a && p.b) drawTwoGeneric(p, C, on);
@@ -1026,6 +1028,29 @@ function drawShapeGeneric(p, poly, C, on) {
   if (!closed) ctx.setLineDash([6, 4]);
   ctx.stroke(); ctx.setLineDash([]);
   pieceLabel(p, toScreen(closed ? centroid(poly) : poly[Math.floor(poly.length / 2)]), 4);
+}
+// Zona sin olas: el agua quieta (celeste claro) y, alrededor, la franja donde
+// las olas que llegan se van achicando.
+function drawCalm(p, poly, C, on) {
+  if (!poly || poly.length < 3) return;
+  const fade = p.fade ?? PIECES.calm_zone?.params.find((r) => r[0] === "fade")?.[3] ?? 15;
+  ctx.save();
+  ctx.lineJoin = "round";
+  pathLine(poly, true);
+  // La franja: un halo blanco tenue de `fade` m alrededor del borde.
+  ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.lineWidth = Math.max(2, 2 * fade * cam.zoom); ctx.stroke();
+  // Adentro, agua quieta: blanco suave con rayitas horizontales (agua lisa).
+  ctx.fillStyle = "rgba(255,255,255,0.38)"; ctx.fill();
+  ctx.save(); ctx.clip();
+  const [lo, hi] = [poly.reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1])], [Infinity, Infinity]), poly.reduce((a, q) => [Math.max(a[0], q[0]), Math.max(a[1], q[1])], [-Infinity, -Infinity])];
+  const a = toScreen(lo), b = toScreen(hi), gap = 9;
+  ctx.strokeStyle = "rgba(16,60,90,0.35)"; ctx.lineWidth = 1.2;
+  for (let y = Math.min(a[1], b[1]) + gap / 2; y < Math.max(a[1], b[1]); y += gap) { ctx.beginPath(); ctx.moveTo(Math.min(a[0], b[0]), y); ctx.lineTo(Math.max(a[0], b[0]), y); ctx.stroke(); }
+  ctx.restore();
+  pathLine(poly, true);
+  ctx.strokeStyle = on ? C.sel : "#ffffff"; ctx.lineWidth = on ? 2.8 : 2; ctx.setLineDash([8, 5]); ctx.stroke();
+  ctx.restore();
+  pieceLabel(p, toScreen(centroid(poly)), 4);
 }
 // Pieza nueva de dos puntas (sin dibujo propio): una línea entre las dos.
 function drawTwoGeneric(p, C, on) {
@@ -3348,6 +3373,11 @@ function review() {
   if (map.path.length && !map.start) out.push(["warn", "La pista no tiene recta de meta: los surfistas pueden arrancar mirando para cualquier lado si la largada está en una curva. Usá la herramienta Meta."]);
   // Pista sin cerrar: se puede seguir otro día, pero el juego necesita la vuelta cerrada.
   if (map.open && map.path.length) out.push(["bad", "La pista todavía no está cerrada. Con la herramienta Pista (P) seguís desde el último punto; para cerrar la vuelta, tocá el primer punto o apretá Enter."]);
+  // Zona sin olas con la franja muy angosta: el agua subiría de golpe al salir
+  // y haría de rampa (el juego no la acepta).
+  map.pieces.forEach((p) => {
+    if (p.type === "calm_zone" && p.fade !== undefined && p.fade < 4) out.push(["bad", "Zona sin olas: la franja donde se achican las olas tiene que ser de 4 m o más (más angosta, el agua sube de golpe y hace de rampa)."]);
+  });
   if (line.length > 2 && !line.open) {
     map.pieces.forEach((p, i) => {
       if (p.type === "geyser" && distToLine([p.x, p.z], line) > map.half_width - 2) out.push(["warn", "Hay un géiser fuera de la pista: nadie va a pasar por arriba."]);

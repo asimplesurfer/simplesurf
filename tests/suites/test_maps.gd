@@ -28,6 +28,7 @@ func run() -> void:
 	await _test_ring_looks()
 	await _test_ring_designs_fit()
 	await _test_placed_rings()
+	await _test_calm_zone()
 	await _test_archipelago()
 	await _test_atoll()
 
@@ -1625,6 +1626,75 @@ func _test_no_land_on_track() -> void:
 		_check(hit == null, "%s: la pista va por el agua%s" % [map.name, "" if hit == null else " (hay tierra en %s)" % str(hit)])
 		m.queue_free()
 		await process_frame
+
+
+## Zona sin olas dibujada en el mapa: adentro no nacen olas grandes y las que
+## llegan se van achicando en la franja de afuera (como en la tribuna o en el
+## hueco de un arco), con la figura que se quiera.
+func _test_calm_zone() -> void:
+	print("Zona sin olas:")
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/classic.json"))
+	# Sin aros ni rocas al azar (los arcos traen sus propias zonas quietas).
+	d.ring_count = 0
+	d.rock_count = 0
+	# Un rectángulo sobre la pista del anillo (radio 92), del lado de +x (esquinas
+	# rectas: sin manijas; un punto solo [x, z] hace curva).
+	var corners := []
+	for q in [[78, -15], [106, -15], [106, 15], [78, 15]]:
+		corners.append({"p": q, "in": [0, 0], "out": [0, 0]})
+	d.pieces.append({"type": "calm_zone", "shape": corners, "fade": 12.0})
+	var errors := PackedStringArray()
+	var map := TrackMap.from_dict(d, errors)
+	_check(errors.is_empty(), "la zona se escribe como una pieza más (%s)" % ", ".join(errors))
+	var narrow: Dictionary = d.duplicate(true)
+	narrow.pieces[-1].fade = 1.0
+	var bad := PackedStringArray()
+	TrackMap.from_dict(narrow, bad)
+	_check(not bad.is_empty(), "una franja de menos de %d m es un error del mapa (el agua haría de rampa)" % int(CalmZonePiece.MIN_FADE))
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = map
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var water := m.get_node("Water") as Water
+	var waves := m.get_node("WaveManager") as WaveManager
+	var zones := course.registered("calm")
+	_check(zones.size() == 1 and (zones[0] as CalmZonePiece).covers(92.0, 0.0) and not (zones[0] as CalmZonePiece).covers(92.0, 40.0),
+		"el juego arma la zona con la figura del mapa")
+	var inside := Vector2(92.0, 0.0)
+	var in_band := Vector2(92.0, 15.0 + 7.0)
+	var open := Vector2(92.0, 15.0 + 18.0)
+	var band := water.land_fade(in_band)
+	_check(water.land_fade(inside) < 0.01 and band > 0.15 and band < 0.85 and water.land_fade(open) >= 0.999,
+		"adentro no hay olas, en la franja se achican (%d %%) y más allá están enteras" % roundi(band * 100.0))
+	# Una ola grande que pasa por encima: adentro no levanta, en la franja menos.
+	var swell := Swell.new()
+	swell.center = inside
+	swell.direction = Vector2(0.0, 1.0)
+	swell.speed = 0.0
+	swell.max_amplitude = 3.0
+	swell.width = 80.0
+	swell.half_length = 60.0
+	swell.lifetime = 100.0
+	swell.grow_time = 0.01
+	swell.update(0.05)
+	water.add_swell(swell)
+	var h_in := water.swell_height_at(inside.x, inside.y)
+	var h_band := water.swell_height_at(in_band.x, in_band.y)
+	var h_open := water.swell_height_at(open.x, open.y)
+	_check(h_in < 0.05 and h_band > h_in and h_band < h_open and h_open > 0.5,
+		"una ola que llega se achica al acercarse (%.1f m afuera, %.1f m en la franja, %.2f m adentro)" % [h_open, h_band, h_in])
+	water.swells.erase(swell)
+	water.clear_swells()
+	# Adentro (y en la franja) no nacen olas; afuera sí.
+	var born_in := Swell.new()
+	born_in.center = inside
+	var born_out := Swell.new()
+	born_out.center = open + Vector2(0.0, 10.0)
+	_check(not waves._far_from_island(born_in) and waves._far_from_island(born_out), "adentro no nacen olas grandes; afuera sí")
+	m.queue_free()
+	await process_frame
 
 
 ## Un río angosto (pista de 16 m en anillo, selva a 2 m de las corcheras de
