@@ -16,8 +16,8 @@ const ME := Color(1.0, 0.84, 0.35)
 const OTHERS := Color(1, 1, 1)
 ## Puntos de control: largo (px) y grosor de la raya del próximo, y cuánto se
 ## ve el que le sigue.
-const GATE_LENGTH := 16.0
-const GATE_WIDTH := 4.5
+const GATE_LENGTH := 24.0
+const GATE_WIDTH := 6.5
 const GATE_AFTER_ALPHA := 0.45
 
 ## La HUD que lo tiene (de ahí salen el jugador y la partida).
