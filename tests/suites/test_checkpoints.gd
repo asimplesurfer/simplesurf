@@ -29,6 +29,7 @@ func run() -> void:
 	_test_rules()
 	await _test_figure_eight()
 	await _test_bots_figure_eight()
+	await _test_no_arch_at_crossing()
 
 
 func _map(with_gates: bool, gates: Array = GATES) -> TrackMap:
@@ -255,4 +256,29 @@ func _test_bots_figure_eight() -> void:
 	_check(done == race.racers.size(), "los bots terminan la carrera (%d de %d, en %.0f s)" % [done, race.racers.size(), frames / float(FPS)])
 	_check(missed.is_empty(), "sin saltearse ningún control (%s)" % str(missed))
 	m.queue_free()
+	await process_frame
+
+
+## Donde la pista pasa dos veces (el cruce del ocho) no va un arco (se choca):
+## taparía la otra pasada. Ahí va un diseño que no se choca (delfines).
+func _test_no_arch_at_crossing() -> void:
+	print("Aros en el cruce:")
+	var d: Dictionary = EIGHT.duplicate(true)
+	d.ring_count = 15
+	var course := Course.new()
+	course.map = TrackMap.from_dict(d)
+	course.time_of_day = GameSettings.TimeOfDay.DAY
+	root.add_child(course)
+	await process_frame
+	var near_cross := 0
+	var blocking := 0
+	for r in course.rings:
+		var passes := course.track.angles_near(r.position, course.half_width + r.solid_half_width())
+		if course.track.angles_near(r.position, course.half_width + 8.0).size() > 1:
+			near_cross += 1
+		if r.solid_half_width() > 0.0 and passes.size() > 1:
+			blocking += 1
+	_check(near_cross > 0 and blocking == 0,
+		"cerca del cruce hay aros (%d) pero ningún arco que tape la otra pasada (%d)" % [near_cross, blocking])
+	course.queue_free()
 	await process_frame

@@ -1,0 +1,29 @@
+{
+	"format": 1,
+	"id": "ocho",
+	"name": "Ocho",
+	"order": 7,
+	"laps": 8,
+	"path": [
+		[90.001,-75.367],
+		[-70.924,47.549],
+		[22.353,129.287],
+		[110.719,56.769],
+		[-67.713,-86.605]
+	],
+	"smoothing": 20,
+	"start": {"x":14.248,"z":-170.253,"angle":0.2,"back":40,"front":37},
+	"half_width": 15,
+	"ring_count": 15,
+	"rock_count": 20,
+	"pieces": [
+		{"type":"checkpoint","x":91.812,"z":-106.04},
+		{"type":"checkpoint","x":-6.124,"z":-4.227},
+		{"type":"checkpoint","x":-73.228,"z":52.693},
+		{"type":"checkpoint","x":21.85,"z":129.882},
+		{"type":"checkpoint","x":106.548,"z":65.512},
+		{"type":"checkpoint","x":-9.425,"z":-38.103},
+		{"type":"checkpoint","x":-74.766,"z":-107.674},
+		{"type":"checkpoint","x":8.937,"z":-169.977}
+	]
+}

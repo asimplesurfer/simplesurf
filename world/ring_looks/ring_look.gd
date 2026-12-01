@@ -82,6 +82,11 @@ var _time: float = 0.0
 var _awake: Dictionary = {}
 
 
+## true si el diseño `id` se choca (un arco): ver RingArchLook.
+static func design_is_solid(id: String) -> bool:
+	return id.begins_with("arco")
+
+
 ## El diseño `id` (null si no existe).
 static func make(id: String) -> RingLook:
 	var look: RingLook = null
