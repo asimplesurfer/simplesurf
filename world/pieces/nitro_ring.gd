@@ -45,14 +45,20 @@ func check(track: TrackSpace, half_width: float) -> String:
 	return ""
 
 
-## Para el editor: las opciones de "Cómo se ve" (automático y cada diseño) y
+## Para el editor: las opciones de "Cómo se ve" (automático y cada diseño, con
+## su nombre descriptivo: RingLook.DESCRIPTIONS) y
 ## cuánto ocupa cada diseño de costado (m desde el centro, RingLook.HALF_WIDTH),
 ## para dibujarlo a escala. Salen del juego: un diseño nuevo aparece solo.
 func editor_entry() -> Dictionary:
 	var entry := super()
 	var options := [["", "Automático"]]
 	for id in RingLook.NAMES:
-		options.append([id, RingLook.NAMES[id]])
+		# Lo que se ve, en palabras; mientras el juego muestra los carteles, con
+		# el nombre del cartel al lado (así se los reconoce en el juego).
+		var text: String = RingLook.DESCRIPTIONS.get(id, RingLook.NAMES[id])
+		if RingLook.SHOW_LABELS:
+			text += " (%s)" % RingLook.NAMES[id]
+		options.append([id, text])
 	for row in entry.params:
 		if row[0] == "look":
 			row.append(options)
