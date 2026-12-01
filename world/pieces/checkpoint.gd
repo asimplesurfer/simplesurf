@@ -118,6 +118,20 @@ func spot() -> Vector2:
 	return Vector2(x, z)
 
 
+## La línea que hay que cruzar (vista desde arriba): su centro, hacia dónde va
+## la carrera y hasta dónde llega de cada lado (m).
+func gate_center() -> Vector2:
+	return _center
+
+
+func gate_direction() -> Vector2:
+	return _dir
+
+
+func gate_reach() -> float:
+	return _reach
+
+
 ## true si de `from` a `to` (vistos desde arriba) se cruzó la línea hacia
 ## adelante, por cualquier parte del ancho de la pista.
 func crossed(from: Vector2, to: Vector2) -> bool:

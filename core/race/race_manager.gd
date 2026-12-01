@@ -342,6 +342,21 @@ func checkpoint_count() -> int:
 	return _gates.size()
 
 
+## Los próximos puntos de control de `r` (hasta `count`), en el orden en que
+## tiene que pasarlos: los de esta vuelta y, si le quedan vueltas, los de la
+## siguiente. Para el minimapa.
+func upcoming_checkpoints(r: Rider, count: int = 2) -> Array[CheckpointPiece]:
+	var out: Array[CheckpointPiece] = []
+	if _gates.is_empty() or finished(r):
+		return out
+	var k: int = _next_gate.get(r, 0)
+	var done: int = _laps_done.get(r, 0)
+	var left := (config.laps - done - 1) * _gates.size() + (_gates.size() - k)
+	for i in mini(count, left):
+		out.append(_gates[(k + i) % _gates.size()])
+	return out
+
+
 ## La guía (la luz del próximo control, con los metros que faltan) de cada
 ## persona, en su pantalla: solo la del próximo, las demás no se ven. Con todos
 ## pasados (o al llegar), ninguna: la guía es la meta.
