@@ -116,7 +116,7 @@ pieza se puede repetir todas las veces que haga falta.
 
 | Pieza | Qué es | Parámetros |
 |---|---|---|
-| `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (`""` el aro celeste, o un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`, `"arco5"`) |
+| `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`; sin `look`, automático: el que le toca en el reparto del mapa y entra ahí) |
 | `geyser` | Géiser que explota cada tanto y lanza al que pasa | `x`, `z`; `phase`, `calm`, `warn`, `erupt` (s), `launch_speed` |
 | `rock_arch` | Arco de roca de paisaje, se pasa por debajo | `x`, `z`; `angle` (grados), `span`, `height`, `shape_seed`, `stone_color`, `moss_color` |
 | `shipwreck` | Barco hundido de paisaje | `x`, `z`; `angle` (grados), `size` |

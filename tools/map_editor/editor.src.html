@@ -833,19 +833,21 @@ function ring(s, r, color, handle) {
   ctx.beginPath(); ctx.arc(s[0], s[1], r + 3, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   if (handle) { ctx.fillStyle = color; ctx.fillRect(s[0] + r + 3 - 5, s[1] - 5, 10, 10); }
 }
-// Aros de nitro: cuánto ocupa cada diseño de costado (m) y su familia.
-const RING_HALF = PIECES.nitro_ring?.looks || { "": 1.9 };
-const ringFamily = (look) => (!look ? "aro" : look.startsWith("delfines") ? "delfines" : look.startsWith("arco") ? "arco" : "aro");
-const ringName = (look) => (PIECES.nitro_ring?.params.find((q) => q[0] === "look")?.[4] || []).find((o) => o[0] === (look || ""))?.[1] || "Aro celeste";
+// Aros de nitro: cuánto ocupa cada diseño de costado (m) y su familia. Sin
+// diseño elegido es automático: el juego le pone uno del reparto del mapa.
+const RING_HALF = PIECES.nitro_ring?.looks || {};
+const RING_AUTO_HALF = 3;
+const ringFamily = (look) => (!look ? "auto" : look.startsWith("delfines") ? "delfines" : look.startsWith("arco") ? "arco" : "auto");
+const ringName = (look) => (PIECES.nitro_ring?.params.find((q) => q[0] === "look")?.[4] || []).find((o) => o[0] === (look || ""))?.[1] || "Automático";
 // Visto desde arriba, de frente a la carrera: una raya que cruza la pista del
-// ancho del diseño (el aro, el salto de los delfines o el arco con sus patas)
-// y un punto celeste en el medio, por donde se pasa.
+// ancho del diseño (el salto de los delfines o el arco con sus patas; punteada
+// si es automático) y un punto celeste en el medio, por donde se pasa.
 function drawNitroRing(p, C, on) {
   const s = toScreen([p.x, p.z]);
   const near = nearestOnTrack([p.x, p.z]);
   const dir = near?.dir || [1, 0];
   const fam = ringFamily(p.look);
-  const half = Math.max((RING_HALF[p.look || ""] ?? 1.9) * cam.zoom, fam === "aro" ? 6 : 9);
+  const half = Math.max((RING_HALF[p.look] ?? RING_AUTO_HALF) * cam.zoom, 9);
   const a = [s[0] - dir[1] * half, s[1] + dir[0] * half], b = [s[0] + dir[1] * half, s[1] - dir[0] * half];
   ctx.lineCap = "round";
   if (fam === "arco") {
@@ -860,8 +862,8 @@ function drawNitroRing(p, C, on) {
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(bow[0], bow[1], b[0], b[1]); ctx.stroke();
     for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], 2.5, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill(); }
   } else {
-    ctx.strokeStyle = "#40e6ff"; ctx.lineWidth = Math.max(3, 0.5 * cam.zoom);
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.strokeStyle = "#40e6ff"; ctx.lineWidth = Math.max(2.5, 0.5 * cam.zoom); ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fillStyle = "#40e6ff"; ctx.fill();
   ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.lineWidth = 1.5; ctx.stroke();
@@ -2273,7 +2275,7 @@ function hitTest(s) {
     const p = map.pieces[i];
     if (!("x" in p)) continue;
     const r = p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12
-      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look || ""] ?? 0) : GEYSER_RADIUS + 2;
+      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : GEYSER_RADIUS + 2;
     if (dist(w, [p.x, p.z]) < Math.max(r, 9 / cam.zoom)) return { kind: "piece", i };
   }
   const { shapes, line } = computed();
@@ -2946,10 +2948,11 @@ function refreshPanel() {
       box.append(row);
     }
     if (p.type === "nitro_ring") {
-      box.append(note(ringFamily(p.look) === "arco"
+      const fam = ringFamily(p.look);
+      if (fam === "auto") box.append(note("Automático: el juego le pone el diseño que le toca en el reparto del mapa (salen todos) y que entre ahí, a lo ancho y a lo alto."));
+      box.append(note(fam === "arco"
         ? "En el juego: pasar por el medio del arco carga nitro y da un empujón; chocar las patas o el techo tira de la tabla. Mira solo hacia donde va la carrera."
         : "En el juego: pasar por el medio carga nitro y da un empujón. Mira solo hacia donde va la carrera."));
-      if (map.id === "tropical" && !p.look) box.append(note("En Tropical de día los aros celestes salen con un diseño al azar y su cartel (la prueba de diseños)."));
     }
     if (p.type === "tropical_island") box.append(note("Arena en toda la figura y selva adentro. Del lado que da a la pista va más tupida; atrás, más rala. Se choca como una isla."));
     if (DRAWN[p.type]?.closed) {
@@ -3084,18 +3087,19 @@ function review() {
       if (p.type === "rock_formation" && shapes[i]?.length >= 3 && rockTouchesTrack(shapes[i], line) && (p.ceiling ?? 12) < 7)
         out.push(["warn", "Una cueva tiene el techo muy bajo (menos de 7 m): la cámara puede quedar dentro de la roca."]);
     });
-    // Aros de nitro: sobre la pista, los arcos entre las corcheras y ninguno en la largada.
-    let ringsOut = 0, archesWide = 0, ringsStart = 0;
+    // Aros de nitro: sobre la pista, sin meterse en la orilla (el juego deja
+    // pasar un diseño 2 m de las corcheras) y ninguno en la largada.
+    let ringsOut = 0, ringsWide = 0, ringsStart = 0;
     const total = lineLength(line);
     for (const p of map.pieces) {
       if (p.type !== "nitro_ring") continue;
       const near = nearestOnTrack([p.x, p.z]);
       if (!near || near.d > map.half_width) { ringsOut++; continue; }
-      if (ringFamily(p.look) === "arco" && near.d + (RING_HALF[p.look] ?? 0) > map.half_width + 1) archesWide++;
+      if (p.look && near.d + (RING_HALF[p.look] ?? 0) > map.half_width + 2) ringsWide++;
       if (near.s !== null && (near.s < 0.0716 * total || near.s > total * (1 - 0.019))) ringsStart++;
     }
     if (ringsOut) out.push(["bad", ringsOut === 1 ? "Hay un aro de nitro fuera de la pista: arrastralo adentro de las corcheras." : `Hay ${ringsOut} aros de nitro fuera de la pista: arrastralos adentro de las corcheras.`]);
-    if (archesWide) out.push(["warn", archesWide === 1 ? "Un arco de nitro se sale de las corcheras: corrélo más al medio de la pista o elegí uno más angosto." : `${archesWide} arcos de nitro se salen de las corcheras: corrélos más al medio de la pista o elegí uno más angosto.`]);
+    if (ringsWide) out.push(["warn", ringsWide === 1 ? "Un aro de nitro no entra a lo ancho donde está: se mete en la orilla. Corrélo más al medio o elegí un diseño más angosto (o Automático)." : `${ringsWide} aros de nitro no entran a lo ancho donde están: se meten en la orilla. Corrélos más al medio o elegí diseños más angostos (o Automático).`]);
     if (ringsStart) out.push(["warn", ringsStart === 1 ? "Hay un aro de nitro en la largada: los surfistas arrancan justo ahí." : `Hay ${ringsStart} aros de nitro en la largada: los surfistas arrancan justo ahí.`]);
     // Curvas demasiado cerradas (radio chico en la pista final).
     let tight = 0;

@@ -34,9 +34,6 @@ https://asimplesurfer.github.io/simplesurf/ por GitHub Actions ("Web build").
   `tools/models/jungle.py` (y la textura de hojas, `tools/models/leaves.py`).
   Para rehacerlos: `pip install bpy pillow numpy` (Blender como módulo de
   Python) y `python tools/models/jungle.py`; escribe `assets/models/jungle/`.
-- La roca con ventana (el Arco 5 de los aros de nitro) sale de
-  `tools/models/sea_arch.py`: escribe `assets/models/sea_arch/` (el .glb y un .json
-  con el corte para chocar). Después, `godot --headless --path . --import`.
 - `pip install bpy` necesita Python 3.11 (si el de sistema es otro:
   `python3.11 -m venv venv` y el pip/python de ese venv).
 - Revisalos con capturas en el juego (de frente, desde abajo y de costado).

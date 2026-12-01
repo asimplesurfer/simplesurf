@@ -31,9 +31,15 @@ page.on('pageerror', (err) => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// En CI el navegador dibuja por software: un cuadro puede tardar mucho (sobre
+// todo al empezar la carrera, mientras se compilan los materiales). Esta
+// prueba busca errores, no mide la velocidad (eso es web_perf.mjs): la
+// captura tiene más margen que los 30 s de Playwright.
+const SHOT_TIMEOUT_MS = 90000;
+
 async function shot(name) {
   const file = `${outDir}/${name}.jpg`;
-  await page.screenshot({ path: file, type: 'jpeg', quality: 60 });
+  await page.screenshot({ path: file, type: 'jpeg', quality: 60, timeout: SHOT_TIMEOUT_MS });
   console.log(`captura: ${file}`);
   if (printBase64) {
     console.log(`BEGIN_SCREENSHOT ${name}`);

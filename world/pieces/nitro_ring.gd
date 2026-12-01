@@ -22,7 +22,8 @@ const EDITOR := {
 ## Centro del círculo (al nivel del agua).
 var x: float = 0.0
 var z: float = 0.0
-## Diseño: "" es el aro celeste; si no, uno de RingLook.NAMES (delfines, arcos).
+## Diseño: uno de RingLook.NAMES (delfines, arcos) o "" (automático: el que le
+## toca en el reparto del mapa y entra ahí; ver CourseObstacles).
 var look: String = ""
 
 
@@ -37,42 +38,23 @@ func prepare(course: Course) -> void:
 	course.register("nitro_ring", self)
 
 
-## Para el editor: las opciones de "Cómo se ve" (el aro celeste y cada diseño)
-## y cuánto ocupa cada uno de costado (m desde el centro), para dibujarlo a
-## escala. Salen del juego: un diseño nuevo aparece solo en el editor.
-func editor_entry() -> Dictionary:
-	var entry := super()
-	var options := [["", "Aro celeste"]]
-	var plain := NitroRing.new()
-	var sizes := {"": plain.radius}
-	plain.free()
-	for id in RingLook.NAMES:
-		options.append([id, RingLook.NAMES[id]])
-		sizes[id] = look_half_width(id)
-	for row in entry.params:
-		if row[0] == "look":
-			row.append(options)
-	entry["looks"] = sizes
-	return entry
-
-
-## Hasta dónde llega de costado el diseño `id` (m desde el centro): lo que se
-## choca de un arco, o la punta de los saltos de los delfines.
-static func look_half_width(id: String) -> float:
-	var l := RingLook.make(id)
-	if l == null:
-		return 0.0
-	l.build()
-	l._finish_solids()
-	var w := l.solid_half_width
-	if l is RingDolphinLook:
-		w = RingDolphinLook.SPAN
-	l.free()
-	return snappedf(w, 0.1)
-
-
 ## Tiene que estar sobre la pista (o un camino alternativo): afuera nadie pasa.
 func check(track: TrackSpace, half_width: float) -> String:
 	if absf(track.lateral_of(Vector3(x, 0.0, z))) > half_width:
 		return "un aro de nitro quedó fuera de la pista cerca de (%d, %d)" % [roundi(x), roundi(z)]
 	return ""
+
+
+## Para el editor: las opciones de "Cómo se ve" (automático y cada diseño) y
+## cuánto ocupa cada diseño de costado (m desde el centro, RingLook.HALF_WIDTH),
+## para dibujarlo a escala. Salen del juego: un diseño nuevo aparece solo.
+func editor_entry() -> Dictionary:
+	var entry := super()
+	var options := [["", "Automático"]]
+	for id in RingLook.NAMES:
+		options.append([id, RingLook.NAMES[id]])
+	for row in entry.params:
+		if row[0] == "look":
+			row.append(options)
+	entry["looks"] = RingLook.HALF_WIDTH.duplicate()
+	return entry
