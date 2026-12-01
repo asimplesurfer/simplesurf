@@ -37,7 +37,7 @@ puede abrir en el editor para cambiarlo.
   ],
   "smoothing": 60,          // cuánto se redondean las curvas
   "half_width": 20,         // mitad del ancho de la pista (m)
-  "ring_count": 14,         // círculos de nitro
+  "ring_count": 14,         // círculos de nitro que se reparten al azar
   "rock_count": 12,         // rocas sobre la pista
   "pieces": [               // islas, géiseres, cuevas... (ver Piezas)
     {"type": "tropical_island", "shape": [[300, -40], [360, 0], [300, 40]]},
@@ -90,6 +90,12 @@ puede abrir en el editor para cambiarlo.
   los aros y rocas se reparten también por ahí (según su largo) y los bots
   eligen un camino en cada vuelta (los mejores, más seguido el más corto).
   En el editor: herramienta **Camino alternativo** (B).
+- **Aros de nitro**: los que se ponen a mano son piezas `nitro_ring` (ver
+  Piezas): siempre salen en ese lugar, mirando hacia donde va la carrera. Además,
+  el juego reparte `ring_count` aros al azar (con semilla fija: siempre los
+  mismos, pero no se sabe dónde caen). En el editor, **Pasar los aros al mapa**
+  (panel Mapa) convierte los del azar en piezas para moverlos de a uno y deja
+  `ring_count` en 0. Las rocas (`rock_count`) siguen al azar y esquivan los aros.
 - **Agua** (`water`, opcional): `"mar"` (la de siempre) o `"rio"` (más oscura
   y verdosa, para mapas de selva). Los climas (atardecer, noche, tormenta)
   cambian cualquiera de las dos a partir de su base (ver
@@ -110,6 +116,7 @@ pieza se puede repetir todas las veces que haga falta.
 
 | Pieza | Qué es | Parámetros |
 |---|---|---|
+| `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`; sin `look`, automático: el que le toca en el reparto del mapa y entra ahí) |
 | `geyser` | Géiser que explota cada tanto y lanza al que pasa | `x`, `z`; `phase`, `calm`, `warn`, `erupt` (s), `launch_speed` |
 | `rock_arch` | Arco de roca de paisaje, se pasa por debajo | `x`, `z`; `angle` (grados), `span`, `height`, `shape_seed`, `stone_color`, `moss_color` |
 | `shipwreck` | Barco hundido de paisaje | `x`, `z`; `angle` (grados), `size` |

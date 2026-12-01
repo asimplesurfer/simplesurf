@@ -96,6 +96,13 @@ func blocks_track(_samples: PackedVector2Array) -> Variant:
 	return null
 
 
+## Para el validador de mapas, con la pista ya armada: qué está mal de esta
+## pieza ("" si nada), dicho para quien arma mapas. Por ejemplo, un aro de
+## nitro que quedó fuera de la pista.
+func check(_track: TrackSpace, _half_width: float) -> String:
+	return ""
+
+
 ## Se llama apenas está el recorrido. Acá se construye todo lo de la pieza
 ## (como hijos de `course`).
 func build(_course: Course) -> void:
