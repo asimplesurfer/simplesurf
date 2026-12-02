@@ -21,6 +21,19 @@ const GATES := [[90.001, -75.367], [22.353, 129.287]]
 const EIGHT_GATES := [[91.812, -106.04], [19.012, -20.545], [-73.228, 52.693], [21.85, 129.882],
 	[106.548, 65.512], [16.207, -19.693], [-74.766, -107.674], [8.937, -169.977]]
 
+## Un ocho chico, con curvas muy cerradas a los costados (como el Ocho del
+## juego): del lado de adentro de esas curvas, la pista de un tramo se junta
+## con la del otro.
+const TIGHT := {
+	"id": "test_tight", "name": "ocho cerrado", "order": 95, "laps": 2, "half_width": 15, "smoothing": 20,
+	"start": {"x": -1.516, "z": -65.54, "angle": 0, "back": 17.037, "front": 17.037},
+	"path": [[41.076, -46.329], [-1.516, 0.049], [-44.106, 46.427], [-1.516, 65.638], [41.076, 46.427],
+		[-1.516, 0.049], [-44.106, -46.329]],
+	"ring_count": 0, "rock_count": 0, "pieces": [],
+}
+const TIGHT_GATES := [[38.423, -42.137], [-16.565, 14.395], [-40.058, 38.679], [-1.516, 65.209],
+	[37.028, 38.679], [-18.879, -17.035], [-41.452, -42.137], [-6.031, -65.54]]
+
 var _missed: Array[int] = []
 var _passed: Array[int] = []
 
@@ -30,10 +43,11 @@ func run() -> void:
 	await _test_figure_eight()
 	await _test_bots_figure_eight()
 	await _test_no_arch_at_crossing()
+	await _test_tight_corner_cut()
 
 
-func _map(with_gates: bool, gates: Array = GATES) -> TrackMap:
-	var d: Dictionary = EIGHT.duplicate(true)
+func _map(with_gates: bool, gates: Array = GATES, base: Dictionary = EIGHT) -> TrackMap:
+	var d: Dictionary = base.duplicate(true)
 	if with_gates:
 		for g in gates:
 			(d.pieces as Array).append({"type": "checkpoint", "x": g[0], "z": g[1]})
@@ -297,4 +311,74 @@ func _test_no_arch_at_crossing() -> void:
 	_check(near_cross > 0 and blocking == 0,
 		"cerca del cruce hay aros (%d) pero ningún arco que tape la otra pasada (%d)" % [near_cross, blocking])
 	course.queue_free()
+	await process_frame
+
+
+## Cortar una curva muy cerrada por adentro, bien pegado al borde: ahí la pista
+## sigue más allá de la punta de la línea de antes (el ancho de la pista y 3 m
+## más), así que se pasaba la altura del control sin que contara, y como ya
+## estaba pasado no se volvía a cruzar: quedaba trabado. Ahora cuenta el avance
+## por el tramo (ver RaceManager._gated_progress).
+func _test_tight_corner_cut() -> void:
+	print("Cortar una curva cerrada por adentro:")
+	await _start(_map(true, TIGHT_GATES, TIGHT))
+	var track := _course.track as PathTrack
+	var n := track.points.size()
+	var g: CheckpointPiece = CheckpointPiece.ordered(_course)[0]
+	var hw := _course.half_width
+	var limit := hw - Course.EDGE_MARGIN
+	var length := track.length()
+	var ga := g.track_angle()
+	# Un corte recto de la curva del control 1, de antes a después del control,
+	# que va todo por la pista y que la línea de antes (el ancho de la pista y
+	# 3 m más) no contaba: la cruza más allá de la punta, del lado de adentro.
+	var a := Vector2.ZERO
+	var b := Vector2.ZERO
+	var found := false
+	for s1 in range(8, 40, 4):
+		for s2 in range(8, 40, 4):
+			for l1 in range(-14, 15, 2):
+				for l2 in range(-14, 15, 2):
+					if found:
+						break
+					var pa := track.position_at(ga - s1 / length * TAU, l1)
+					var pb := track.position_at(ga + s2 / length * TAU, l2)
+					var qa := Vector2(pa.x, pa.z)
+					var qb := Vector2(pb.x, pb.z)
+					# Cruza hacia adelante la altura del control (la recta de la línea,
+					# sin punta), pero no dentro de la línea de antes...
+					var c := g.gate_center()
+					var dir := g.gate_direction()
+					if (qa - c).dot(dir) >= 0.0 or (qb - c).dot(dir) < 0.0:
+						continue
+					if CheckpointPiece.gate_crossed(c, dir, hw + 3.0, qa, qb):
+						continue
+					# ... y termina después del control (por la pista).
+					if wrapf(track.locate_between(pb, ga, ga, 60.0).x - ga, -PI, PI) <= 0.0:
+						continue
+					var inside := true
+					for i in 41:
+						var q := qa.lerp(qb, i / 40.0)
+						if absf(track.locate_route(Vector3(q.x, 0.0, q.y)).y) > limit:
+							inside = false
+							break
+					if inside:
+						a = qa
+						b = qb
+						found = true
+	_check(found, "en la curva cerrada hay cortes por la pista que la línea de antes no contaba")
+	# Por el medio hasta antes de la curva, el corte, y después por la pista.
+	var at := int(g.track_angle() / TAU * n)
+	await _ride(range(0, at - 12))
+	var steps := int(a.distance_to(b) / 0.5) + 1
+	for i in steps + 1:
+		var q := a.lerp(b, float(i) / steps)
+		_teleport(Vector3(q.x, 0.0, q.y))
+		await process_frame
+	var after := int(track.locate_between(Vector3(b.x, 0.0, b.y), ga, ga, 60.0).x / TAU * n)
+	await _ride(range(posmod(after, n) + 1, n) + range(0, 12))
+	_check(_passed == [1, 2, 3, 4, 5, 6, 7, 8] and _race.lap_of(_rider) == 2,
+		"cortando por adentro el control cuenta y la vuelta también (%s, vuelta %d)" % [str(_passed), _race.lap_of(_rider)])
+	_check(_missed.is_empty(), "y no avisa que falte ninguno (%s)" % str(_missed))
+	_main.queue_free()
 	await process_frame

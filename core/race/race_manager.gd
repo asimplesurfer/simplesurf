@@ -301,8 +301,15 @@ func _setup_gates() -> void:
 
 
 ## Progreso con puntos de control: el avance de siempre (`d` de este paso),
-## pero sin pasar del próximo control que falta; al cruzarlo, queda justo ahí.
+## pero sin pasar del próximo control que falta; al pasarlo, queda justo ahí.
 ## La vuelta la cuenta la meta, solo con todos los controles pasados.
+##
+## El próximo control (o la meta, con todos pasados) se pasa cuando el avance
+## dentro de su tramo llega hasta él (ver _segment_located), por cualquier
+## parte de la pista. Antes era una línea de largo fijo (el ancho de la pista y
+## un poco más), y en una curva muy cerrada, donde la pista de un lado se junta
+## con la del otro, el que cortaba por adentro la cruzaba más allá de la punta:
+## no le contaba y quedaba trabado (ya estaba pasado y no la volvía a cruzar).
 func _gated_progress(r: Rider, d: float) -> float:
 	var raw: float = float(_raw.get(r, 0.0)) + d
 	var at := Vector2(r.global_position.x, r.global_position.z)
@@ -311,21 +318,26 @@ func _gated_progress(r: Rider, d: float) -> float:
 	var k: int = _next_gate.get(r, 0)
 	var done: int = _laps_done.get(r, 0)
 	var changed := false
-	if k < _gates.size() and _gates[k].crossed(from, at):
-		raw = done * TAU + _gates[k].track_angle()
-		k += 1
+	# Varios en un mismo paso, si un salto (o volver a la pista después de
+	# chocar) lo dejó más allá de más de uno.
+	for i in _gates.size() + 1:
+		if _segment_located(r, k) < _segment_end(k):
+			break
 		changed = true
-		checkpoint_passed.emit(r, k, _gates.size())
-	elif CheckpointPiece.gate_crossed(_finish_center, _finish_dir, _finish_reach, from, at):
-		if k >= _gates.size():
+		if k < _gates.size():
+			raw = done * TAU + _gates[k].track_angle()
+			k += 1
+			checkpoint_passed.emit(r, k, _gates.size())
+		else:
 			done += 1
 			k = 0
 			raw = done * TAU
-			changed = true
-		elif raw - done * TAU > PI:
-			# Llegó a la meta dando la vuelta (más de media) sin un control:
-			# no cuenta. (Al largar también se cruza la meta: eso no avisa.)
-			checkpoint_missed.emit(r, k + 1)
+			break
+	if not changed and k < _gates.size() and raw - done * TAU > PI \
+			and CheckpointPiece.gate_crossed(_finish_center, _finish_dir, _finish_reach, from, at):
+		# Llegó a la meta dando la vuelta (más de media) sin un control: no
+		# cuenta. (Al largar también se cruza la meta: eso no avisa.)
+		checkpoint_missed.emit(r, k + 1)
 	_raw[r] = raw
 	_next_gate[r] = k
 	_laps_done[r] = done
@@ -343,8 +355,27 @@ func _gated_progress(r: Rider, d: float) -> float:
 ## antes del último que pasó (así la vuelta no cambia de número para atrás);
 ## al largar puede estar un poco antes de la meta (la grilla).
 func _segment_angle(r: Rider, k: int, done: int) -> float:
-	var from := _gates[k - 1].track_angle() if k > 0 else 0.0
-	var to := _gates[k].track_angle() if k < _gates.size() else TAU - 0.0001
+	var from := _segment_start(k)
+	var low := from - START_SLACK if k == 0 and done == 0 else from
+	return clampf(_segment_located(r, k), low, _segment_end(k))
+
+
+## Dónde empieza y dónde termina el tramo `k` (del control anterior, o la meta,
+## al control `k`, o la meta), en ángulo de la vuelta.
+func _segment_start(k: int) -> float:
+	return _gates[k - 1].track_angle() if k > 0 else 0.0
+
+
+func _segment_end(k: int) -> float:
+	return _gates[k].track_angle() if k < _gates.size() else TAU - 0.0001
+
+
+## Dónde va `r` buscando solo en el tramo `k` (y SEGMENT_MARGIN m más allá de
+## cada punta), sin recortar: más que _segment_end(k) es que ya pasó el final
+## del tramo (el control o la meta).
+func _segment_located(r: Rider, k: int) -> float:
+	var from := _segment_start(k)
+	var to := _segment_end(k)
 	var a := course.track.locate_between(r.global_position, from, to, SEGMENT_MARGIN).x
 	# La vuelta del ángulo (a, a ± TAU) que cae en el tramo o más cerca de él.
 	var best := a
@@ -354,8 +385,7 @@ func _segment_angle(r: Rider, k: int, done: int) -> float:
 		if gap < best_gap:
 			best_gap = gap
 			best = c
-	var low := from - START_SLACK if k == 0 and done == 0 else from
-	return clampf(best, low, to)
+	return best
 
 
 ## El próximo control de cada uno, para el HUD (0 si no hay controles; el
