@@ -9,11 +9,13 @@ extends MapPiece
 ## allá del control que le falta y la meta no le cuenta la vuelta. Los bots
 ## van hacia su próximo control.
 ##
-## Se pasa cruzando, hacia adelante, la línea que atraviesa la pista en ese
-## lugar, por cualquier parte del ancho (no hace falta tocar la luz). En un
-## cruce la pista pasa dos veces por el mismo lugar: el orden dice cuál de las
-## dos pasadas es (la que viene después del control anterior), así que también
-## se puede poner un control en el cruce.
+## Se pasa llegando a ese lugar de la pista (hacia adelante) por cualquier
+## parte del ancho, sin tocar la luz: cuenta el avance por el tramo que va del
+## control anterior a este (ver RaceManager._gated_progress), así también vale
+## cortar una curva muy cerrada por adentro, donde la pista de un lado se junta
+## con la del otro. En un cruce la pista pasa dos veces por el mismo lugar: el
+## orden dice cuál de las dos pasadas es (la que viene después del control
+## anterior), así que también se puede poner un control en el cruce.
 ##
 ## En el juego no se ve el número: cada jugador ve solo la luz del próximo
 ## control al que tiene que ir (en su pantalla; los demás no se ven), con un
@@ -31,8 +33,6 @@ const EDITOR := {
 	"hint": "Clic sobre la pista para poner un punto de control. Se numeran en el orden en que los ponés (el sentido de la carrera, desde la meta): solo cuenta el que te toca y la vuelta cuenta si pasaste por todos.",
 }
 
-## Cuánto más allá de las corcheras llega la línea que hay que cruzar (m).
-const REACH_MARGIN := 3.0
 ## La columna de luz: alto (m; empieza un poco bajo el agua), ancho y fuerza.
 const BEAM_HEIGHT := 40.0
 const BEAM_RADIUS := 1.5
@@ -65,11 +65,10 @@ const BEAM_SHADER := preload("res://world/shaders/checkpoint_beam.gdshader")
 var x: float = 0.0
 var z: float = 0.0
 
-## La línea que hay que cruzar: su centro (en la línea del medio de la
-## pista), hacia dónde va la carrera y hasta dónde llega de cada lado (m).
+## Dónde atraviesa la pista (para el minimapa): su centro (en la línea del
+## medio de la pista) y hacia dónde va la carrera.
 var _center := Vector2.ZERO
 var _dir := Vector2.RIGHT
-var _reach := 0.0
 ## Dónde está en la vuelta ("ángulo" de la pista, de 0 a TAU desde la meta).
 var _angle := 0.0
 var _root: Node3D
@@ -100,7 +99,6 @@ func setup(track: TrackSpace, half_width: float, after: float = 0.0) -> bool:
 	var t := track.tangent_at(_angle)
 	_center = Vector2(c.x, c.z)
 	_dir = Vector2(t.x, t.z).normalized()
-	_reach = half_width + REACH_MARGIN
 	return ok
 
 
@@ -174,8 +172,8 @@ func spot() -> Vector2:
 	return Vector2(x, z)
 
 
-## La línea que hay que cruzar (vista desde arriba): su centro, hacia dónde va
-## la carrera y hasta dónde llega de cada lado (m).
+## Dónde atraviesa la pista (vista desde arriba): su centro y hacia dónde va
+## la carrera.
 func gate_center() -> Vector2:
 	return _center
 
@@ -184,18 +182,10 @@ func gate_direction() -> Vector2:
 	return _dir
 
 
-func gate_reach() -> float:
-	return _reach
-
-
-## true si de `from` a `to` (vistos desde arriba) se cruzó la línea hacia
-## adelante, por cualquier parte del ancho de la pista.
-func crossed(from: Vector2, to: Vector2) -> bool:
-	return gate_crossed(_center, _dir, _reach, from, to)
-
-
-## Lo mismo para cualquier línea que atraviesa la pista (la meta también):
-## centro, hacia dónde va la carrera y hasta dónde llega de cada lado.
+## true si de `from` a `to` (vistos desde arriba) se cruzó hacia adelante una
+## línea que atraviesa la pista: centro, hacia dónde va la carrera y hasta
+## dónde llega de cada lado. (RaceManager la usa con la meta, para avisar del
+## control que faltó.)
 static func gate_crossed(center: Vector2, dir: Vector2, reach: float, from: Vector2, to: Vector2) -> bool:
 	var d0 := (from - center).dot(dir)
 	var d1 := (to - center).dot(dir)

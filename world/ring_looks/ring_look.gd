@@ -88,6 +88,13 @@ var _time: float = 0.0
 ## Partículas despiertas (se apagan solas: quietas no se dibujan, que en el
 ## navegador cuesta aunque no tengan nada): nodo -> segundos que les quedan.
 var _awake: Dictionary = {}
+## Las despiertas que se borran al terminar (las de agarrar el círculo), en
+## vez de volver a dormirse. Las borra el propio diseño, en su _process: así
+## se frenan con la pausa. (Antes las borraba un temporizador del árbol, que
+## sigue corriendo en pausa: al pausar justo después de agarrar un círculo, se
+## borraban mientras seguían anotadas acá y el diseño usaba un nodo borrado en
+## cada cuadro; en el navegador eso trababa todo el juego.)
+var _dispose: Dictionary = {}
 
 
 ## true si el diseño `id` se choca (un arco): ver RingArchLook.
@@ -150,24 +157,35 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	for p in _awake.keys():
+		if not is_instance_valid(p):
+			_awake.erase(p)
+			_dispose.erase(p)
+			continue
 		var node := p as CPUParticles3D
 		if node.emitting and not node.one_shot:
 			continue
 		_awake[p] -= delta
 		if _awake[p] <= 0.0:
-			node.visible = false
 			_awake.erase(p)
+			if _dispose.has(p):
+				_dispose.erase(p)
+				node.queue_free()
+			else:
+				node.visible = false
 	animate(delta)
 
 
 ## Prende unas partículas (que arrancan dormidas: ver `particles`). Se vuelven
-## a dormir solas cuando terminan.
-func wake(p: CPUParticles3D, from_start: bool = true) -> void:
+## a dormir solas cuando terminan; con `dispose`, en vez de dormirse se borran
+## (las que se arman para una sola vez, como el chapuzón de agarrar el círculo).
+func wake(p: CPUParticles3D, from_start: bool = true, dispose: bool = false) -> void:
 	p.visible = true
 	if from_start:
 		p.restart()
 	p.emitting = true
 	_awake[p] = p.lifetime + 0.2
+	if dispose:
+		_dispose[p] = true
 
 
 ## Arma todo (lo hace cada diseño).
@@ -193,8 +211,7 @@ func collected() -> void:
 	burst.initial_velocity_max = 8.0
 	burst.gravity = Vector3(0.0, -12.0, 0.0)
 	burst.position = Vector3(0.0, 0.8, 0.0)
-	wake(burst)
-	get_tree().create_timer(1.2).timeout.connect(burst.queue_free)
+	wake(burst, true, true)
 
 
 ## Partículas simples (bolitas que se achican al final), en el mundo.

@@ -603,6 +603,29 @@ func _test_placed_rings() -> void:
 	_check(placed_ok, "cada aro sale justo donde dice el mapa")
 	_check(facing_ok, "y mira hacia donde va la carrera (también en el camino alternativo)")
 	_check(looks_ok, "con el diseño elegido (o uno automático que entra ahí: %s)" % course.rings[0].look_id)
+	# Agarrar un aro con arco y pausar enseguida: las gotas y los pétalos que
+	# saltan se frenan con la pausa y se borran cuando terminan, después. (Los
+	# borraba un temporizador que sigue andando en pausa: quedaban anotados ya
+	# borrados, el arco usaba un nodo borrado en cada cuadro y en el navegador
+	# se trababa todo el juego.)
+	var arch_look := course.rings[1].look
+	arch_look.collected()
+	var bursts := arch_look._dispose.size()
+	root.get_tree().paused = true
+	for i in 150:
+		await process_frame
+	var kept := true
+	for q in arch_look._awake.keys():
+		kept = kept and is_instance_valid(q)
+	_check(bursts >= 2 and kept and arch_look._dispose.size() == bursts,
+		"en pausa, lo que salta al agarrar un aro con arco espera (no se borra a medias; %d)" % bursts)
+	root.get_tree().paused = false
+	for i in 150:
+		await process_frame
+	var valid := true
+	for q in arch_look._awake.keys():
+		valid = valid and is_instance_valid(q)
+	_check(arch_look._dispose.is_empty() and valid, "al seguir, termina y se borra (sin quedar nada borrado anotado)")
 	course.queue_free()
 	# Con aros al azar: se suman, y los del azar y las rocas quedan donde estaban.
 	var with_random: Dictionary = d.duplicate(true)
