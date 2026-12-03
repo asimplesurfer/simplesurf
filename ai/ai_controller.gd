@@ -42,6 +42,11 @@ var course: Course
 var race: RaceManager
 ## La pista como la ve: la vuelta por los caminos que eligió (sin
 ## bifurcaciones, la pista de siempre).
+## Con puntos de control (ver _locate_me): cuánto de más busca en cada punta
+## del tramo hasta el próximo (m) y desde cuánto más allá de las corcheras se
+## considera perdido (m).
+const SPAN_MARGIN := 20.0
+const SPAN_LOST := 12.0
 var _track: TrackSpace:
 	get:
 		return _view if _view else (course.track if course else null)
@@ -257,12 +262,30 @@ func _tube(delta: float, input: RiderInput) -> void:
 	input.throttle = 1.0
 
 
+# --- Dónde va ----------------------------------------------------------------
+
+## Dónde va en su camino: Vector2(ángulo, lateral). Con puntos de control,
+## busca su próximo control: se ubica en el tramo de la pista que va del último
+## que pasó al que le toca (en un cruce, la pasada de ese tramo, aunque la otra
+## quede más cerca), así sigue derecho hacia él. Si se perdió (quedó lejos de
+## ese tramo), o sin controles, el lugar más cercano de toda la pista.
+func _locate_me(track: TrackSpace) -> Vector2:
+	if race and course and track == course.track:
+		var span := race.route_span(rider)
+		if span.x >= 0.0:
+			var near := track.locate_between(rider.position, span.x, span.y, SPAN_MARGIN)
+			if near.z <= track.half_width + SPAN_LOST:
+				return Vector2(near.x, near.y)
+	return track.locate(rider.position)
+
+
 # --- En el agua -------------------------------------------------------------
 
 func _drive(delta: float, input: RiderInput) -> void:
 	var track := _track
-	var angle := track.angle_of(rider.position)
-	var lateral := track.lateral_of(rider.position)
+	var here := _locate_me(track)
+	var angle := here.x
+	var lateral := here.y
 
 	_think_timer -= delta
 	if _think_timer <= 0.0:
@@ -534,8 +557,9 @@ func _think(angle: float, lateral: float) -> void:
 		# Cambió de vuelta: se mide de nuevo en la pista nueva.
 		track = _track
 		lane = track.half_width - difficulty.edge_margin
-		angle = track.angle_of(rider.position)
-		lateral = track.lateral_of(rider.position)
+		var here := _locate_me(track)
+		angle = here.x
+		lateral = here.y
 
 	var target := _line_target(angle, lane) + _noise
 	var line_here := target
@@ -1015,8 +1039,9 @@ func _steer_towards(angle: float, lateral: float, target_lateral: float) -> floa
 
 func _air(delta: float, input: RiderInput) -> void:
 	var track := _track
-	var angle := track.angle_of(rider.position)
-	var lateral := track.lateral_of(rider.position)
+	var here := _locate_me(track)
+	var angle := here.x
+	var lateral := here.y
 	# Los mejores siguen mirando en el aire (aros, rocas, rivales): casi la
 	# mitad de la carrera va volando.
 	if difficulty.reads_landing:

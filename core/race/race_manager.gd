@@ -7,6 +7,11 @@ extends GameSession
 ## El progreso de cada corredor es el ángulo recorrido alrededor de la isla,
 ## acumulado (si va para atrás, resta). Así no se puede hacer trampa dando la
 ## vuelta al revés, y el orden de carrera sale de comparar ese número.
+##
+## Con puntos de control en el mapa (CheckpointPiece), además hay que pasar por
+## todos, en orden, para que la meta cuente la vuelta. El progreso no pasa del
+## próximo control que falta (el que corta camino no adelanta) y al cruzar cada
+## control queda justo en ese lugar de la vuelta.
 
 signal countdown_tick(value: int)
 signal race_started
@@ -15,6 +20,11 @@ signal racer_finished(rider: Rider, place: int)
 signal race_finished(ranking: Array[Rider])
 ## Se descargó el registro de la carrera (dónde quedó).
 signal record_downloaded(where: String)
+## Pasó el punto de control número `number` (de `count`) de esta vuelta.
+signal checkpoint_passed(rider: Rider, number: int, count: int)
+## Cruzó la meta sin pasar por el punto de control número `number`: la vuelta
+## no cuenta hasta que vuelva a pasar por ahí.
+signal checkpoint_missed(rider: Rider, number: int)
 
 enum State { COUNTDOWN, RACING, FINISHED }
 
@@ -31,6 +41,14 @@ const GRID_MIN_SPACING := 5.0
 const GRID_EDGE := 2.5
 ## Distancia entre filas (m).
 const GRID_ROW_GAP := 7.0
+## La meta con puntos de control: cuánto más allá de las corcheras se cuenta
+## que la cruzó (m).
+const FINISH_REACH_MARGIN := 3.0
+## Con puntos de control (ver _segment_angle): cuánto de más se busca en cada
+## punta del tramo (m) y cuánto antes de la meta se puede estar al largar (la
+## grilla, en ángulo de la vuelta).
+const SEGMENT_MARGIN := 20.0
+const START_SLACK := 0.5
 
 @export var countdown_time: float = 3.0
 @export var course_path: NodePath
@@ -44,6 +62,18 @@ var finish_times: Dictionary = {}
 
 var _progress: Dictionary = {}
 var _last_angle: Dictionary = {}
+## Puntos de control del mapa, en el orden de la carrera (vacío: no hay).
+var _gates: Array[CheckpointPiece] = []
+## La meta como línea a cruzar (con puntos de control): centro, dirección, alcance.
+var _finish_center := Vector2.ZERO
+var _finish_dir := Vector2.RIGHT
+var _finish_reach := 0.0
+## Por corredor (con puntos de control): el próximo control (== _gates.size():
+## le falta la meta), las vueltas hechas, el avance sin tope y dónde estaba.
+var _next_gate: Dictionary = {}
+var _laps_done: Dictionary = {}
+var _raw: Dictionary = {}
+var _last_flat: Dictionary = {}
 var _wrong_way_time: Dictionary = {}
 var _finish_order: Array[Rider] = []
 var _countdown: float = 0.0
@@ -61,7 +91,9 @@ func _ready() -> void:
 	add_to_group("race_manager")
 	course = get_node(course_path) as Course
 	_setup_input()
+	_setup_gates()
 	_spawn_racers()
+	_update_guides()
 	# La línea de carrera de los bots se calcula ahora (al cargar), no al largar.
 	if course and course.track:
 		RacingLine.for_track(course.track, course.half_width - 3.0)
@@ -160,6 +192,10 @@ func _spawn_racers() -> void:
 		_progress[rider] = slot.x
 		_last_angle[rider] = slot.x
 		_wrong_way_time[rider] = 0.0
+		_raw[rider] = slot.x
+		_next_gate[rider] = 0
+		_laps_done[rider] = 0
+		_last_flat[rider] = Vector2(rider.global_position.x, rider.global_position.z)
 
 
 ## Lugar de largada del corredor `i` de `n`: Vector2(ángulo, lateral). Todos
@@ -231,6 +267,8 @@ func _update_progress(r: Rider, delta: float) -> void:
 		return
 	var before: float = _progress[r]
 	var now := before + d
+	if not _gates.is_empty():
+		now = _gated_progress(r, d)
 	_progress[r] = now
 
 	var lap_before := lap_from_progress(before)
@@ -248,6 +286,184 @@ func _update_progress(r: Rider, delta: float) -> void:
 
 	if now >= config.laps * TAU:
 		_finish(r)
+
+
+## Los puntos de control del mapa y la meta como línea a cruzar.
+func _setup_gates() -> void:
+	if course == null or course.track == null:
+		return
+	_gates = CheckpointPiece.ordered(course)
+	var c := course.track.position_at(0.0)
+	var t := course.track.tangent_at(0.0)
+	_finish_center = Vector2(c.x, c.z)
+	_finish_dir = Vector2(t.x, t.z).normalized()
+	_finish_reach = course.half_width + FINISH_REACH_MARGIN
+
+
+## Progreso con puntos de control: el avance de siempre (`d` de este paso),
+## pero sin pasar del próximo control que falta; al pasarlo, queda justo ahí.
+## La vuelta la cuenta la meta, solo con todos los controles pasados.
+##
+## El próximo control (o la meta, con todos pasados) se pasa cuando el avance
+## dentro de su tramo llega hasta él (ver _segment_located), por cualquier
+## parte de la pista. Antes era una línea de largo fijo (el ancho de la pista y
+## un poco más), y en una curva muy cerrada, donde la pista de un lado se junta
+## con la del otro, el que cortaba por adentro la cruzaba más allá de la punta:
+## no le contaba y quedaba trabado (ya estaba pasado y no la volvía a cruzar).
+func _gated_progress(r: Rider, d: float) -> float:
+	var raw: float = float(_raw.get(r, 0.0)) + d
+	var at := Vector2(r.global_position.x, r.global_position.z)
+	var from: Vector2 = _last_flat.get(r, at)
+	_last_flat[r] = at
+	var k: int = _next_gate.get(r, 0)
+	var done: int = _laps_done.get(r, 0)
+	var changed := false
+	# Varios en un mismo paso, si un salto (o volver a la pista después de
+	# chocar) lo dejó más allá de más de uno.
+	for i in _gates.size() + 1:
+		if _segment_located(r, k) < _segment_end(k):
+			break
+		changed = true
+		if k < _gates.size():
+			raw = done * TAU + _gates[k].track_angle()
+			k += 1
+			checkpoint_passed.emit(r, k, _gates.size())
+		else:
+			done += 1
+			k = 0
+			raw = done * TAU
+			break
+	if not changed and k < _gates.size() and raw - done * TAU > PI \
+			and CheckpointPiece.gate_crossed(_finish_center, _finish_dir, _finish_reach, from, at):
+		# Llegó a la meta dando la vuelta (más de media) sin un control: no
+		# cuenta. (Al largar también se cruza la meta: eso no avisa.)
+		checkpoint_missed.emit(r, k + 1)
+	_raw[r] = raw
+	_next_gate[r] = k
+	_laps_done[r] = done
+	if changed:
+		_update_guides()
+	return done * TAU + _segment_angle(r, k, done)
+
+
+## Dónde va `r` dentro del tramo de la vuelta que le toca (del último control
+## que pasó, o la meta, al próximo, o la meta), en ángulo de la vuelta. Se
+## busca solo en ese tramo: en un cruce (un ocho) la pista pasa dos veces por
+## el mismo lugar y el lugar más cercano de toda la pista a veces era la otra
+## pasada (el avance caía media vuelta y la posición saltaba). Nunca pasa del
+## próximo control (el que corta camino no adelanta) ni, en la vuelta, vuelve
+## antes del último que pasó (así la vuelta no cambia de número para atrás);
+## al largar puede estar un poco antes de la meta (la grilla).
+func _segment_angle(r: Rider, k: int, done: int) -> float:
+	var from := _segment_start(k)
+	var low := from - START_SLACK if k == 0 and done == 0 else from
+	return clampf(_segment_located(r, k), low, _segment_end(k))
+
+
+## Dónde empieza y dónde termina el tramo `k` (del control anterior, o la meta,
+## al control `k`, o la meta), en ángulo de la vuelta.
+func _segment_start(k: int) -> float:
+	return _gates[k - 1].track_angle() if k > 0 else 0.0
+
+
+func _segment_end(k: int) -> float:
+	return _gates[k].track_angle() if k < _gates.size() else TAU - 0.0001
+
+
+## Dónde va `r` buscando solo en el tramo `k` (y SEGMENT_MARGIN m más allá de
+## cada punta), sin recortar: más que _segment_end(k) es que ya pasó el final
+## del tramo (el control o la meta).
+func _segment_located(r: Rider, k: int) -> float:
+	var from := _segment_start(k)
+	var to := _segment_end(k)
+	var a := course.track.locate_between(r.global_position, from, to, SEGMENT_MARGIN).x
+	# La vuelta del ángulo (a, a ± TAU) que cae en el tramo o más cerca de él.
+	var best := a
+	var best_gap := INF
+	for c in [a - TAU, a, a + TAU]:
+		var gap := 0.0 if c >= from and c <= to else minf(absf(c - from), absf(c - to))
+		if gap < best_gap:
+			best_gap = gap
+			best = c
+	return best
+
+
+## El próximo control de cada uno, para el HUD (0 si no hay controles; el
+## número de controles + 1 si ya pasó todos y le falta la meta).
+func next_checkpoint(r: Rider) -> int:
+	if _gates.is_empty():
+		return 0
+	return int(_next_gate.get(r, 0)) + 1
+
+
+func checkpoint_count() -> int:
+	return _gates.size()
+
+
+## El tramo de la vuelta donde tiene que andar `r` ahora: del último punto de
+## control que pasó (o la meta) al que le toca (o la meta), en ángulos de 0 a
+## TAU. Lo usan los bots para ir hacia su próximo control. (-1, -1) sin
+## controles.
+func route_span(r: Rider) -> Vector2:
+	if _gates.is_empty():
+		return Vector2(-1.0, -1.0)
+	var k: int = _next_gate.get(r, 0)
+	var from := _gates[k - 1].track_angle() if k > 0 else 0.0
+	var to := _gates[k].track_angle() if k < _gates.size() else TAU
+	return Vector2(from, to)
+
+
+## Los próximos puntos de control de `r` (hasta `count`), en el orden en que
+## tiene que pasarlos: los de esta vuelta y, si le quedan vueltas, los de la
+## siguiente. Para el minimapa.
+func upcoming_checkpoints(r: Rider, count: int = 2) -> Array[CheckpointPiece]:
+	var out: Array[CheckpointPiece] = []
+	if _gates.is_empty() or finished(r):
+		return out
+	var k: int = _next_gate.get(r, 0)
+	var done: int = _laps_done.get(r, 0)
+	var left := (config.laps - done - 1) * _gates.size() + (_gates.size() - k)
+	for i in mini(count, left):
+		out.append(_gates[(k + i) % _gates.size()])
+	return out
+
+
+## La guía (la luz del próximo control, con los metros que faltan) de cada
+## persona, en su pantalla: solo la del próximo, las demás no se ven. Con todos
+## pasados (o al llegar), ninguna: la guía es la meta.
+func _update_guides() -> void:
+	if _gates.is_empty():
+		return
+	var people := _guide_views()
+	for view in people.size():
+		var k: int = _next_gate.get(people[view], 0)
+		for i in _gates.size():
+			_gates[i].set_guide(view, i == k and not finished(people[view]))
+	_update_meters()
+
+
+## Los metros (en línea recta) de cada persona hasta su próximo control.
+func _update_meters() -> void:
+	var people := _guide_views()
+	for view in people.size():
+		var r := people[view]
+		var k: int = _next_gate.get(r, 0)
+		if k < _gates.size():
+			_gates[k].set_meters(view, _gates[k].spot().distance_to(Vector2(r.global_position.x, r.global_position.z)))
+
+
+## A quién sigue cada pantalla: en el orden de las personas; sin personas (la
+## demo), en el de los corredores (como SplitScreen).
+func _guide_views() -> Array[Rider]:
+	var people := humans()
+	if people.is_empty():
+		people = racers.slice(0, 4)
+	return people
+
+
+func _process(_delta: float) -> void:
+	if not _gates.is_empty():
+		_update_meters()
 
 
 ## Handicap: empareja a las personas entre sí. Cuanto más lejos de la persona
@@ -271,6 +487,7 @@ func _update_catchup() -> void:
 
 func _finish(r: Rider) -> void:
 	_finish_order.append(r)
+	_update_guides()
 	finish_times[r] = race_time
 	r.race_finished = true
 	racer_finished.emit(r, _finish_order.size())

@@ -1,12 +1,12 @@
 extends SceneTree
-## Capturas de los diseños de los círculos de nitro (RingLook) en el mapa
-## Tropical de día: por cada círculo, una hoja con cuatro vistas (como lo ve el
+## Capturas de los diseños de los círculos de nitro (RingLook) en un mapa
+## (Tropical si no se dice otro: mapa=<id>), de día: por cada círculo, una hoja con cuatro vistas (como lo ve el
 ## que llega de lejos y de cerca, de costado y de frente bien cerca).
 ## Con "anim", además, una tira de cuadros de costado (para ver lo que se mueve).
 ##
 ## Uso (con pantalla, o con xvfb-run):
 ##   xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 \
-##     --resolution 1280x720 --script res://tools/shot_ring_looks.gd -- carpeta [ids,separados] [anim]
+##     --resolution 1280x720 --script res://tools/shot_ring_looks.gd -- carpeta [ids,separados|todos] [anim] [mapa=<id>]
 
 const VIEWS := {
 	"lejos": Vector3(0.0, 2.7, 34.0),
@@ -29,7 +29,11 @@ func _run() -> void:
 		only = args[1].split(",")
 	var anim := args.has("anim")
 	GameSettings.load_settings()
-	GameSettings.track_layout = TrackMap.index_of("tropical")
+	var map_id := "tropical"
+	for a in args:
+		if a.begins_with("mapa="):
+			map_id = a.substr(5)
+	GameSettings.track_layout = TrackMap.index_of(map_id)
 	GameSettings.time_of_day = GameSettings.TimeOfDay.DAY
 	GameSettings.weather = GameSettings.Weather.SUNNY
 	var config := RaceConfig.create(1, 0, 1)

@@ -61,6 +61,23 @@ func run() -> void:
 	pass
 
 
+## Mapas que ya no están en el juego (el archipiélago, el atolón, la cueva),
+## guardados en tests/maps/ para seguir probando sus piezas: cueva, cascada,
+## géiseres, arco de roca, barco hundido, tormenta. No se publican.
+const TEST_MAPS := "res://tests/maps/"
+
+
+static func _test_map(id: String) -> TrackMap:
+	return TrackMap.load_file(TEST_MAPS + id + ".json")
+
+
+## Arma una carrera en un mapa de tests/maps/ (como si estuviera en la lista).
+func _main_on(id: String) -> Node:
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = _test_map(id)
+	return m
+
+
 func _check(ok: bool, description: String) -> void:
 	_checks += 1
 	if ok:

@@ -392,6 +392,70 @@ func lateral_of(p: Vector3) -> float:
 	return _project_all(Vector2(p.x, p.z)).y
 
 
+## Las pasadas de la principal a menos de `reach` m de `p`: el ángulo (de 0 a
+## TAU) del punto más cercano de cada una. En un cruce (un ocho) son dos, una
+## por cada vez que la pista pasa por ahí.
+func angles_near(p: Vector3, reach: float) -> PackedFloat32Array:
+	var q := Vector2(p.x, p.z)
+	var count := points.size()
+	var out := PackedFloat32Array()
+	# Se arranca afuera, así una pasada no queda partida en dos.
+	var start := 0
+	for i in count:
+		if points[i].distance_to(q) > reach:
+			start = i
+			break
+	var inside := false
+	var run_best := INF
+	var run_s := 0.0
+	for k in count + 1:
+		var i := (start + k) % count
+		var a := points[i]
+		var ab := points[(i + 1) % count] - a
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var d := q.distance_to(a + ab * t)
+		if d <= reach:
+			if not inside:
+				inside = true
+				run_best = INF
+			if d < run_best:
+				run_best = d
+				run_s = i * _seg_len + t * _seg_len
+		elif inside:
+			inside = false
+			out.append(wrapf(run_s / _total * TAU, 0.0, TAU))
+	if inside:
+		out.append(wrapf(run_s / _total * TAU, 0.0, TAU))
+	return out
+
+
+## Como locate, pero solo en el tramo de la principal entre `from` y `to`
+## (ángulos de 0 a TAU, con `margin` m de más en cada punta): donde tiene que
+## estar alguien que va de un punto de control al siguiente. En un cruce da la
+## pasada de ese tramo, no la otra. Vector3(ángulo, lateral, distancia a la
+## línea del medio en m).
+func locate_between(p: Vector3, from: float, to: float, margin: float) -> Vector3:
+	var count := points.size()
+	var first := int(floor((from / TAU * _total - margin) / _seg_len))
+	var last := int(ceil((to / TAU * _total + margin) / _seg_len))
+	if last - first >= count:
+		var l := locate(p)
+		return Vector3(l.x, l.y, absf(l.y))
+	var q := Vector2(p.x, p.z)
+	var best := Vector3(0.0, 0.0, INF)
+	for k in range(first, last + 1):
+		var i := posmod(k, count)
+		var a := points[i]
+		var ab := points[(i + 1) % count] - a
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var c := a + ab * t
+		var d := q.distance_squared_to(c)
+		if d < best.z:
+			var dir := ab.normalized()
+			best = Vector3(i * _seg_len + t * _seg_len, (q - c).dot(Vector2(dir.y, -dir.x)), d)
+	return Vector3(wrapf(best.x / _total * TAU, -PI, PI), best.y, sqrt(best.z))
+
+
 func locate_route(p: Vector3) -> Vector3:
 	var pr := _project_all(Vector2(p.x, p.z))
 	return Vector3(wrapf(pr.x / _total * TAU, -PI, PI), pr.y, pr.w)

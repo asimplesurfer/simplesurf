@@ -60,9 +60,9 @@ const TRICK_TIMES: Array[int] = [60, 120, 180, 300]
 const TRICK_TIME_NAMES := ["1 minuto", "2 minutos", "3 minutos", "5 minutos"]
 static var trick_map: int = 0
 static var trick_time: int = 1
-## La demo siempre es igual: dos bots en Imposible, en El Atolón con tormenta
+## La demo siempre es igual: dos bots en Imposible, en Tropical con tormenta
 ## (ver RaceConfig.demo; el modo de la partida va en su RaceConfig, no acá).
-const DEMO_MAP := "atoll"
+const DEMO_MAP := "tropical"
 const DEMO_WEATHER := Weather.STORM
 const DEMO_BOTS := 2
 const DEMO_LEVEL := 4
@@ -88,8 +88,8 @@ static func load_settings() -> void:
 		weather = clampi(int(cfg.get_value("gameplay", "weather", Weather.SUNNY)), 0, WEATHER_NAMES.size() - 1) as Weather
 		time_of_day = clampi(int(cfg.get_value("gameplay", "time_of_day", TimeOfDay.DAY)), 0, TIME_NAMES.size() - 1) as TimeOfDay
 		wave_mode = clampi(int(cfg.get_value("gameplay", "wave_mode", WaveMode.SURGES)), 0, 1) as WaveMode
-		bot_count = clampi(int(cfg.get_value("gameplay", "bot_count", 1)), 0, 3)
-		bot_level = clampi(int(cfg.get_value("gameplay", "bot_level", 1)), 0, AIDifficulty.NAMES.size() - 1)
+		bot_count = clampi(int(cfg.get_value("gameplay", "bot_count", 1)), 0, TrackMap.MAX_BOTS)
+		bot_level = clampi(int(cfg.get_value("gameplay", "bot_level", 1)), 0, AIDifficulty.MIXED)
 		trick_map = clampi(int(cfg.get_value("tricks", "map", 0)), 0, TrickWorld.MAPS.size() - 1)
 		trick_time = clampi(int(cfg.get_value("tricks", "time", 1)), 0, TRICK_TIMES.size() - 1)
 		music_choice = clampi(int(cfg.get_value("audio", "music", MUSIC_SHUFFLE)), 0, MUSIC_SHUFFLE)
@@ -186,13 +186,17 @@ static func track_layout_names() -> Array[String]:
 	return TrackMap.names()
 
 
-## Vueltas de la carrera según el mapa (el archipiélago y el atolón son mucho
-## más largos que la isla).
 ## Segundos que dura una partida del modo trucos (según lo elegido).
 static func trick_seconds() -> int:
 	return TRICK_TIMES[clampi(trick_time, 0, TRICK_TIMES.size() - 1)]
 
 
+## Vueltas de la carrera según el mapa (cada mapa dice las suyas).
 static func laps_for(layout: int) -> int:
 	return TrackMap.for_layout(layout).laps
+
+
+## Cuántos bots se pueden poner en ese mapa como máximo.
+static func max_bots_for(layout: int) -> int:
+	return TrackMap.for_layout(layout).max_bots
 

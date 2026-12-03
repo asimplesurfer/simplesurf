@@ -12,16 +12,40 @@ extends Node3D
 ##
 ## Regla de los mapas: sin contorno (el contorno es solo para los personajes).
 ##
-## PRUEBA (pedido del 2026-11-30): en el mapa Tropical de día los círculos se
-## reparten al azar entre todos los diseños, cada uno con un cartel con su
-## nombre, para elegir cuál queda (ver `preview_for`). Los mini rulos se
-## descartaron (una ola quieta en un mar que se mueve quedaba muy mal).
+## Todos los mapas (a cualquier hora) usan estos diseños en vez del aro celeste
+## (pedido del 2026-11-30): se reparten entre todos (ver `designs_for`) y, por
+## ahora, cada uno con un cartel con su nombre, para elegir cuáles quedan. Los
+## mini rulos se descartaron (una ola quieta en un mar que se mueve quedaba muy
+## mal); el Arco 2 (coral) y el 5 (roca con ventana), también. El aro celeste queda solo en el circuito
+## de práctica del modo libre (SandboxWorld).
 
 ## Los diseños: id -> nombre del cartel.
 const NAMES := {
 	"delfines1": "Delfines 1", "delfines2": "Delfines 2", "delfines3": "Delfines 3",
 	"delfines4": "Delfines 4", "delfines5": "Delfines 5",
-	"arco1": "Arco 1", "arco3": "Arco 3", "arco4": "Arco 4", "arco5": "Arco 5",
+	"arco1": "Arco 1", "arco3": "Arco 3", "arco4": "Arco 4",
+}
+## Cómo se llama cada diseño en el editor de mapas: lo que se ve, en palabras
+## (el cartel del juego sigue con NAMES mientras se eligen los diseños).
+const DESCRIPTIONS := {
+	"delfines1": "Delfines uno tras otro", "delfines2": "Delfines que se cruzan",
+	"delfines3": "Manada de delfines", "delfines4": "Delfines rosados",
+	"delfines5": "Delfines acróbatas",
+	"arco1": "Roca con musgo", "arco3": "Palmeras cruzadas", "arco4": "Raíz retorcida",
+}
+## Mientras se eligen los diseños: un cartel con el nombre arriba de cada uno.
+const SHOW_LABELS := true
+## Cuánto ocupa cada diseño (m, en el mundo): hasta dónde llega hacia los
+## costados desde el centro, y su alto sobre el agua (los delfines, en lo más
+## alto del salto). Para que entre donde se pone (ver CourseObstacles); un test
+## comprueba que no se quede corto.
+const HALF_WIDTH := {
+	"delfines1": 6.4, "delfines2": 6.3, "delfines3": 6.3, "delfines4": 5.8, "delfines5": 6.5,
+	"arco1": 7.4, "arco3": 10.2, "arco4": 6.0,
+}
+const HEIGHT := {
+	"delfines1": 6.4, "delfines2": 6.6, "delfines3": 6.5, "delfines4": 5.6, "delfines5": 7.3,
+	"arco1": 8.9, "arco3": 15.0, "arco4": 8.3,
 }
 
 var ring: NitroRing
@@ -49,8 +73,8 @@ var catch_top: float = 0.0
 var solid_half_width: float = 0.0
 var solid_half_depth: float = 0.0
 
-## Lo que se choca, en coordenadas propias (sin la escala): esferas, cápsulas,
-## elipsoides y perfiles (un contorno de frente con un espesor).
+## Lo que se choca, en coordenadas propias (sin la escala): esferas, cápsulas
+## y elipsoides.
 var _solids: Array[Dictionary] = []
 ## El cuerpo del surfista: puntos a estas alturas sobre la tabla, con este radio (m).
 const BODY_HEIGHTS := [0.35, 1.0, 1.6]
@@ -61,6 +85,21 @@ const CATCH_MARGIN := 0.1
 const MAX_CATCH := 3.0
 
 var _time: float = 0.0
+## Partículas despiertas (se apagan solas: quietas no se dibujan, que en el
+## navegador cuesta aunque no tengan nada): nodo -> segundos que les quedan.
+var _awake: Dictionary = {}
+## Las despiertas que se borran al terminar (las de agarrar el círculo), en
+## vez de volver a dormirse. Las borra el propio diseño, en su _process: así
+## se frenan con la pausa. (Antes las borraba un temporizador del árbol, que
+## sigue corriendo en pausa: al pausar justo después de agarrar un círculo, se
+## borraban mientras seguían anotadas acá y el diseño usaba un nodo borrado en
+## cada cuadro; en el navegador eso trababa todo el juego.)
+var _dispose: Dictionary = {}
+
+
+## true si el diseño `id` se choca (un arco): ver RingArchLook.
+static func design_is_solid(id: String) -> bool:
+	return id.begins_with("arco")
 
 
 ## El diseño `id` (null si no existe).
@@ -77,18 +116,14 @@ static func make(id: String) -> RingLook:
 	return look
 
 
-## Los diseños para los círculos de esta pista, en orden al azar (vacío: el
-## aro celeste de siempre). Por ahora solo en Tropical de día (la prueba).
-## Todos salen una vez; si hay más círculos que diseños, los que sobran se
-## repiten al azar.
-static func preview_for(course: Course, count: int = 0) -> Array[String]:
+## El reparto de diseños para los círculos de esta pista: todos salen (si hay
+## lugar) y, si hay más círculos que diseños, se repiten. Siempre el mismo para
+## el mismo mapa (los corredores aprenden la pista y la contrarreloj se puede
+## comparar); cada mapa, el suyo.
+static func designs_for(course: Course, count: int = 0) -> Array[String]:
 	var out: Array[String] = []
-	if course.map == null or course.map.id != "tropical":
-		return out
-	if course.time_of_day != GameSettings.TimeOfDay.DAY:
-		return out
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	rng.seed = hash([course.layout_seed, course.map.id if course.map else ""])
 	while out.size() < maxi(count, NAMES.size()):
 		var round: Array[String] = []
 		for id in NAMES:
@@ -121,7 +156,36 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	for p in _awake.keys():
+		if not is_instance_valid(p):
+			_awake.erase(p)
+			_dispose.erase(p)
+			continue
+		var node := p as CPUParticles3D
+		if node.emitting and not node.one_shot:
+			continue
+		_awake[p] -= delta
+		if _awake[p] <= 0.0:
+			_awake.erase(p)
+			if _dispose.has(p):
+				_dispose.erase(p)
+				node.queue_free()
+			else:
+				node.visible = false
 	animate(delta)
+
+
+## Prende unas partículas (que arrancan dormidas: ver `particles`). Se vuelven
+## a dormir solas cuando terminan; con `dispose`, en vez de dormirse se borran
+## (las que se arman para una sola vez, como el chapuzón de agarrar el círculo).
+func wake(p: CPUParticles3D, from_start: bool = true, dispose: bool = false) -> void:
+	p.visible = true
+	if from_start:
+		p.restart()
+	p.emitting = true
+	_awake[p] = p.lifetime + 0.2
+	if dispose:
+		_dispose[p] = true
 
 
 ## Arma todo (lo hace cada diseño).
@@ -147,13 +211,15 @@ func collected() -> void:
 	burst.initial_velocity_max = 8.0
 	burst.gravity = Vector3(0.0, -12.0, 0.0)
 	burst.position = Vector3(0.0, 0.8, 0.0)
-	burst.emitting = true
-	get_tree().create_timer(1.2).timeout.connect(burst.queue_free)
+	wake(burst, true, true)
 
 
 ## Partículas simples (bolitas que se achican al final), en el mundo.
+## Arrancan dormidas (sin dibujarse): se prenden con `wake`.
 func particles(amount: int, lifetime: float, size: float, color: Color) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
+	p.visible = false
+	p.emitting = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.amount = amount
 	p.lifetime = lifetime
@@ -161,8 +227,8 @@ func particles(amount: int, lifetime: float, size: float, color: Color) -> CPUPa
 	var mesh := SphereMesh.new()
 	mesh.radius = size * 0.5
 	mesh.height = size
-	mesh.radial_segments = 8
-	mesh.rings = 4
+	mesh.radial_segments = 6
+	mesh.rings = 3
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = color
@@ -233,11 +299,6 @@ func add_ellipsoid(c: Vector3, size: Vector3) -> void:
 	_solids.append({"kind": "ellipsoid", "c": c, "size": size})
 
 
-## Un contorno de frente (en X, Y) con espesor `half_depth` para adelante y atrás.
-func add_profile(poly: PackedVector2Array, half_depth: float) -> void:
-	_solids.append({"kind": "profile", "poly": poly, "half": half_depth})
-
-
 func is_solid() -> bool:
 	return not _solids.is_empty()
 
@@ -270,20 +331,7 @@ func _inside(p: Vector3, pad: float) -> bool:
 			"ellipsoid":
 				if ((p - sh.c) / (sh.size + Vector3.ONE * pad)).length() < 1.0:
 					return true
-			"profile":
-				if absf(p.z) < sh.half + pad:
-					var q := Vector2(p.x, p.y)
-					if Geometry2D.is_point_in_polygon(q, sh.poly) or _distance_to_poly(q, sh.poly) < pad:
-						return true
 	return false
-
-
-static func _distance_to_poly(q: Vector2, poly: PackedVector2Array) -> float:
-	var best := INF
-	for i in poly.size():
-		var c := Geometry2D.get_closest_point_to_segment(q, poly[i], poly[(i + 1) % poly.size()])
-		best = minf(best, q.distance_to(c))
-	return best
 
 
 ## Con lo que se choca ya puesto: hasta dónde llega y el centro por donde se
@@ -306,9 +354,6 @@ func _finish_solids() -> void:
 				r = sh.r
 			"ellipsoid":
 				pts = [sh.c + sh.size, sh.c - sh.size]
-			"profile":
-				for v in sh.poly:
-					pts.append(Vector3(v.x, v.y, sh.half))
 		for v in pts:
 			reach_x = maxf(reach_x, absf((v as Vector3).x) + r)
 			reach_z = maxf(reach_z, absf((v as Vector3).z) + r)
@@ -327,7 +372,7 @@ func _finish_solids() -> void:
 		if not clear:
 			break
 		free = x
-		x += 0.05
+		x += 0.1
 	catch_radius = clampf(free * look_scale - CATCH_MARGIN, 1.0, MAX_CATCH)
 	# El techo del hueco, en el medio.
 	var y := 0.0
@@ -336,7 +381,7 @@ func _finish_solids() -> void:
 		for z in [-0.6, 0.0, 0.6]:
 			if _inside(Vector3(0.0, y, z), pad):
 				roof = y
-		y += 0.1
+		y += 0.2
 	catch_top = roof * look_scale if roof > 0.0 else 0.0
 
 

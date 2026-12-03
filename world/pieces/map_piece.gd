@@ -82,6 +82,9 @@ func to_dict() -> Dictionary:
 ##   agua apaga las olas grandes cerca de la orilla, y las olas no salen ahí).
 ##   Si rodea agua, además outlines() -> Array[PackedVector2Array]: el borde de
 ##   afuera y los de sus agujeros (ver LandRegion).
+## - "calm": zona sin olas; tiene que tener outline() -> PackedVector2Array y
+##   `fade` (m antes del borde en los que se achican las olas que llegan). Ver
+##   CalmZonePiece.
 ## Una pieza también puede mirar las otras en course.pieces (así una isla
 ## tropical encuentra los cortes que la dividen) y sumar piezas nuevas ahí.
 func prepare(_course: Course) -> void:
@@ -94,6 +97,13 @@ func prepare(_course: Course) -> void:
 ## (cuevas, cascadas) o que van fuera de la pista no tapan.
 func blocks_track(_samples: PackedVector2Array) -> Variant:
 	return null
+
+
+## Para el validador de mapas, con la pista ya armada: qué está mal de esta
+## pieza ("" si nada), dicho para quien arma mapas. Por ejemplo, un aro de
+## nitro que quedó fuera de la pista.
+func check(_track: TrackSpace, _half_width: float) -> String:
+	return ""
 
 
 ## Se llama apenas está el recorrido. Acá se construye todo lo de la pieza

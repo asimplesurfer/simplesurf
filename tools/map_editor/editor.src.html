@@ -97,6 +97,10 @@ aside section { padding: 12px 14px; border-bottom: 1px solid var(--line); displa
 aside h2 { font-family: var(--f-display); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; color: var(--muted); }
 .field { display: grid; grid-template-columns: 1fr 108px; gap: 8px; align-items: center; }
 .field label { font-size: 13px; min-width: 0; }
+/* Las listas usan todo el ancho que deja la etiqueta (nombres largos, como
+   "Palmeras cruzadas (Arco 3)"). */
+.field:has(select) { grid-template-columns: auto minmax(108px, 1fr); }
+.field select { min-width: 0; width: 100%; }
 .field input[type="number"], .field input[type="text"] {
   width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; background: var(--panel-2); font-family: var(--f-mono); font-size: 12.5px; font-variant-numeric: tabular-nums;
 }
@@ -161,12 +165,15 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="tropical_island" title="Isla tropical: dibujá la figura (T)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 18c3-3 6-2 9-3s6-3 9-1"/><path d="M8 15V9m0 0c-2-2-4-1.5-5 0m5 0c1.5-2 3.5-2 5-.5M15 14V8m0 0c-1.5-1.8-3.5-1.5-4.5 0m4.5 0c1.5-2 3.5-1.8 4.5-.2" stroke-linecap="round"/></svg><span class="key">T</span></button>
     <button class="tool" data-tool="jungle_bank" title="Orilla de selva: dibujá la figura (J). Tierra con árboles de jungla y bambú, para los lados del río"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20h20"/><path d="M7 20v-7M17 20v-9"/><path d="M7 13c-3 0-4-2-3-4s4-2 5-1c1-2 4-2 5 0s0 4-3 5H7z"/><path d="M17 11c-2 0-3-1.5-2.5-3S17 5 18 6s3 1 3 3-2 2-4 2z"/><path d="M11 20V9M11 12l-2-1M11 15l2-1"/></svg><span class="key">J</span></button>
     <button class="tool" data-tool="jungle_canopy" title="Techo de selva: dibujá la zona del río que queda bajo los árboles (no se ve el cielo y se salta más bajo)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c0-6 2-11 9-11s9 5 9 11"/><path d="M2 21h20" stroke-dasharray="2 2"/><circle cx="6" cy="8" r="3" fill="currentColor" stroke="none"/><circle cx="12" cy="5.5" r="3.4" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="3" fill="currentColor" stroke="none"/></svg></button>
+    <button class="tool" data-tool="calm_zone" title="Zona sin olas: clic pone un punto, arrastrar hace curva; cerrala tocando el primer punto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5c1.7-1.4 3.3-1.4 5 0s3.3 1.4 5 0"/><rect x="5" y="9" width="16" height="11" rx="4.5" stroke-dasharray="2.5 2.2"/><path d="M9 14.5h8"/></svg></button>
     <button class="tool" data-tool="border" title="Agregar borde: selva sola alrededor de la pista, siguiendo su forma (O). Tiene dos modos: borde de la pista o en todos lados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="6.5" width="11" height="11" rx="4.5" stroke-dasharray="2.4 2.2"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.6" cy="3.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.4" cy="4.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.8" cy="20.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.2" cy="19.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="2.6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="21.4" r="1.4" fill="currentColor" stroke="none"/></svg><span class="key">O</span></button>
     <button class="tool" data-tool="island_split" title="Dividir isla: dibujá una línea que cruce una isla tropical y queda partida en dos, con mar en el medio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c2-4 5-5 7-4v14c-3 1-6 0-7-4z"/><path d="M14 5c2-1 5 0 7 4v6c-1 4-4 5-7 4z"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg></button>
     <button class="tool" data-tool="light_string" title="Guirnalda de luces: tocá una isla tropical y después otra (de noche se prenden)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6c5 6 13 6 18 0"/><circle cx="7" cy="10" r="1.6" fill="currentColor"/><circle cx="12" cy="11.5" r="1.6" fill="currentColor"/><circle cx="17" cy="10" r="1.6" fill="currentColor"/><path d="M3 4v16M21 4v16"/></svg></button>
     <button class="tool" data-tool="island" title="Isla tropical redonda (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="16" rx="8" ry="3.5"/><path d="M12 15V8m0 0c-2-2-4-2-5-1m5 1c2-2 4-2 5-1m-5 1c-1-2-1-3.5 0-4.5"/></svg><span class="key">I</span></button>
     <hr>
     <button class="tool" data-tool="geyser" title="Géiser (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="19" rx="6" ry="2"/><path d="M12 17V6m-3 4l3-4 3 4M8 13c-1-2 0-4 1-5m7 5c1-2 0-4-1-5"/></svg><span class="key">G</span></button>
+    <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
+    <button class="tool" data-tool="checkpoint" title="Punto de control: clic sobre la pista; la vuelta cuenta solo si se pasa por todos, en orden (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v14"/><path d="M3 19h18" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="7" r="3" fill="currentColor" stroke="none"/></svg><span class="key">C</span></button>
     <button class="tool" data-tool="rock_arch" title="Arco de roca (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20V12a9 9 0 0118 0v8h-4v-8a5 5 0 00-10 0v8z"/></svg></button>
     <button class="tool" data-tool="waterfall" title="Cascada (ponela en la salida de una cueva, cruzando la pista)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4h16M7 4v12M11 4v14M15 4v12M19 4v10"/><path d="M4 20c2-1.5 4-1.5 6 0s4 1.5 6 0 3-1 4-.5"/></svg></button>
     <button class="tool" data-tool="shipwreck" title="Barco hundido (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 15h18l-3 5H6z"/><path d="M11 15V4l6 7h-6"/></svg></button>
@@ -246,7 +253,8 @@ const isClosed = (p) => DRAWN[p.type]?.closed !== false;
 const MAP_FIELDS = [
   ["name", "Nombre en el menú", "text"], ["order", "Número de mapa", "int"], ["laps", "Vueltas", "int"],
   ["half_width", "Mitad del ancho de pista (m)", "num"], ["smoothing", "Redondeo de curvas", "int"],
-  ["ring_count", "Círculos de nitro", "int"], ["rock_count", "Rocas en la pista", "int"],
+  ["ring_count", "Aros de nitro al azar", "int"], ["rock_count", "Rocas en la pista", "int"],
+  ["max_bots", "Bots como máximo (0 a 7)", "int"],
 ];
 
 // Mapa en el editor: los puntos son {p:[x,z], in:[dx,dz]|null, out:[dx,dz]|null}
@@ -279,7 +287,7 @@ function roundIsland(c, radius) {
 function fromJSON(d) {
   const m = {
     format: 1, id: d.id || "", name: d.name || d.id || "mapa nuevo", order: d.order ?? 3, laps: d.laps ?? 3,
-    half_width: d.half_width ?? 20, ring_count: d.ring_count ?? 10, rock_count: d.rock_count ?? 12,
+    half_width: d.half_width ?? 20, ring_count: d.ring_count ?? 10, rock_count: d.rock_count ?? 12, max_bots: d.max_bots ?? 3,
     smoothing: d.smoothing ?? 60, ring_radius: d.ring_radius ?? 82, water: d.water || "mar",
     // Pista anillo: solo si el mapa lo es de verdad (sin recorrido y con radio).
     // Un mapa nuevo arranca vacío.
@@ -315,6 +323,8 @@ function toJSON(m) {
   else if (m.ring) d.ring_radius = m.ring_radius;
   d.half_width = m.half_width; d.ring_count = m.ring_count; d.rock_count = m.rock_count;
   if (m.water && m.water !== "mar") d.water = m.water;
+  // Bots como máximo: solo si no es el de siempre (3).
+  if (m.max_bots !== undefined && m.max_bots !== 3) d.max_bots = Math.max(0, Math.min(7, m.max_bots));
   const r = (v) => Math.round(v * 1000) / 1000;
   d.pieces = m.pieces.map((p) => {
     const o = { type: p.type };
@@ -569,13 +579,51 @@ function distToLine(p, line, closed = true) {
   for (let i = 0; i < (closed ? n : n - 1); i++) best = Math.min(best, segDist(p, line[i], line[(i + 1) % n]));
   return best;
 }
+// Lo más cerca de `w` en la pista o en un camino alternativo: {d: distancia,
+// dir: hacia dónde va la carrera ahí, s: metros desde la meta (null en un
+// camino alternativo)}. null si todavía no hay pista.
+function nearestOnTrack(w) {
+  const { line, branches } = computed();
+  let best = null;
+  const scan = (l, closed, main) => {
+    let acc = 0;
+    const n = closed ? l.length : l.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = l[i], b = l[(i + 1) % l.length], ab = sub(b, a), L = len(ab) || 1e-6;
+      const t = Math.max(0, Math.min(1, ((w[0] - a[0]) * ab[0] + (w[1] - a[1]) * ab[1]) / (L * L)));
+      const d = dist(w, add(a, mul(ab, t)));
+      if (!best || d < best.d) best = { d, dir: mul(ab, 1 / L), s: main ? acc + t * L : null, q: add(a, mul(ab, t)) };
+      acc += L;
+    }
+  };
+  if (line.length > 2) scan(line, !line.open, true);
+  branches.forEach((l) => { if (l.length > 1) scan(l, false, false); });
+  return best;
+}
+// El punto a `s` metros del principio de la línea, corrido `lateral` metros
+// hacia un costado.
+function pointAlong(l, closed, s, lateral = 0) {
+  const n = closed ? l.length : l.length - 1;
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    const a = l[i], b = l[(i + 1) % l.length], L = dist(a, b);
+    if (acc + L >= s || i === n - 1) {
+      const t = L > 0 ? Math.max(0, Math.min(1, (s - acc) / L)) : 0, dir = L > 0 ? mul(sub(b, a), 1 / L) : [1, 0];
+      return add(add(a, mul(sub(b, a), t)), mul([dir[1], -dir[0]], lateral));
+    }
+    acc += L;
+  }
+  return l[0];
+}
 function lineLength(line) { let s = 0; for (let i = 0; i < line.length; i++) s += dist(line[i], line[(i + 1) % line.length]); return s; }
 
 // ---------------------------------------------------------------------------
 // Estado
 // ---------------------------------------------------------------------------
-let map = fromJSON(BUILTIN[1]);
-let currentKey = "builtin:1";
+// Arranca en Tropical (el mapa por defecto del juego), o en el primero.
+const START_MAP = Math.max(0, BUILTIN.findIndex((m) => m.id === "tropical"));
+let map = fromJSON(BUILTIN[START_MAP]);
+let currentKey = "builtin:" + START_MAP;
 let tool = "select";
 let sel = null; // {kind:"map"|"path"|"island"|"piece", i, node, sky}
 let drawing = null; // {kind:"path"} o {kind:"shape", piece}
@@ -699,6 +747,7 @@ function draw() {
     const on = sel?.kind === "piece" && sel.i === i;
     if (p.type === "rock_formation") drawRock(p, shapes[i], line, C, on);
     else if (p.type === "light_string") drawLights(p, C, on);
+    else if (p.type === "calm_zone") drawCalm(p, shapes[i], C, on);
     else if (p.type === "tropical_island" || p.type === "island_split" || p.type === "jungle_bank") return; // ya dibujadas
     else if (DRAWN[p.type]) drawShapeGeneric(p, shapes[i], C, on);
     else if (p.a && p.b) drawTwoGeneric(p, C, on);
@@ -720,6 +769,14 @@ function draw() {
   if (map.start) drawStartHandles(C, sel?.kind === "start" || tool === "start");
   if (sel?.kind === "piece" && DRAWN[map.pieces[sel.i]?.type]) drawNodes(nodesOf(map.pieces[sel.i]), C, sel.node ?? -1, isClosed(map.pieces[sel.i]), isClosed(map.pieces[sel.i]));
   if (drawing?.kind === "shape") drawNodes(nodesOf(drawing.piece), C, -1, false, isClosed(drawing.piece));
+  if (sel?.kind === "all") {
+    const cs = allCorners();
+    if (cs.length) {
+      ctx.strokeStyle = C.sel; ctx.lineWidth = 1.6; ctx.setLineDash([7, 5]);
+      ctx.beginPath(); cs.forEach((q, k) => (k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+      for (const q of cs) { ctx.fillStyle = C.sel; ctx.fillRect(q[0] - 6, q[1] - 6, 12, 12); ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1.2; ctx.strokeRect(q[0] - 6, q[1] - 6, 12, 12); }
+    }
+  }
   drawScale();
 }
 function drawGrid(C) {
@@ -796,7 +853,123 @@ function ring(s, r, color, handle) {
   ctx.beginPath(); ctx.arc(s[0], s[1], r + 3, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
   if (handle) { ctx.fillStyle = color; ctx.fillRect(s[0] + r + 3 - 5, s[1] - 5, 10, 10); }
 }
+// Aros de nitro: cuánto ocupa cada diseño de costado (m) y su familia. Sin
+// diseño elegido es automático: el juego le pone uno del reparto del mapa.
+const RING_HALF = PIECES.nitro_ring?.looks || {};
+const RING_AUTO_HALF = 3;
+const ringFamily = (look) => (!look ? "auto" : look.startsWith("delfines") ? "delfines" : look.startsWith("arco") ? "arco" : "auto");
+const ringName = (look) => (PIECES.nitro_ring?.params.find((q) => q[0] === "look")?.[4] || []).find((o) => o[0] === (look || ""))?.[1] || "Automático";
+// Visto desde arriba, de frente a la carrera: una raya que cruza la pista del
+// ancho del diseño (el salto de los delfines o el arco con sus patas; punteada
+// si es automático) y un punto celeste en el medio, por donde se pasa.
+function drawNitroRing(p, C, on) {
+  const s = toScreen([p.x, p.z]);
+  const near = nearestOnTrack([p.x, p.z]);
+  const dir = near?.dir || [1, 0];
+  const fam = ringFamily(p.look);
+  const half = Math.max((RING_HALF[p.look] ?? RING_AUTO_HALF) * cam.zoom, 9);
+  const a = [s[0] - dir[1] * half, s[1] + dir[0] * half], b = [s[0] + dir[1] * half, s[1] - dir[0] * half];
+  ctx.lineCap = "round";
+  if (fam === "arco") {
+    ctx.strokeStyle = "#a9835f"; ctx.lineWidth = Math.max(3, 1.4 * cam.zoom);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    const r = Math.max(3.5, 1.3 * cam.zoom);
+    for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.fillStyle = "#7a5b40"; ctx.fill(); }
+  } else if (fam === "delfines") {
+    // El salto, de costado a costado (un poco curvo) con el chapuzón en cada punta.
+    const bow = [s[0] + dir[0] * half * 0.35, s[1] + dir[1] * half * 0.35];
+    ctx.strokeStyle = "#c8dcef"; ctx.lineWidth = Math.max(2.5, 0.7 * cam.zoom);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(bow[0], bow[1], b[0], b[1]); ctx.stroke();
+    for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], 2.5, 0, Math.PI * 2); ctx.fillStyle = "#ffffff"; ctx.fill(); }
+  } else {
+    ctx.strokeStyle = "#40e6ff"; ctx.lineWidth = Math.max(2.5, 0.5 * cam.zoom); ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.beginPath(); ctx.arc(s[0], s[1], 4.5, 0, Math.PI * 2); ctx.fillStyle = "#40e6ff"; ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.lineWidth = 1.5; ctx.stroke();
+  if (on || cam.zoom > 3) {
+    ctx.fillStyle = "#fff"; ctx.font = "600 11px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(ringName(p.look).replace(/ \(.*\)$/, "").toLowerCase(), s[0], s[1] - half - 8); ctx.textAlign = "start";
+  }
+  if (on) ring(s, half, C.sel, false);
+}
+const CHECKPOINT_COLOR = "#ffc74d";
+// Las pasadas de la pista (la principal) a menos de `reach` m de `w`: el punto
+// más cercano de cada una {s, q, dir}. En un cruce son dos (como
+// PathTrack.angles_near).
+function passesNear(w, reach) {
+  const line = computed().line;
+  const out = [];
+  if (line.length < 3 || line.open) return out;
+  const n = line.length;
+  let start = 0;
+  for (let i = 0; i < n; i++) if (dist(line[i], w) > reach) { start = i; break; }
+  const cum = [0];
+  for (let i = 1; i <= n; i++) cum.push(cum[i - 1] + dist(line[i - 1], line[i % n]));
+  let run = null;
+  for (let k = 0; k <= n; k++) {
+    const i = (start + k) % n, a = line[i], b = line[(i + 1) % n], ab = sub(b, a), L = len(ab) || 1e-6;
+    const t = Math.max(0, Math.min(1, ((w[0] - a[0]) * ab[0] + (w[1] - a[1]) * ab[1]) / (L * L)));
+    const q = add(a, mul(ab, t)), d = dist(w, q);
+    if (d <= reach) {
+      if (!run || d < run.d) run = { d, q, s: cum[i] + t * L, dir: mul(ab, 1 / L), open: true };
+    } else if (run) { out.push(run); run = null; }
+  }
+  if (run) out.push(run);
+  return out;
+}
+// Los puntos de control en su orden (el número es el orden en el mapa), cada
+// uno en su pasada: la primera después del anterior (como
+// CheckpointPiece.place_all). [{i: índice de la pieza, n: número, pass, ok}]
+function checkpointPlan() {
+  const out = [];
+  let after = 0;
+  map.pieces.forEach((p, i) => {
+    if (p.type !== "checkpoint") return;
+    const passes = passesNear([p.x, p.z], map.half_width);
+    let pick = null;
+    for (const c of passes) if (c.s >= after - 0.01 && (!pick || c.s < pick.s)) pick = c;
+    const ok = !!pick;
+    if (!pick) { const near = nearestOnTrack([p.x, p.z]); pick = near && near.s !== null ? { s: near.s, q: near.q, dir: near.dir } : null; }
+    out.push({ i, n: out.length + 1, pass: pick, ok, onTrack: passes.length > 0 });
+    if (pick) after = pick.s;
+  });
+  return out;
+}
+// Punto de control: la línea que hay que cruzar (de corchera a corchera, un
+// poco más), en la pasada que le toca, y la luz con su número (el orden en que
+// hay que pasarlos; en el juego no se ve, se ve solo la luz del próximo).
+function drawCheckpoint(p, C, on) {
+  const s = toScreen([p.x, p.z]);
+  const plan = checkpointPlan().find((c) => c.i === map.pieces.indexOf(p));
+  if (plan?.pass) {
+    const n = [plan.pass.dir[1], -plan.pass.dir[0]], r = map.half_width + 3;
+    const a = toScreen(add(plan.pass.q, mul(n, r))), b = toScreen(add(plan.pass.q, mul(n, -r)));
+    ctx.strokeStyle = plan.ok ? CHECKPOINT_COLOR : C.bad; ctx.lineWidth = Math.max(2.5, 0.6 * cam.zoom); ctx.lineCap = "round"; ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
+    // Hacia dónde se cruza (el sentido de la carrera en esa pasada).
+    const tip = toScreen(add(plan.pass.q, mul(plan.pass.dir, Math.max(6, 16 / cam.zoom))));
+    ctx.strokeStyle = plan.ok ? CHECKPOINT_COLOR : C.bad; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(s[0], s[1], 10, 0, Math.PI * 2); ctx.fillStyle = plan && !plan.ok ? C.bad : CHECKPOINT_COLOR; ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.6)"; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.fillStyle = "#2a1d00"; ctx.font = "700 12px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(String(plan?.n ?? "?"), s[0], s[1] + 0.5); ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+  if (on) ring(s, 10, C.sel, false);
+}
+// Cambia el número de un punto de control: lo cambia de lugar con el anterior
+// (-1) o el siguiente (+1) en el mapa.
+function moveCheckpoint(i, step) {
+  const idx = map.pieces.map((p, k) => (p.type === "checkpoint" ? k : -1)).filter((k) => k >= 0);
+  const at = idx.indexOf(i), other = idx[at + step];
+  if (other === undefined) return;
+  const t = map.pieces[i]; map.pieces[i] = map.pieces[other]; map.pieces[other] = t;
+  sel = { kind: "piece", i: other };
+  commit(); refreshPanel();
+}
 function drawPiece(p, C, on) {
+  if (p.type === "nitro_ring") return drawNitroRing(p, C, on);
+  if (p.type === "checkpoint") return drawCheckpoint(p, C, on);
   const s = toScreen([p.x, p.z]);
   if (p.type === "geyser") {
     const r = Math.max(5, GEYSER_RADIUS * cam.zoom);
@@ -855,6 +1028,29 @@ function drawShapeGeneric(p, poly, C, on) {
   if (!closed) ctx.setLineDash([6, 4]);
   ctx.stroke(); ctx.setLineDash([]);
   pieceLabel(p, toScreen(closed ? centroid(poly) : poly[Math.floor(poly.length / 2)]), 4);
+}
+// Zona sin olas: el agua quieta (celeste claro) y, alrededor, la franja donde
+// las olas que llegan se van achicando.
+function drawCalm(p, poly, C, on) {
+  if (!poly || poly.length < 3) return;
+  const fade = p.fade ?? PIECES.calm_zone?.params.find((r) => r[0] === "fade")?.[3] ?? 15;
+  ctx.save();
+  ctx.lineJoin = "round";
+  pathLine(poly, true);
+  // La franja: un halo blanco tenue de `fade` m alrededor del borde.
+  ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.lineWidth = Math.max(2, 2 * fade * cam.zoom); ctx.stroke();
+  // Adentro, agua quieta: blanco suave con rayitas horizontales (agua lisa).
+  ctx.fillStyle = "rgba(255,255,255,0.38)"; ctx.fill();
+  ctx.save(); ctx.clip();
+  const [lo, hi] = [poly.reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1])], [Infinity, Infinity]), poly.reduce((a, q) => [Math.max(a[0], q[0]), Math.max(a[1], q[1])], [-Infinity, -Infinity])];
+  const a = toScreen(lo), b = toScreen(hi), gap = 9;
+  ctx.strokeStyle = "rgba(16,60,90,0.35)"; ctx.lineWidth = 1.2;
+  for (let y = Math.min(a[1], b[1]) + gap / 2; y < Math.max(a[1], b[1]); y += gap) { ctx.beginPath(); ctx.moveTo(Math.min(a[0], b[0]), y); ctx.lineTo(Math.max(a[0], b[0]), y); ctx.stroke(); }
+  ctx.restore();
+  pathLine(poly, true);
+  ctx.strokeStyle = on ? C.sel : "#ffffff"; ctx.lineWidth = on ? 2.8 : 2; ctx.setLineDash([8, 5]); ctx.stroke();
+  ctx.restore();
+  pieceLabel(p, toScreen(centroid(poly)), 4);
 }
 // Pieza nueva de dos puntas (sin dibujo propio): una línea entre las dos.
 function drawTwoGeneric(p, C, on) {
@@ -2156,6 +2352,11 @@ function hitSegment(nodes, s) {
 }
 function hitTest(s) {
   const w = toWorld(s);
+  // Todo el mapa elegido: sus esquinas lo agrandan o achican.
+  if (sel?.kind === "all") {
+    const cs = allCorners();
+    for (let k = 0; k < cs.length; k++) if (Math.abs(cs[k][0] - s[0]) < 10 && Math.abs(cs[k][1] - s[1]) < 10) return { kind: "all", corner: k };
+  }
   if (sel?.kind === "branch" && map.branches[sel.i]) {
     const h = hitNodes(map.branches[sel.i].path, s);
     if (h) return { kind: "branch", i: sel.i, ...h };
@@ -2196,7 +2397,8 @@ function hitTest(s) {
   for (let i = map.pieces.length - 1; i >= 0; i--) {
     const p = map.pieces[i];
     if (!("x" in p)) continue;
-    const r = p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12 : GEYSER_RADIUS + 2;
+    const r = p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12
+      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : GEYSER_RADIUS + 2;
     if (dist(w, [p.x, p.z]) < Math.max(r, 9 / cam.zoom)) return { kind: "piece", i };
   }
   const { shapes, line } = computed();
@@ -2260,6 +2462,7 @@ function onDown(e) {
     else {
       const p = { type: tool, x: w[0], z: w[1] };
       map.pieces.push(p); sel = { kind: "piece", i: map.pieces.length - 1 };
+      if (tool === "nitro_ring" && map.ring_count > 0) toast(`Además el juego reparte ${map.ring_count} aros al azar. En el panel Mapa podés pasarlos al mapa para moverlos.`);
     }
     commit(); refreshPanel(); setTool("select");
     drag = { kind: "move", start: w, moved: false, orig: JSON.parse(JSON.stringify(map.pieces[sel.i])) };
@@ -2270,6 +2473,11 @@ function onDown(e) {
   if (!hit) { sel = { kind: "map" }; refreshPanel(); draw(); drag = { kind: "pan", s, cam: { ...cam } }; return; }
   if (hit.kind === "path" && hit.node === undefined) { sel = { kind: "path", node: -1 }; refreshPanel(); draw(); drag = { kind: "pan", s, cam: { ...cam } }; return; }
   if (hit.kind === "start") { sel = { kind: "start" }; refreshPanel(); draw(); drag = { kind: "start", part: hit.part, start: w, orig: { ...map.start }, moved: false }; return; }
+  if (hit.kind === "all") {
+    const b = mapBounds();
+    drag = { kind: "scaleAll", c: b.c, d0: Math.max(dist(b.c, w), 1), orig: snapshot(), anchors: scaleAnchors(), moved: false };
+    return;
+  }
   if (hit.kind === "branch" && (hit.node === undefined || hit.node === null)) { sel = { kind: "branch", i: hit.i, node: -1 }; refreshPanel(); draw(); drag = { kind: "pan", s, cam: { ...cam } }; return; }
   sel = { kind: hit.kind, i: hit.i, node: hit.node ?? -1, sky: hit.sky };
   refreshPanel(); draw();
@@ -2479,6 +2687,17 @@ function onMove(e) {
     }
     invalidate(); refreshFieldsValues(); return;
   }
+  if (drag.kind === "scaleAll") {
+    // Desde como estaba al empezar a arrastrar (así no se acumulan redondeos).
+    const k = Math.max(0.05, dist(drag.c, w) / drag.d0);
+    map = JSON.parse(drag.orig);
+    scaleMap(k, drag.c, drag.anchors);
+    sel = { kind: "all" };
+    drag.k = k;
+    invalidate();
+    $("hint").textContent = `Todo el mapa al ${Math.round(k * 100)} %: la vuelta mide ${Math.round(computed().length)} m. El ancho de la pista sigue igual (${map.half_width * 2} m).`;
+    return;
+  }
   if (drag.kind === "rotate") { const t = drag.target; t.angle = Math.round((Math.atan2(-(w[1] - t.z), w[0] - t.x) * 180) / Math.PI); invalidate(); refreshFieldsValues(); }
 }
 function onUp(e) {
@@ -2534,7 +2753,7 @@ cv.addEventListener("dblclick", (e) => {
 // Herramientas, teclado y botones
 // ---------------------------------------------------------------------------
 const HINTS = {
-  select: "Tocá algo para elegirlo y arrastralo para moverlo. En los puntos: arrastrá las manijas para curvar (Alt las separa), doble clic hace esquina o curva. Supr borra.",
+  select: "Tocá algo para elegirlo y arrastralo para moverlo. En los puntos: arrastrá las manijas para curvar (Alt las separa), doble clic hace esquina o curva. Supr borra. Ctrl+A elige todo el mapa para agrandarlo o achicarlo.",
   pan: "Arrastrá para mover la vista. Rueda o pellizco para acercar.",
   paint: "Pintá la pista arrastrando (Shift: goma). Ctrl+Z deshace el último trazo; clic derecho mueve la vista. Cuando esté, tocá \"Listo: pasarlo a pista\".",
   track: "Clic: un punto (tramo recto). Clic y arrastrar: punto con manijas (curva). Tocá el primer punto o Enter para cerrar la vuelta. El primer punto es la largada.",
@@ -2642,6 +2861,150 @@ function pasteClipboard(at) {
   map.pieces.push(p); sel = { kind: "piece", i: map.pieces.length - 1 };
   commit(); refreshPanel(); draw();
 }
+// --- Todo el mapa (Ctrl+A): agrandarlo o achicarlo sin perder la forma. La
+// pista (y sus caminos alternativos y la recta de la meta) se agranda o achica
+// alrededor del medio del mapa, pero su ancho NO cambia (sigue siendo el
+// número de "Mitad del ancho de pista"). Por eso lo que está cerca de la pista
+// (islas, orillas, aros, controles) conserva su distancia a ella y viaja con el
+// punto de la pista que tiene al lado: si no, la tierra pegada a las corcheras
+// terminaba pisando la pista. Lo que está más lejos (más allá de KEEP_NEAR
+// metros de las corcheras) se acerca o se aleja en la misma medida que la
+// pista. Las piezas no cambian de tamaño (un arco, una cascada): solo de lugar.
+const KEEP_NEAR = 25;
+function mapBounds() {
+  const pts = [];
+  const { line, branches } = computed();
+  line.forEach((q) => pts.push(q));
+  branches.forEach((l) => l.forEach((q) => pts.push(q)));
+  for (const p of map.pieces) {
+    if ("x" in p) pts.push([p.x, p.z]);
+    if (DRAWN[p.type]) nodesOf(p).forEach((n) => pts.push(n.p));
+    if (p.a) pts.push(p.a);
+    if (p.b) pts.push(p.b);
+  }
+  if (!pts.length) return null;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const q of pts) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); }
+  const pad = map.half_width;
+  return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad, c: [(x0 + x1) / 2, (z0 + z1) / 2] };
+}
+// Para cada punto de las piezas (como está ahora): el punto de la pista (o de
+// un camino alternativo) que tiene más cerca. Se calcula una vez, antes de
+// escalar (al arrastrar, se usa el mismo en cada movimiento).
+function scaleAnchors() {
+  const anchors = new Map();
+  const add = (q) => { const key = q[0] + "," + q[1]; if (!anchors.has(key)) anchors.set(key, nearestOnTrack(q)); };
+  for (const p of map.pieces) {
+    if ("x" in p) add([p.x, p.z]);
+    if (DRAWN[p.type]) nodesOf(p).forEach((n) => add(n.p));
+    if (p.a) add(p.a);
+    if (p.b) add(p.b);
+    (p.skylights || []).forEach(add);
+  }
+  return anchors;
+}
+function scaleMap(k, c, anchors) {
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  const sp = (q) => [r3(c[0] + (q[0] - c[0]) * k), r3(c[1] + (q[1] - c[1]) * k)];
+  // Cerca de la pista: el punto de la pista al lado (escalado) más la misma
+  // distancia hasta la pista; más lejos, lo que sobra también se escala.
+  const keep = map.half_width + KEEP_NEAR;
+  const near = (q) => {
+    const a = anchors.get(q[0] + "," + q[1]);
+    if (!a) return sp(q);
+    const o = sub(q, a.q), d = len(o);
+    const nd = Math.min(d, keep) + Math.max(d - keep, 0) * k;
+    const base = sp(a.q);
+    return d > 1e-6 ? [r3(base[0] + (o[0] / d) * nd), r3(base[1] + (o[1] / d) * nd)] : base;
+  };
+  const sh = (h) => (h ? [r3(h[0] * k), r3(h[1] * k)] : null);
+  const sn = (n) => ({ p: sp(n.p), in: sh(n.in), out: sh(n.out) });
+  const snNear = (n) => ({ p: near(n.p), in: sh(n.in), out: sh(n.out) });
+  // Las puntas de las guirnaldas van atadas a su isla: se mueven con el punto
+  // de la isla que tienen más cerca y, si la isla cambió de forma (una isla
+  // entre dos tramos que se acercan), quedan adentro igual (si no, podían
+  // quedar en el agua).
+  const isles = map.pieces.filter((p) => p.type === "tropical_island")
+    .map((p) => ({ piece: p, before: nodesOf(p).map((n) => n.p), poly: shapePolygon(JSON.parse(JSON.stringify(nodesOf(p)))) }));
+  const ends = [];
+  for (const p of map.pieces) {
+    if (p.type !== "light_string") continue;
+    for (const e of ["a", "b"]) if (p[e]) ends.push({ p, e, isle: isles.find((i) => i.poly.length >= 3 && pointInPoly(p[e], i.poly)) });
+  }
+  for (const p of map.pieces) {
+    if ("x" in p) { const q = near([p.x, p.z]); p.x = q[0]; p.z = q[1]; }
+    if (DRAWN[p.type]) p[DRAWN[p.type].key] = nodesOf(p).map(snNear);
+    if (p.a && p.type !== "light_string") p.a = near(p.a);
+    if (p.b && p.type !== "light_string") p.b = near(p.b);
+    if (p.skylights) p.skylights = p.skylights.map(near);
+  }
+  for (const { p, e, isle } of ends) {
+    const q = p[e];
+    if (!isle) { p[e] = near(q); continue; }
+    let best = 0;
+    isle.before.forEach((v, i) => { if (dist(v, q) < dist(isle.before[best], q)) best = i; });
+    const now = nodesOf(isle.piece);
+    let to = add(now[best].p, sub(q, isle.before[best]));
+    const poly = shapePolygon(now);
+    if (poly.length >= 3 && !pointInPoly(to, poly)) {
+      // Al punto de la isla más cercano, un poco hacia adentro.
+      const mid = centroid(poly);
+      let close = poly[0];
+      poly.forEach((a, i) => { const b = poly[(i + 1) % poly.length], ab = sub(b, a), L = len(ab) || 1e-6;
+        const t = Math.max(0, Math.min(1, ((to[0] - a[0]) * ab[0] + (to[1] - a[1]) * ab[1]) / (L * L))), c2 = add(a, mul(ab, t));
+        if (dist(c2, to) < dist(close, to)) close = c2; });
+      const inward = sub(mid, close), il = len(inward) || 1;
+      to = add(close, mul(inward, Math.min(4, il * 0.5) / il));
+      if (!pointInPoly(to, poly)) to = mid;
+    }
+    p[e] = [r3(to[0]), r3(to[1])];
+  }
+  map.path = map.path.map(sn);
+  for (const b of map.branches || []) b.path = b.path.map(sn);
+  if (map.start) {
+    const q = sp([map.start.x, map.start.z]);
+    map.start.x = q[0]; map.start.z = q[1];
+    map.start.back = Math.max(10, r3(map.start.back * k)); map.start.front = Math.max(10, r3(map.start.front * k));
+  }
+  if (!map.path.length && map.ring) map.ring_radius = r3(map.ring_radius * k);
+  for (const st of map.paint || []) st.pts = st.pts.map(sp);
+  cache = null;
+}
+// Elige todo el mapa (Ctrl+A).
+function selectAll() {
+  if (!mapBounds()) { toast("Todavía no hay nada en el mapa."); return; }
+  if (drawing) cancelDrawing();
+  if (tool !== "select") setTool("select");
+  sel = { kind: "all" };
+  // Que se vea entero, con lugar para agarrar las esquinas.
+  fit(); cam.zoom *= 0.85;
+  refreshPanel(); draw();
+}
+// Agranda o achica todo por `k` (1.1 = 10 % más grande) y lo deja elegido.
+function scaleAll(k) {
+  const b = mapBounds();
+  if (!b || !(k > 0)) return;
+  scaleMap(k, b.c, scaleAnchors());
+  sel = { kind: "all" };
+  commit(); refreshPanel();
+}
+// Cuánto mide la vuelta de los otros mapas del juego (m), para comparar.
+let otherLengthsCache = null;
+function otherLengths() {
+  if (!otherLengthsCache) {
+    otherLengthsCache = [];
+    for (const b of BUILTIN) {
+      try { const l = trackLine(fromJSON(b)); if (l.length > 2) otherLengthsCache.push({ id: b.id, name: b.name, m: Math.round(lineLength(l)) }); } catch {}
+    }
+  }
+  return otherLengthsCache.filter((o) => o.id !== map.id);
+}
+// Las esquinas del recuadro de todo el mapa (en pantalla).
+function allCorners() {
+  const b = mapBounds();
+  if (!b) return [];
+  return [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]].map(toScreen);
+}
 function deleteSelection() {
   if (!sel && drawing?.kind === "path") sel = { kind: "path", node: -1 };
   if (!sel) return;
@@ -2692,11 +3055,12 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (drawing?.kind === "path") setTool("select"); else if (drawing) cancelDrawing(); else { sel = { kind: "map" }; refreshPanel(); draw(); } return; }
   if (e.key === "Delete" || e.key === "Backspace") { deleteSelection(); return; }
   const isC = e.code === "KeyC" || k === "c", isV = e.code === "KeyV" || k === "v", isD = e.code === "KeyD" || k === "d";
+  if (mod && (e.code === "KeyA" || k === "a")) { e.preventDefault(); selectAll(); return; }
   if (mod && isC) { if (selectedShape()) { e.preventDefault(); copySelection(); } return; }
   if (mod && isV) { e.preventDefault(); pasteClipboard(mouseWorld); return; }
   if (mod && isD) { e.preventDefault(); if (copySelection()) pasteClipboard(null); return; }
   if (selectedShape() && (k === "q" || k === "e")) { rotateSelection(k === "q" ? -15 : 15); return; }
-  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", o: "border", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser" };
+  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", o: "border", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser", n: "nitro_ring", c: "checkpoint" };
   if (map_[k]) setTool(map_[k]);
   if (k === "f") fit();
   if (k === "+" || k === "=") zoomAt([W / 2, H / 2], 1.25);
@@ -2762,6 +3126,8 @@ function refreshPanel() {
     for (const [k, label, kind] of MAP_FIELDS) {
       if (k === "smoothing" && !map.path.length) continue;
       box.append(field(label, kind, map[k], (v) => { map[k] = v; if (k === "name" && !lockedId()) map.id = slug(v); }, { id: k }));
+      if (k === "ring_count") ringsNote(box);
+      if (k === "max_bots") box.append(note("Cuántos bots se pueden elegir en el menú con este mapa. Con 3 o menos anda bien en cualquier mapa; más bots (hasta 7) solo en mapas livianos, sin mucha selva ni islas."));
     }
     if (!map.path.length && map.ring) box.append(field("Radio del anillo (m)", "num", map.ring_radius, (v) => (map.ring_radius = v), { id: "ring_radius" }));
     // Todas las guirnaldas a la vez: cuántos cables lleva cada una.
@@ -2773,7 +3139,21 @@ function refreshPanel() {
       if (counts.length > 1) box.append(note("Ahora tienen cantidades distintas (" + counts.join(", ") + "). Poné un número para igualarlas todas."));
     }
     box.append(field("Agua", "choice", map.water || "mar", (v) => (map.water = v), { id: "water", choices: [["mar", "Mar"], ["rio", "Río"]] }));
+    box.append(btn("Agrandar o achicar todo el mapa (Ctrl+A)", selectAll));
     box.append(note(`Archivo: world/maps/${map.id || slug(map.name)}.json. El número de mapa es el lugar en el menú: se puede cambiar (los récords siguen al mapa por su nombre), pero no a la vez que el nombre del archivo.`));
+  } else if (s.kind === "all") {
+    title.textContent = "Todo el mapa";
+    const { length } = computed();
+    box.append(note(`La vuelta mide ${Math.round(length)} m. Arrastrá una esquina del recuadro para agrandar o achicar todo el mapa (pista, caminos, recta de la meta, islas y piezas) sin perder la forma.`));
+    box.append(note(`El ancho de la pista no cambia: sigue en ${map.half_width * 2} m (mitad del ancho: ${map.half_width} m). Lo que está cerca de la pista (islas, orillas, aros, controles) queda a la misma distancia de ella; lo que está lejos se acerca o se aleja con todo. Las piezas no cambian de tamaño, solo de lugar.`));
+    const row = document.createElement("div"); row.className = "row";
+    row.append(btn("Achicar 10 %", () => scaleAll(1 / 1.1)), btn("Agrandar 10 %", () => scaleAll(1.1)));
+    box.append(row);
+    if (length > 0) box.append(field("Largo de la vuelta (m)", "num", Math.round(length), (v) => { if (v > 0) scaleMap(v / computed().length, mapBounds().c, scaleAnchors()); }, { id: "lap_length" }));
+    const others = otherLengths().filter((o) => o.m > 0);
+    if (others.length) box.append(note("Los otros mapas: " + others.map((o) => `${o.name} ${o.m} m`).join(", ") + "."));
+    if (map.pieces.some((p) => p.type === "jungle_bank")) box.append(note("La selva pegada a la pista (y entre caminos alternativos) puede quedar pisándola: después de achicar, rehacela con Agregar borde (O), que la pone siguiendo la pista nueva."));
+    box.append(note("Esc (o tocar el agua vacía) para dejar de elegir todo."));
   } else if (s.kind === "start" && map.start) {
     const st = map.start;
     title.textContent = "Recta de la meta";
@@ -2866,6 +3246,24 @@ function refreshPanel() {
       }));
       box.append(row);
     }
+    if (p.type === "checkpoint") {
+      const plan = checkpointPlan();
+      const me = plan.find((c) => c.i === s.i);
+      box.append(note(`Punto de control ${me?.n ?? "?"} de ${plan.length}. El número es el orden en que hay que pasarlos, en el sentido de la carrera desde la meta (el orden en que los pusiste).`));
+      const row = document.createElement("div"); row.className = "row";
+      const prev = btn("Que sea antes (número -1)", () => moveCheckpoint(s.i, -1)), next = btn("Que sea después (número +1)", () => moveCheckpoint(s.i, 1));
+      prev.disabled = !me || me.n <= 1; next.disabled = !me || me.n >= plan.length;
+      row.append(prev, next); box.append(row);
+      box.append(note("En el juego: solo cuenta el que te toca (pasar por otro no hace nada) y la vuelta cuenta si pasaste por todos. Se pasa cruzando la línea punteada, hacia donde marca la flechita, por cualquier parte del ancho de la pista. En un cruce también se puede poner: el número dice cuál de las dos pasadas es."));
+      box.append(note("Se ve una columna de luz solo en el próximo control al que tenés que ir, con los metros que faltan: es la guía. Los bots también van hacia su próximo control."));
+    }
+    if (p.type === "nitro_ring") {
+      const fam = ringFamily(p.look);
+      if (fam === "auto") box.append(note("Automático: el juego le pone el diseño que le toca en el reparto del mapa (salen todos) y que entre ahí, a lo ancho y a lo alto."));
+      box.append(note(fam === "arco"
+        ? "En el juego: pasar por el medio del arco carga nitro y da un empujón; chocar las patas o el techo tira de la tabla. Mira solo hacia donde va la carrera."
+        : "En el juego: pasar por el medio carga nitro y da un empujón. Mira solo hacia donde va la carrera."));
+    }
     if (p.type === "tropical_island") box.append(note("Arena en toda la figura y selva adentro. Del lado que da a la pista va más tupida; atrás, más rala. Se choca como una isla."));
     if (DRAWN[p.type]?.closed) {
       const rr = document.createElement("div"); rr.className = "row";
@@ -2889,6 +3287,54 @@ function refreshPanel() {
   }
   refreshReview();
   updateButtons();
+}
+// Aros de nitro en el panel del mapa: cuántos hay puestos y, si el juego
+// reparte otros al azar, el botón para pasarlos al mapa.
+function ringsNote(box) {
+  const placed = map.pieces.filter((p) => p.type === "nitro_ring").length;
+  const line = computed().line;
+  if (map.ring_count > 0) {
+    box.append(note(`El juego reparte ${map.ring_count} aros al azar por la pista (acá no se ven)${placed ? `, además de los ${placed} puestos en el mapa` : ""}. Pasalos al mapa para ver dónde va cada uno y moverlos.`));
+    if (line.length > 2 && !line.open) box.append(btn("Pasar los aros al mapa", ringsToMap, true));
+  } else {
+    box.append(note(placed
+      ? `${placed} ${placed === 1 ? "aro puesto" : "aros puestos"} en el mapa: siempre salen ahí. Arrastralos para moverlos; con Aro de nitro (N) agregás más.`
+      : "No hay aros de nitro. Ponelos con la herramienta Aro de nitro (N)."));
+  }
+}
+// Pasa los aros que el juego reparte al azar al mapa, uno por uno, para
+// moverlos. Los reparte parecido al juego (CourseObstacles.place): parejos por
+// la vuelta, lejos de la largada, de un costado o del otro, y en los caminos
+// alternativos según su largo. Desde ahí el juego ya no reparte ninguno.
+function ringsToMap() {
+  const { line, branches } = computed();
+  if (line.length < 3 || line.open) { toast("Primero cerrá la pista."); return; }
+  let seed = 42;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const range = (a, b) => a + (b - a) * rnd();
+  const lane = Math.max(map.half_width - 5, 0), total = lineLength(line), n = map.ring_count;
+  const put = (q) => map.pieces.push({ type: "nitro_ring", x: round(q[0]), z: round(q[1]) });
+  let count = 0;
+  for (let i = 0; i < n; i++) {
+    let a = (2 * Math.PI * (i + 0.5)) / n + range(-0.15, 0.15);
+    a = a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+    // Lejos de la largada (Course.in_start_zone).
+    if (a > -0.12 && a < 0.45) a += 0.6;
+    put(pointAlong(line, true, ((((a / (2 * Math.PI)) % 1) + 1) % 1) * total, range(-lane, lane))); count++;
+  }
+  for (const bl of branches) {
+    if (bl.length < 2) continue;
+    const bLen = openLength(bl), k = Math.round((n * bLen) / total);
+    for (let i = 0; i < k; i++) { put(pointAlong(bl, false, (bLen * (i + 0.5)) / k + range(-6, 6), range(-lane, lane))); count++; }
+  }
+  map.ring_count = 0;
+  commit(); refreshPanel();
+  toast(`Listo: ${count} aros en el mapa. Arrastralos para moverlos; siempre van a salir ahí.`);
 }
 // Valor automático de un parámetro (el juego lo decide si el mapa no lo dice):
 // el que va a tener ahora, o null si el mapa ya lo dice.
@@ -2927,6 +3373,11 @@ function review() {
   if (map.path.length && !map.start) out.push(["warn", "La pista no tiene recta de meta: los surfistas pueden arrancar mirando para cualquier lado si la largada está en una curva. Usá la herramienta Meta."]);
   // Pista sin cerrar: se puede seguir otro día, pero el juego necesita la vuelta cerrada.
   if (map.open && map.path.length) out.push(["bad", "La pista todavía no está cerrada. Con la herramienta Pista (P) seguís desde el último punto; para cerrar la vuelta, tocá el primer punto o apretá Enter."]);
+  // Zona sin olas con la franja muy angosta: el agua subiría de golpe al salir
+  // y haría de rampa (el juego no la acepta).
+  map.pieces.forEach((p) => {
+    if (p.type === "calm_zone" && p.fade !== undefined && p.fade < 4) out.push(["bad", "Zona sin olas: la franja donde se achican las olas tiene que ser de 4 m o más (más angosta, el agua sube de golpe y hace de rampa)."]);
+  });
   if (line.length > 2 && !line.open) {
     map.pieces.forEach((p, i) => {
       if (p.type === "geyser" && distToLine([p.x, p.z], line) > map.half_width - 2) out.push(["warn", "Hay un géiser fuera de la pista: nadie va a pasar por arriba."]);
@@ -2951,6 +3402,38 @@ function review() {
       if (p.type === "rock_formation" && shapes[i]?.length >= 3 && rockTouchesTrack(shapes[i], line) && (p.ceiling ?? 12) < 7)
         out.push(["warn", "Una cueva tiene el techo muy bajo (menos de 7 m): la cámara puede quedar dentro de la roca."]);
     });
+    // Aros de nitro: sobre la pista, sin meterse en la orilla (el juego deja
+    // pasar un diseño 2 m de las corcheras) y ninguno en la largada.
+    let ringsOut = 0, ringsWide = 0, ringsStart = 0;
+    const total = lineLength(line);
+    for (const p of map.pieces) {
+      if (p.type !== "nitro_ring") continue;
+      const near = nearestOnTrack([p.x, p.z]);
+      if (!near || near.d > map.half_width) { ringsOut++; continue; }
+      if (p.look && near.d + (RING_HALF[p.look] ?? 0) > map.half_width + 2) ringsWide++;
+      if (near.s !== null && (near.s < 0.0716 * total || near.s > total * (1 - 0.019))) ringsStart++;
+    }
+    if (ringsOut) out.push(["bad", ringsOut === 1 ? "Hay un aro de nitro fuera de la pista: arrastralo adentro de las corcheras." : `Hay ${ringsOut} aros de nitro fuera de la pista: arrastralos adentro de las corcheras.`]);
+    if (ringsWide) out.push(["warn", ringsWide === 1 ? "Un aro de nitro no entra a lo ancho donde está: se mete en la orilla. Corrélo más al medio o elegí un diseño más angosto (o Automático)." : `${ringsWide} aros de nitro no entran a lo ancho donde están: se meten en la orilla. Corrélos más al medio o elegí diseños más angostos (o Automático).`]);
+    if (ringsStart) out.push(["warn", ringsStart === 1 ? "Hay un aro de nitro en la largada: los surfistas arrancan justo ahí." : `Hay ${ringsStart} aros de nitro en la largada: los surfistas arrancan justo ahí.`]);
+    // Puntos de control: sobre la pista, no en un tramo con caminos
+    // alternativos, en el orden de la carrera y no pegados entre sí (como
+    // CheckpointPiece.check y check_order).
+    const plan = checkpointPlan();
+    const { branches: cpBl } = computed();
+    let cpOut = 0, cpBranch = 0, cpClose = 0;
+    const firstBad = plan.find((c) => c.onTrack && !c.ok);
+    for (const c of plan) {
+      const p = map.pieces[c.i];
+      if (!c.onTrack) { cpOut++; continue; }
+      if (passesNear([p.x, p.z], map.half_width).some((q) => cpBl.some((bl) => bl.length > 1 && q.s >= bl.sFrom - map.half_width && q.s <= bl.sTo + map.half_width))) cpBranch++;
+    }
+    for (let k = 1; k < plan.length; k++) if (plan[k].ok && plan[k - 1].pass && plan[k].pass.s - plan[k - 1].pass.s < 30) cpClose++;
+    const many = (k, one, more) => (k === 1 ? one : more.replace("#", k));
+    if (cpOut) out.push(["bad", many(cpOut, "Hay un punto de control fuera de la pista: arrastralo adentro de las corcheras.", "Hay # puntos de control fuera de la pista: arrastralos adentro de las corcheras.")]);
+    if (cpBranch) out.push(["bad", many(cpBranch, "Hay un punto de control en un tramo con caminos alternativos: el que va por el otro camino no lo pasaría. Ponelo donde haya un solo camino.", "Hay # puntos de control en tramos con caminos alternativos: ponelos donde haya un solo camino.")]);
+    if (firstBad) out.push(["bad", `Los puntos de control no van en el orden de la carrera: el ${firstBad.n} no viene después del ${firstBad.n - 1}. Van numerados en el sentido de la carrera desde la meta: cambiales el número (elegí uno y tocá "Que sea antes" o "Que sea después").`]);
+    if (cpClose) out.push(["warn", "Hay puntos de control muy pegados (menos de 30 m uno del siguiente): con uno alcanza."]);
     // Curvas demasiado cerradas (radio chico en la pista final).
     let tight = 0;
     for (let i = 0; i < line.length; i += 2) {
@@ -2968,7 +3451,8 @@ function review() {
       if (Math.abs(jj - i) < 40 || line.length - Math.abs(jj - i) < 40) continue;
       if (dist(line[i], line[jj]) < map.half_width * 2) cross = true;
     }
-    if (cross) out.push(["warn", "La pista pasa muy cerca de sí misma: los tramos se pueden tocar."]);
+    // Con puntos de control es a propósito (un ocho): ellos evitan el atajo.
+    if (cross && !map.pieces.some((p) => p.type === "checkpoint")) out.push(["warn", "La pista pasa muy cerca de sí misma (o se cruza): los tramos se pueden tocar y se puede cortar camino. Si es a propósito (un ocho), poné puntos de control (C) en los tramos que no se pueden saltear."]);
     // Caminos alternativos (lo mismo que revisa el juego al leer el mapa).
     const { branches } = computed();
     map.branches.forEach((b, i) => {
@@ -2994,7 +3478,7 @@ function refreshReview() {
   const geysers = map.pieces.filter((p) => p.type === "geyser").length;
   const caves = map.pieces.filter((p, i) => p.type === "rock_formation" && computed().line.length > 2 && computed().shapes[i]?.length >= 3 && rockTouchesTrack(computed().shapes[i], computed().line)).length;
   $("stats").innerHTML = "";
-  for (const [v, l] of [[Math.round(length), "m por vuelta"], [map.pieces.filter((p) => p.type === "tropical_island").length, "islas"], [caves, caves === 1 ? "cueva" : "cuevas"], [map.laps, "vueltas"], [map.path.length, "puntos"], [geysers, "géiseres"]]) {
+  for (const [v, l] of [[Math.round(length), "m por vuelta"], [map.pieces.filter((p) => p.type === "tropical_island").length, "islas"], [caves, caves === 1 ? "cueva" : "cuevas"], [map.laps, "vueltas"], [map.path.length, "puntos"], [geysers, "géiseres"], [map.pieces.filter((p) => p.type === "nitro_ring").length + map.ring_count, "aros"], [map.pieces.filter((p) => p.type === "checkpoint").length, "controles"]]) {
     const d = document.createElement("div"); d.className = "stat";
     const b = document.createElement("b"); b.textContent = v; const sp = document.createElement("span"); sp.textContent = l;
     d.append(b, sp); $("stats").append(d);
@@ -3146,7 +3630,7 @@ let toastTimer = 0;
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.hidden = true), 3200); }
 
 // ---------------------------------------------------------------------------
-// Arranque: abre el archipiélago (o el borrador que quedó).
+// Arranque: abre Tropical (o el borrador que quedó).
 // ---------------------------------------------------------------------------
 new ResizeObserver(resize).observe(cv);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);

@@ -174,8 +174,8 @@ func _test_shape() -> void:
 	d = TEST_MAP.duplicate(true)
 	(d.branches as Array).remove_at(2)
 	_check(not TrackMap.same_shape(shape, TrackMap.from_dict(d).track_shape()), "sacar un camino alternativo también")
-	var atoll := TrackMap.for_layout(TrackMap.index_of("atoll"))
-	_check(not atoll.track_shape().has("branches"), "los mapas sin bifurcaciones guardan la huella de siempre")
+	var plain := TrackMap.for_layout(TrackMap.index_of("tropical"))
+	_check(not plain.track_shape().has("branches"), "los mapas sin bifurcaciones guardan la huella de siempre")
 
 
 ## Arma una carrera en el mapa de prueba (bots con los niveles pedidos).
