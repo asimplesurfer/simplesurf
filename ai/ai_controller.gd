@@ -710,7 +710,9 @@ func _think(angle: float, lateral: float) -> void:
 		else:
 			_shadow_choice.erase(id)
 			_shadow_side.erase(id)
-		if ahead < 0.0 and ahead > -6.0 and absf(dlat) < 2.5:
+		# Derraparle encima si quedó adentro del cono (un poco más ancho: se
+		# mueve mientras tanto).
+		if ahead < 0.0 and ahead > -rider.stats.drift_range and absf(dlat) < 0.8 - ahead * tan_cone:
 			if rider.speed > rider.stats.drift_min_speed + 1.0 and _rng.randf() < difficulty.aggression:
 				_drift_timer = 0.6
 
