@@ -49,6 +49,9 @@ const FINISH_REACH_MARGIN := 3.0
 ## grilla, en ángulo de la vuelta).
 const SEGMENT_MARGIN := 20.0
 const START_SLACK := 0.5
+## Hasta cuánto más allá del borde de su tramo (m) se toma que sigue sobre él
+## (ver aim_for): contra la corchera queda un poco afuera.
+const OWN_TRACK_SLACK := 3.0
 
 @export var countdown_time: float = 3.0
 @export var course_path: NodePath
@@ -276,9 +279,10 @@ func _update_progress(r: Rider, delta: float) -> void:
 	if lap_now > lap_before and lap_now <= config.laps:
 		lap_started.emit(r, lap_now)
 
-	# Al revés: mirando contra el sentido de la carrera y avanzando.
-	var route := int(course.track.locate_route(r.global_position).z) if course.track.route_count() > 1 else 0
-	var tangent := course.track.tangent_on(route, angle)
+	# Al revés: mirando contra hacia donde tiene que ir y avanzando (con
+	# puntos de control, por su tramo: ver aim_for).
+	var aim := aim_for(r, r.global_position)
+	var tangent := course.track.tangent_on(int(aim.z), aim.x) * aim.w
 	if r.speed > 2.0 and r.forward().dot(tangent) < -0.3 and not r.is_fallen():
 		_wrong_way_time[r] = float(_wrong_way_time[r]) + delta
 	else:
@@ -386,6 +390,36 @@ func _segment_located(r: Rider, k: int) -> float:
 			best_gap = gap
 			best = c
 	return best
+
+
+## Hacia dónde tiene que ir `r` estando en `p`: Vector4(ángulo, lateral, ruta,
+## sentido). La dirección es la de la pista en ese lugar (tangent_on(ruta,
+## ángulo)) por el sentido (1 o -1): siempre a lo largo de la pista, nunca en
+## línea recta al control. La usan las corcheras (para qué lado lo enderezan),
+## los choques (para dónde queda mirando) y el cartel de contramano.
+##
+## Sin puntos de control: el camino más cercano, hacia adelante.
+## Con puntos de control, primero su tramo (del último control que pasó al
+## próximo): si está sobre él (hasta OWN_TRACK_SLACK m más allá del borde),
+## ese, hacia adelante. En un cruce (un ocho) la pista pasa dos veces por el
+## mismo lugar y el camino más cercano a veces era la otra pasada: las boyas y
+## los choques lo ponían mirando por la otra diagonal, y salía el cartel de
+## contramano yendo bien. Si de verdad está en otra parte de la pista (se metió
+## por la diagonal equivocada), esa parte, hacia el lado por el que llega antes
+## (yendo por la pista) a su próximo control.
+func aim_for(r: Rider, p: Vector3) -> Vector4:
+	var g := course.track.locate_route(p)
+	if _gates.is_empty() or not _next_gate.has(r) or finished(r):
+		return Vector4(g.x, g.y, g.z, 1.0)
+	var k: int = _next_gate[r]
+	var to := _segment_end(k)
+	var own := course.track.locate_between(p, _segment_start(k), to, SEGMENT_MARGIN)
+	if own.z <= course.half_width + OWN_TRACK_SLACK:
+		return Vector4(own.x, own.y, 0.0, 1.0)
+	var at := wrapf(g.x, 0.0, TAU)
+	var ahead := wrapf(to - at, 0.0, TAU)
+	var back := wrapf(at - to, 0.0, TAU)
+	return Vector4(g.x, g.y, g.z, 1.0 if ahead <= back else -1.0)
 
 
 ## El próximo control de cada uno, para el HUD (0 si no hay controles; el
