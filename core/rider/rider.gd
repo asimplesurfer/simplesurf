@@ -223,6 +223,8 @@ var _bump_cooldown: Dictionary = {}
 ## Distancia entre dos surfistas para que se choquen (m).
 const BUMP_RADIUS := 1.1
 ## Del empujón: cuánto se lleva el chocado y cuánto el que choca (casi nada).
+## Contra uno del desfile, el que corre rebota con esto (ver _bump_riders).
+const PARADE_BOUNCE := 0.6
 const BUMP_VICTIM := 1.15
 const BUMP_HITTER := 0.12
 ## Tabla a menos de esto (m) del agua: todavía la está tocando (sin trucos).
@@ -242,6 +244,17 @@ const BUMP_STEER_WEIGHT := 0.35
 var turbo_active: bool = false
 ## true cuando ya cruzó la meta (festeja).
 var race_finished: bool = false
+## Desfile: ya llegó y lo lleva la carrera por la pista, en fila con los demás
+## que llegaron (RaceManager pone adónde va cada paso: parade_to, parade_heading
+## y parade_speed). Sin controles: no se cae, no salta, no derrapa, no tira a
+## nadie ni da rebufo. Los que siguen corriendo chocan contra él como contra
+## algo firme (no se lo atraviesa, pero tampoco los empuja).
+var parading: bool = false
+var parade_to := Vector3.ZERO
+var parade_heading: float = 0.0
+var parade_speed: float = 0.0
+## En el desfile, si quedó en el aire, baja al agua a esta velocidad (m/s).
+const PARADE_SETTLE_SPEED := 8.0
 ## Modo olas: tiempo que queda del A apretado subiendo la ola (para el pop).
 var pop_buffer: float = 0.0
 ## Tiempo desde que una ola lo lanzó (-1 si no fue una ola).
@@ -349,6 +362,9 @@ func _physics_process(delta: float) -> void:
 	_prev_pos = position
 	_prev_heading = heading
 	_has_prev = true
+	if parading:
+		_parade_step(delta)
+		return
 	input = controller.get_input(delta)
 	if controls_locked:
 		input = RiderInput.new()
@@ -382,6 +398,36 @@ func _physics_process(delta: float) -> void:
 		shove = shove.move_toward(Vector3.ZERO, SHOVE_DECEL * delta)
 	rotation.y = heading
 	_check_wave_punch()
+
+
+## Un paso del desfile: va adonde lo lleva la carrera, sobre el agua, parado
+## en la tabla (festeja; ver RiderVisual).
+func _parade_step(delta: float) -> void:
+	input = RiderInput.new()
+	controls_locked = true
+	slipstream_enabled = false
+	if state_machine.current_name != &"riding":
+		state_machine.transition_to(&"riding")
+	drift_side = 0
+	turbo_active = false
+	turbo_time = 0.0
+	motivation_timer = 0.0
+	shove = Vector3.ZERO
+	steer_amount = 0.0
+	speed = parade_speed
+	position.x = parade_to.x
+	position.z = parade_to.z
+	heading = parade_heading
+	var h := water_height()
+	if position.y > h + 0.05:
+		# Llegó en el aire: baja al agua sin caerse.
+		position.y = move_toward(position.y, h, PARADE_SETTLE_SPEED * delta)
+		vertical_speed = 0.0
+		grounded = position.y <= h + 0.05
+	else:
+		stick_to_water(delta, false)
+	_bump_riders()
+	rotation.y = heading
 
 
 ## Elige el próximo truco del salto: al azar entre los que duran como mucho
@@ -529,8 +575,21 @@ func _bump_riders() -> void:
 		if dist >= BUMP_RADIUS or dist < 0.001:
 			continue
 		var n := rel / dist
-		# Se separan (sin quedar uno adentro del otro).
 		var overlap := BUMP_RADIUS - dist
+		# Contra uno del desfile: es firme (no se mueve ni sale empujado) y el
+		# que corre rebota un poco, nada más.
+		if parading or other.parading:
+			if parading and other.parading:
+				continue
+			var racer := other if parading else self
+			var away := n if parading else -n
+			racer.position += away * overlap
+			var closing_p := (racer.forward() * racer.speed + racer.shove).dot(-away)
+			if closing_p > 0.6 and not racer._bump_cooldown.has(self if parading else other):
+				racer._bump_cooldown[self if parading else other] = 0.45
+				racer.shove += away * closing_p * PARADE_BOUNCE
+			continue
+		# Se separan (sin quedar uno adentro del otro).
 		position -= n * overlap * 0.5
 		other.position += n * overlap * 0.5
 		var va := forward() * speed + shove

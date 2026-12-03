@@ -260,6 +260,7 @@ func _physics_process(delta: float) -> void:
 	for r in racers:
 		_update_progress(r, delta)
 	_update_catchup()
+	_update_parade(delta)
 
 	if is_demo() and state == State.FINISHED:
 		if _demo_restart_timer < 0.0:
@@ -567,10 +568,11 @@ func _update_catchup() -> void:
 		r.catchup = clampf(gap_m / r.stats.catchup_full_gap, 0.0, 1.0)
 
 
-func _finish(r: Rider) -> void:
+func _finish(r: Rider, at_time: float = -1.0) -> void:
+	_start_parade(r)
 	_finish_order.append(r)
 	_update_guides()
-	finish_times[r] = race_time
+	finish_times[r] = race_time if at_time < 0.0 else at_time
 	r.race_finished = true
 	racer_finished.emit(r, _finish_order.size())
 	# Termina cuando llegan todas las personas (o todos, si solo hay bots).
@@ -583,7 +585,103 @@ func _finish(r: Rider) -> void:
 			all_done = false
 	if all_done and state != State.FINISHED:
 		state = State.FINISHED
+		_simulate_the_rest()
 		race_finished.emit(ranking())
+
+
+## Llegaron todas las personas: los bots que faltan no se esperan. A cada uno
+## se le calcula el tiempo con que llegaría (lo que le falta, a su ritmo de la
+## carrera hasta ahora), en el orden en que van y nunca antes que el de
+## adelante; con ese tiempo llegan y pasan al desfile.
+func _simulate_the_rest() -> void:
+	var last: float = race_time
+	for r in _finish_order:
+		last = maxf(last, float(finish_times[r]))
+	# Ritmo de los que llegaron (vueltas por segundo), por si alguno casi no avanzó.
+	var done_pace := 0.0
+	for r in _finish_order:
+		done_pace = maxf(done_pace, config.laps * TAU / maxf(float(finish_times[r]), 1.0))
+	for r in ranking():
+		if finished(r):
+			continue
+		var run := maxf(progress_of(r), 0.0)
+		var pace := run / maxf(race_time, 0.1)
+		if pace < done_pace * 0.3:
+			pace = maxf(done_pace * 0.3, 0.01)
+		var t := race_time + maxf(config.laps * TAU - run, 0.0) / pace
+		t = maxf(t, last + SIMULATED_MIN_GAP)
+		last = t
+		_finish(r, t)
+
+
+## Desfile: al llegar, cada uno sigue solo por la pista, en fila en el orden de
+## llegada, a PARADE_GAP m del de adelante (ver Rider.parading). El primero va
+## a PARADE_SPEED; cada uno acelera o frena para quedar a esa distancia del de
+## adelante. Va por un costado de la pista (PARADE_LANE, parte del medio
+## ancho), así los que siguen corriendo pasan por el otro.
+const PARADE_SPEED := 9.0
+const PARADE_GAP := 7.0
+const PARADE_MIN_SPEED := 2.5
+const PARADE_MAX_SPEED := 16.0
+## Cuánto acelera por cada metro que le falta (o le sobra) para su lugar (1/s)
+## y cuánto puede cambiar la velocidad (m/s²).
+const PARADE_PULL := 0.9
+const PARADE_ACCEL := 4.0
+const PARADE_LANE := 0.55
+## Con qué rapidez se corre al costado (m/s).
+const PARADE_LANE_SPEED := 2.0
+## Resultados que no llegaron: como mínimo esto después del de adelante (s).
+const SIMULATED_MIN_GAP := 0.4
+
+## Por corredor del desfile: metros recorridos por la pista (sin dar la
+## vuelta), su costado y su velocidad.
+var _parade_s: Dictionary = {}
+var _parade_lat: Dictionary = {}
+var _parade_v: Dictionary = {}
+
+
+func _start_parade(r: Rider) -> void:
+	if course == null or course.track == null:
+		return
+	# Dónde está, por su tramo (en un cruce, la pasada por la que va).
+	var aim := aim_for(r, r.global_position)
+	var length := course.track.length()
+	_parade_s[r] = wrapf(aim.x, 0.0, TAU) / TAU * length
+	_parade_lat[r] = clampf(aim.y, -course.half_width, course.half_width)
+	_parade_v[r] = clampf(r.speed, PARADE_MIN_SPEED, PARADE_MAX_SPEED)
+	r.controls_locked = true
+	r.catchup = 0.0
+	r.parading = true
+	_place_in_parade(r)
+
+
+func _update_parade(delta: float) -> void:
+	if _finish_order.is_empty():
+		return
+	var length := course.track.length()
+	var lane := course.half_width * PARADE_LANE
+	for i in _finish_order.size():
+		var r := _finish_order[i]
+		if not _parade_s.has(r):
+			continue
+		var want := PARADE_SPEED
+		if i > 0 and _parade_s.has(_finish_order[i - 1]):
+			var ahead := wrapf(float(_parade_s[_finish_order[i - 1]]) - float(_parade_s[r]), -length * 0.5, length * 0.5)
+			want = PARADE_SPEED + (ahead - PARADE_GAP) * PARADE_PULL
+		want = clampf(want, PARADE_MIN_SPEED, PARADE_MAX_SPEED)
+		_parade_v[r] = move_toward(float(_parade_v[r]), want, PARADE_ACCEL * delta)
+		_parade_s[r] = float(_parade_s[r]) + float(_parade_v[r]) * delta
+		_parade_lat[r] = move_toward(float(_parade_lat[r]), lane, PARADE_LANE_SPEED * delta)
+		_place_in_parade(r)
+
+
+## Adónde va `r` en este paso del desfile.
+func _place_in_parade(r: Rider) -> void:
+	var angle := float(_parade_s[r]) / course.track.length() * TAU
+	var p := course.track.position_at(angle, float(_parade_lat[r]))
+	r.parade_to = Vector3(p.x, 0.0, p.z)
+	r.parade_heading = course.track.heading_at(angle)
+	r.parade_speed = float(_parade_v[r])
 
 
 func lap_from_progress(p: float) -> int:

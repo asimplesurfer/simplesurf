@@ -75,8 +75,9 @@ func run() -> void:
 	await _test_constant_wave()
 	await _test_course()
 	await _test_turbo_and_wrong_way()
-	await _test_laps()
 	await _test_music()
+	# Al llegar desfila sin controles: lo que usa al jugador va antes.
+	await _test_laps()
 	await _test_split_screen()
 
 
@@ -1236,6 +1237,7 @@ func _test_laps() -> void:
 	_check(_race.place_of(_rider) == 1, "llega 1º")
 	_check(_race.state == RaceManager.State.FINISHED, "termina la carrera")
 	var results := _main.get_node("Results") as ResultsPanel
+	await _wait(ResultsPanel.SHOW_DELAY + 0.2)
 	_check(results != null and results._panel.visible, "se muestran los resultados")
 
 

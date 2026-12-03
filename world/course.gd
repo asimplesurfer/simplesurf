@@ -200,8 +200,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _apply_to_rider(rider: Rider) -> void:
-	# Adentro de un tubo lo lleva la ola: nada del mapa lo toca.
-	if rider.in_tube():
+	# Adentro de un tubo lo lleva la ola, y en el desfile (ya llegó) lo lleva
+	# la carrera por la pista: nada del mapa lo toca.
+	if rider.in_tube() or rider.parading:
 		return
 	# Lo que hacen las piezas del mapa (una isla que se choca, un géiser que
 	# lanza, una cueva...).
