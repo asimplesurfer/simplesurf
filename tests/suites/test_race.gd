@@ -466,8 +466,15 @@ func _test_drift() -> void:
 		var box := sheet.get_aabb()
 		var center_x := box.position.x + box.size.x * 0.5
 		_check(
-			absf(center_x) < 0.3 and box.end.z > 5.0,
+			absf(center_x) < 0.3 and box.end.z > 3.0,
 			"la cortina sale recta hacia atrás (centro x %.2f, largo %.1f m)" % [center_x, box.end.z]
+		)
+		# Lo que se ve es lo que pega: el largo y el ancho del cono que tumba.
+		var stats := _rider.stats
+		var half_w := 0.5 + stats.drift_range * tan(deg_to_rad(stats.drift_cone_half_angle))
+		_check(
+			absf(box.end.z - stats.drift_range) < 0.05 and absf(box.end.x - half_w) < 0.05,
+			"la cortina mide lo mismo que el cono que tumba (largo %.1f de %.1f m, medio ancho %.2f de %.2f m)" % [box.end.z, stats.drift_range, box.end.x, half_w]
 		)
 	_check(victim.is_fallen(), "el agua del derrape tira al rival que está detrás")
 	_check(not beside.is_fallen(), "al que está al costado de la tabla (fuera de la cortina) no lo tira")

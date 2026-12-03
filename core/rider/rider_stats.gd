@@ -168,10 +168,12 @@ extends Resource
 @export var drift_end_speed: float = 3.0
 ## Cuánto frena derrapando (m/s²).
 @export var drift_decel: float = 4.0
-## Largo del cono de agua hacia atrás (m).
-@export var drift_range: float = 6.0
-## Apertura del cono (grados a cada lado).
-@export var drift_cone_half_angle: float = 30.0
+## Largo del cono de agua hacia atrás (m). La cortina de agua (DriftSpray)
+## toma este largo: lo que se ve es lo que pega.
+@export var drift_range: float = 4.5
+## Apertura del cono (grados a cada lado). Al final del cono, cada costado
+## llega a 0,5 + drift_range * tan(apertura) m del centro (~2,1 m).
+@export var drift_cone_half_angle: float = 20.0
 
 @export_group("Caída y levantarse")
 ## Cuánto llena la barra cada pulsación (1.0 = barra llena: subirse y pararse).

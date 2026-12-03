@@ -91,6 +91,7 @@ func _ready() -> void:
 
 func setup(p_rider: Rider) -> void:
 	rider = p_rider
+	_spray.set_shape(rider.stats.drift_range, rider.stats.drift_cone_half_angle)
 	rider.recovery_stage_changed.connect(_on_recovery_stage_changed)
 	rider.mash_pressed.connect(_on_mash_pressed)
 	rider.wave_punched.connect(_on_wave_punched)
