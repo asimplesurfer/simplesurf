@@ -87,6 +87,13 @@ tira con **Descartar este borrador**, en el panel Mapa.
   pista sale de la punta de adelante, pasa por los puntos de `path` y vuelve
   por la de atrás. El suavizado no toca la recta, así los surfistas arrancan
   mirando hacia donde va la pista. Sin `start`, la meta va en el primer punto.
+- **Pista de ida y vuelta**: con `start` y un solo punto en `path` (como "Ida
+  y vuelta"). Es un solo carril derecho, en la línea de la recta de la meta:
+  se va hasta una punta, se da la vuelta y se vuelve por el mismo carril. Una
+  punta queda a la altura del punto y la otra en la punta de la recta del otro
+  lado. Las corcheras rodean el carril como un óvalo (medio círculo en cada
+  punta) y no dejan salir. La recta va derecha (sin `bend`) y no se suaviza.
+  Con un punto de control en cada punta, hay que llegar hasta el fondo.
 - **Caminos alternativos** (`branches`, opcional): bifurcaciones. Cada uno
   sale de un punto del recorrido y vuelve a entrar en otro más adelante:
   `{"from": 2, "to": 5, "path": [[x, z], ...]}` (`from` y `to` son el número

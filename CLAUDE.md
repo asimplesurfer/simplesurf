@@ -49,5 +49,6 @@ https://asimplesurfer.github.io/simplesurf/ por GitHub Actions ("Web build").
   público). Todo lo del mapa va sin contorno: obstáculos, arcos, boyas, islas, barcos,
   animales y decoración. Las demás reglas de los gráficos de los mapas están en el
   artefacto "Reglas de los Claude" (graficos-mapas.md).
-- Si algo está roto, arreglalo; no lo saques sin preguntar.
+- Si encontrás un problema, contalo y no lo arregles hasta que te lo aprueben (y no
+  saques nada sin preguntar).
 - Las animaciones nuevas se revisan con capturas (de costado también), no solo con tests.

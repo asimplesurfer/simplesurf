@@ -34,6 +34,18 @@ const TIGHT := {
 const TIGHT_GATES := [[38.423, -42.137], [-16.565, 14.395], [-40.058, 38.679], [-1.516, 65.209],
 	[37.028, 38.679], [-18.879, -17.035], [-41.452, -42.137], [-6.031, -65.54]]
 
+## Pista de ida y vuelta (la meta y un solo punto): un solo carril derecho
+## que se recorre de ida y de vuelta. La meta mira hacia +z; el punto queda
+## atrás, así que se va 60 m (hasta la punta de la recta), se vuelve hasta
+## z = -250 y se vuelve a la meta. Un control cerca de cada punta.
+const SHUTTLE := {
+	"id": "test_shuttle", "name": "ida y vuelta", "order": 94, "laps": 1, "half_width": 10, "smoothing": 20,
+	"start": {"x": 0, "z": 0, "angle": -90, "back": 40, "front": 60},
+	"path": [[0, -250]],
+	"ring_count": 0, "rock_count": 0,
+	"pieces": [{"type": "checkpoint", "x": 0, "z": 50}, {"type": "checkpoint", "x": 0, "z": -230}],
+}
+
 var _missed: Array[int] = []
 var _passed: Array[int] = []
 
@@ -46,6 +58,8 @@ func run() -> void:
 	await _test_tight_corner_cut()
 	await _test_no_skipping()
 	await _test_crossing_aim()
+	await _test_shuttle()
+	await _test_bots_shuttle()
 
 
 func _map(with_gates: bool, gates: Array = GATES, base: Dictionary = EIGHT) -> TrackMap:
@@ -523,3 +537,104 @@ func _ride_straight(a: Vector2, b: Vector2) -> void:
 		var q := a.lerp(b, float(i) / steps)
 		_teleport(Vector3(q.x, 0.0, q.y))
 		await process_frame
+
+
+## Ida y vuelta: el carril va derecho de punta a punta (una a la altura del
+## punto, la otra en la punta de la recta), las corcheras son un óvalo
+## alrededor (a medio ancho de pista del carril, también en las puntas), en las
+## puntas no se puede seguir de largo, y entre la ida y la vuelta (que van por
+## la misma agua) cuenta la que va para donde mira cada uno.
+func _test_shuttle() -> void:
+	print("Pista de ida y vuelta:")
+	var m := TrackMap.from_dict(SHUTTLE.duplicate(true))
+	var track := m.make_track() as PathTrack
+	_check(track.is_shuttle(), "con la meta y un solo punto es de ida y vuelta")
+	var tips := track.shuttle_tips
+	_check(tips[0].distance_to(Vector2(0, 60)) < 0.01 and tips[1].distance_to(Vector2(0, -250)) < 0.01,
+		"las puntas: la de la recta (z = 60) y la del punto (z = -250): %s" % str(tips))
+	_check(absf(track.length() - 620.0) < 1.0, "la vuelta es ir y volver (%.0f m)" % track.length())
+	var off := 0.0
+	for p in track.points:
+		off = maxf(off, absf(p.x))
+	_check(off < 0.01, "derecho, sin curvas (se aparta %.2f m)" % off)
+	var outline := CourseMarkers.shuttle_outline(tips[0], tips[1], 10.0, 2.2)
+	var worst := 0.0
+	var top := -INF
+	var bottom := INF
+	for q in outline:
+		var p := Vector2(q.x, q.z)
+		var near := Vector2(0.0, clampf(p.y, -250.0, 60.0))
+		worst = maxf(worst, absf(p.distance_to(near) - 10.0))
+		top = maxf(top, p.y)
+		bottom = minf(bottom, p.y)
+	_check(worst < 0.01 and top > 69.9 and bottom < -259.9,
+		"las corcheras: un óvalo a 10 m del carril, que rodea las puntas (de z = %.1f a %.1f)" % [bottom, top])
+	# La ida y la vuelta pasan por el mismo lugar: cuenta la que va para su lado.
+	var from := 50.0 / track.length() * TAU
+	var to := (60.0 + 60.0 + 230.0) / track.length() * TAU
+	var going := track.locate_between(Vector3(2, 0, 55), from, to, 20.0, Vector2(0, 1))
+	var coming := track.locate_between(Vector3(2, 0, 55), from, to, 20.0, Vector2(0, -1))
+	var s_going := wrapf(going.x, 0.0, TAU) / TAU * track.length()
+	var s_coming := wrapf(coming.x, 0.0, TAU) / TAU * track.length()
+	_check(absf(s_going - 55.0) < 1.0 and absf(s_coming - 65.0) < 1.0,
+		"en el mismo lugar, yendo cuenta la ida y volviendo la vuelta (%.0f y %.0f m)" % [s_going, s_coming])
+	_check(going.y * coming.y < 0.0, "y el costado es el de cada uno (%.1f y %.1f)" % [going.y, coming.y])
+	# En las puntas no se sigue de largo: queda adentro del medio círculo.
+	await _start(m)
+	var inside := true
+	var report := []
+	for spot in [Vector3(3, 0, -268), Vector3(0, 0, 80), Vector3(9, 0, 66)]:
+		_teleport(spot)
+		_rider.heading = PI if spot.z > 0.0 else 0.0
+		_rider.speed = 15.0
+		for i in 3:
+			await get_tree().physics_frame
+		var p := Vector2(_rider.position.x, _rider.position.z)
+		var d := p.distance_to(Vector2(0.0, clampf(p.y, -250.0, 60.0)))
+		report.append("%.1f" % d)
+		inside = inside and d <= 10.0
+	_check(inside, "en las puntas, la corchera no deja seguir de largo (queda a %s m del carril)" % ", ".join(report))
+	_main.queue_free()
+	await process_frame
+
+
+## Bots en una pista de ida y vuelta: dan la vuelta en cada punta y terminan.
+## Con la ida y la vuelta en la misma agua, el que ya había dado la vuelta se
+## ubicaba en la ida, creía que iba al revés y volvía a girar: quedaba dando
+## vueltas en la punta.
+func _test_bots_shuttle() -> void:
+	print("Bots en una pista de ida y vuelta:")
+	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
+	var config := RaceConfig.new()
+	config.laps = 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for level in [1, 2, 4]:
+		var slot := RacerSlot.new()
+		slot.kind = RacerSlot.Kind.BOT
+		slot.display_name = "Bot %d" % level
+		slot.character = CharacterData.random(rng)
+		slot.difficulty = AIDifficulty.preset(level)
+		config.slots.append(slot)
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = TrackMap.from_dict(SHUTTLE.duplicate(true))
+	var race := m.get_node("RaceManager") as RaceManager
+	race.config = config
+	race.catchup_enabled = false
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var missed: Array[int] = []
+	race.checkpoint_missed.connect(func(_r: Rider, number: int) -> void: missed.append(number))
+	race.skip_countdown()
+	var frames := 0
+	while race.state != RaceManager.State.FINISHED and frames < 120 * FPS:
+		await process_frame
+		frames += 1
+	var done := 0
+	for r in race.racers:
+		done += 1 if race.finished(r) else 0
+	_check(done == race.racers.size(), "los bots terminan la carrera (%d de %d, en %.0f s)" % [done, race.racers.size(), frames / float(FPS)])
+	_check(missed.is_empty(), "sin saltearse ningún control (%s)" % str(missed))
+	m.queue_free()
+	await process_frame
