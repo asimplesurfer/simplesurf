@@ -101,6 +101,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	# Arriba / abajo con la cruz o el stick de cualquier mando (no solo el 0).
+	InputSetup.open_ui_to_all_pads()
 	_build()
 
 

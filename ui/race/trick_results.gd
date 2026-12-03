@@ -16,6 +16,8 @@ var _again: Button
 
 func _ready() -> void:
 	layer = 10
+	# Moverse con la cruz o el stick de cualquier mando (no solo el 0).
+	InputSetup.open_ui_to_all_pads()
 	_session = get_node(session_path) as TrickAttack
 	_build()
 	_session.finished.connect(_show)
