@@ -6,6 +6,8 @@ https://asimplesurfer.github.io/simplesurf/ por GitHub Actions ("Web build").
 ## Con el usuario
 
 - Respondé en español rioplatense.
+- Cuando te pida crear o cambiar algo, primero decile qué entendiste y **no empieces
+  hasta que te confirme** que es eso.
 - Cuando termines un cambio: hacé el PR y **mergealo vos** (no esperes al CI).
 - Después revisá el CI del merge en `main` (unos 10 minutos) y arreglá lo que falle.
 - **Siempre decile el número de build** que tiene que ver para probar el cambio:
