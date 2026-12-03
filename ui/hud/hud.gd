@@ -614,6 +614,16 @@ func _process(delta: float) -> void:
 	_speed_lines_material.set_shader_parameter("intensity", _lines)
 	_update_turbo_meter(delta)
 	_update_hint(delta)
+	_only_place_when_finished()
+
+
+## Ya llegó (en una carrera): en la pantalla queda solo el puesto en que
+## terminó (en la contrarreloj, su tiempo). Lo demás ya no sirve: no se juega.
+func _only_place_when_finished() -> void:
+	if rider == null or not rider.race_finished or free_ride or demo or _race() == null:
+		return
+	for child in _root.get_children():
+		(child as CanvasItem).visible = child == _place_label
 
 
 ## Rebufo: el cartel con cuánto sube la velocidad máxima. En la estela, fijo;

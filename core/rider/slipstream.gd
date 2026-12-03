@@ -133,7 +133,8 @@ func _someone_wake() -> Rider:
 	for node in rider.get_tree().get_nodes_in_group("riders"):
 		var other := node as Rider
 		# Solo los de la misma partida (en los tests puede haber varias abiertas).
-		if other == null or other == rider or other.water != rider.water or other.slipstream == null:
+		# Los del desfile (ya llegaron) no dan rebufo: no ayudan a los que corren.
+		if other == null or other == rider or other.water != rider.water or other.slipstream == null or other.parading:
 			continue
 		if other.slipstream.covers(me, dir):
 			return other
