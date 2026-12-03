@@ -22,6 +22,12 @@ Para pasar un mapa del editor al juego:
 También se puede usar **Ver JSON** y pegar el archivo a mano. Un mapa de acá se
 puede abrir en el editor para cambiarlo.
 
+Los guardados que ya no sirven se borran con **Borrar**, en la lista
+**Guardados para el juego** del editor (cada uno dice si es igual al del juego,
+distinto o si no está en el juego). Borrarlos no cambia el juego. Un mapa nuevo
+o importado que no se guardó queda como **Borrador** en el menú de mapas; se
+tira con **Descartar este borrador**, en el panel Mapa.
+
 ## El archivo
 
 ```jsonc
@@ -148,7 +154,11 @@ revisan que todos los mapas de la carpeta estén bien escritos.
 
 Para mapas donde se podría cortar camino, por ejemplo un ocho (la pista se
 cruza consigo misma y en el cruce se puede doblar y saltearse un lazo). Con
-puntos de control, la meta cuenta la vuelta solo si se pasó por todos:
+puntos de control, la meta cuenta la vuelta solo si se pasó por todos.
+En el editor se ponen con la herramienta **Punto de control** (tecla C, o el
+botón **Poner puntos de control** del panel Mapa): se toca la pista en el orden
+de la carrera (1, 2, 3...) y la herramienta queda puesta hasta tocar V.
+
 
 - **Van numerados**: el número es el orden en el mapa (el orden en que se
   ponen en el editor, que también se puede cambiar), en el sentido de la
