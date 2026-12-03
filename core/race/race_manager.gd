@@ -49,6 +49,13 @@ const FINISH_REACH_MARGIN := 3.0
 ## grilla, en ángulo de la vuelta).
 const SEGMENT_MARGIN := 20.0
 const START_SLACK := 0.5
+## La zona de cada control (ver _touches_zone): cuántos metros antes y después
+## del control, cuánto más allá del borde de la pista, cada cuántos metros se
+## mira el camino de un paso y hasta cuántas veces.
+const ZONE_DEPTH := 4.0
+const ZONE_SLACK := 3.0
+const ZONE_STEP := 1.0
+const ZONE_MAX_STEPS := 64
 ## Hasta cuánto más allá del borde de su tramo (m) se toma que sigue sobre él
 ## (ver aim_for): contra la corchera queda un poco afuera.
 const OWN_TRACK_SLACK := 3.0
@@ -308,12 +315,12 @@ func _setup_gates() -> void:
 ## pero sin pasar del próximo control que falta; al pasarlo, queda justo ahí.
 ## La vuelta la cuenta la meta, solo con todos los controles pasados.
 ##
-## El próximo control (o la meta, con todos pasados) se pasa cuando el avance
-## dentro de su tramo llega hasta él (ver _segment_located), por cualquier
-## parte de la pista. Antes era una línea de largo fijo (el ancho de la pista y
-## un poco más), y en una curva muy cerrada, donde la pista de un lado se junta
-## con la del otro, el que cortaba por adentro la cruzaba más allá de la punta:
-## no le contaba y quedaba trabado (ya estaba pasado y no la volvía a cruzar).
+## El próximo control (o la meta, con todos pasados) se pasa llegando a su
+## zona (ver _touches_zone): el lugar de la pista donde está, de borde a borde,
+## venga de donde venga. Solo cuenta el que le toca: llegar a la zona del
+## siguiente del siguiente no cuenta nada (antes se fijaba solo hasta dónde
+## llegaba el avance por su tramo, sin mirar si estaba sobre la pista de ese
+## tramo: estando en el control 3 le daba por pasados el 2 y el 3).
 func _gated_progress(r: Rider, d: float) -> float:
 	var raw: float = float(_raw.get(r, 0.0)) + d
 	var at := Vector2(r.global_position.x, r.global_position.z)
@@ -322,10 +329,10 @@ func _gated_progress(r: Rider, d: float) -> float:
 	var k: int = _next_gate.get(r, 0)
 	var done: int = _laps_done.get(r, 0)
 	var changed := false
-	# Varios en un mismo paso, si un salto (o volver a la pista después de
-	# chocar) lo dejó más allá de más de uno.
+	# Varios en un mismo paso solo si este movimiento pasó por la zona de
+	# cada uno, en orden (dos controles muy juntos).
 	for i in _gates.size() + 1:
-		if _segment_located(r, k) < _segment_end(k):
+		if not _touches_zone(k, from, at):
 			break
 		changed = true
 		if k < _gates.size():
@@ -364,6 +371,40 @@ func _segment_angle(r: Rider, k: int, done: int) -> float:
 	return clampf(_segment_located(r, k), low, _segment_end(k))
 
 
+## Si al moverse de `from` a `at` (en el plano) pasó por la zona del final del
+## tramo `k` (el control `k`, o la meta): el lugar de la pista donde está, de
+## borde a borde (y ZONE_SLACK m más), ZONE_DEPTH m antes y después. Cuenta
+## estar ahí, entrando por adelante, por atrás o de costado (en un ocho se
+## puede llegar por la otra pasada del cruce): lo que importa es llegar.
+##
+## Se mira el camino del paso cada ZONE_STEP m (un salto o un choque que lo
+## mueve no la saltea) y solo sobre la pista de ese tramo: estando en otra
+## parte (el control siguiente, del otro lado del agua) no cuenta. También
+## cuenta pasar de un lado al otro del control sobre la pista de su tramo (en
+## una curva muy cerrada, cortando por adentro, el lugar de la pista salta de
+## un costado de la curva al otro y puede no caer adentro de la zona).
+func _touches_zone(k: int, from: Vector2, at: Vector2) -> bool:
+	var goal := _segment_end(k)
+	var per_meter := TAU / maxf(course.track.length(), 1.0)
+	var depth := ZONE_DEPTH * per_meter
+	var max_jump := 2.0 * SEGMENT_MARGIN * per_meter
+	var reach := course.half_width + ZONE_SLACK
+	var steps := clampi(ceili(from.distance_to(at) / ZONE_STEP), 1, ZONE_MAX_STEPS)
+	var prev_on := false
+	var prev_a := 0.0
+	for i in steps + 1:
+		var q := from.lerp(at, float(i) / steps)
+		var loc := _segment_locate(Vector3(q.x, 0.0, q.y), k)
+		var on := loc.y <= reach
+		if on and absf(loc.x - goal) <= depth:
+			return true
+		if on and prev_on and signf(prev_a - goal) != signf(loc.x - goal) and absf(prev_a - loc.x) <= max_jump:
+			return true
+		prev_on = on
+		prev_a = loc.x
+	return false
+
+
 ## Dónde empieza y dónde termina el tramo `k` (del control anterior, o la meta,
 ## al control `k`, o la meta), en ángulo de la vuelta.
 func _segment_start(k: int) -> float:
@@ -378,9 +419,16 @@ func _segment_end(k: int) -> float:
 ## cada punta), sin recortar: más que _segment_end(k) es que ya pasó el final
 ## del tramo (el control o la meta).
 func _segment_located(r: Rider, k: int) -> float:
+	return _segment_locate(r.global_position, k).x
+
+
+## Como _segment_located, para un lugar cualquiera: Vector2(ángulo de la
+## vuelta, a cuántos metros está de la línea del medio de ese tramo).
+func _segment_locate(p: Vector3, k: int) -> Vector2:
 	var from := _segment_start(k)
 	var to := _segment_end(k)
-	var a := course.track.locate_between(r.global_position, from, to, SEGMENT_MARGIN).x
+	var loc := course.track.locate_between(p, from, to, SEGMENT_MARGIN)
+	var a := loc.x
 	# La vuelta del ángulo (a, a ± TAU) que cae en el tramo o más cerca de él.
 	var best := a
 	var best_gap := INF
@@ -389,7 +437,7 @@ func _segment_located(r: Rider, k: int) -> float:
 		if gap < best_gap:
 			best_gap = gap
 			best = c
-	return best
+	return Vector2(best, loc.z)
 
 
 ## Hacia dónde tiene que ir `r` estando en `p`: Vector4(ángulo, lateral, ruta,

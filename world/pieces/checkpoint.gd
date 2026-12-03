@@ -9,11 +9,11 @@ extends MapPiece
 ## allá del control que le falta y la meta no le cuenta la vuelta. Los bots
 ## van hacia su próximo control.
 ##
-## Se pasa llegando a ese lugar de la pista (hacia adelante) por cualquier
-## parte del ancho, sin tocar la luz: cuenta el avance por el tramo que va del
-## control anterior a este (ver RaceManager._gated_progress), así también vale
-## cortar una curva muy cerrada por adentro, donde la pista de un lado se junta
-## con la del otro. En un cruce la pista pasa dos veces por el mismo lugar: el
+## Se pasa llegando a su zona: ese lugar de la pista, de borde a borde (sin
+## tocar la luz), entrando por donde sea, también por atrás (ver
+## RaceManager._touches_zone). Solo el que toca y de a uno: llegar al
+## siguiente del siguiente no cuenta nada. También vale cortar una curva muy
+## cerrada por adentro, donde la pista de un lado se junta con la del otro. En un cruce la pista pasa dos veces por el mismo lugar: el
 ## orden dice cuál de las dos pasadas es (la que viene después del control
 ## anterior), así que también se puede poner un control en el cruce.
 ##

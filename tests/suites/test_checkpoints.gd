@@ -44,6 +44,7 @@ func run() -> void:
 	await _test_bots_figure_eight()
 	await _test_no_arch_at_crossing()
 	await _test_tight_corner_cut()
+	await _test_no_skipping()
 	await _test_crossing_aim()
 
 
@@ -442,7 +443,8 @@ func _test_crossing_aim() -> void:
 		_rider.speed = 12.0
 		await process_frame
 		wrong = wrong or _race.is_wrong_way(_rider)
-	_check(not wrong and _race.next_checkpoint(_rider) == 2,
+	# (Ahí está el control 2: al llegar a su zona cuenta y le toca el 3.)
+	_check(not wrong and _race.next_checkpoint(_rider) in [2, 3],
 		"yendo bien por el cruce no sale el cartel de contramano")
 	# Y yendo al revés por su pasada, sí.
 	for frame in 90:
@@ -472,3 +474,52 @@ func _test_crossing_aim() -> void:
 func _dir_at(track: PathTrack, i: int) -> Vector2:
 	var n := track.points.size()
 	return (track.points[(i + 1) % n] - track.points[posmod(i, n)]).normalized()
+
+
+## Hay que pasar por cada control, sin saltearse ninguno: ir al siguiente del
+## siguiente no cuenta nada (antes contaba los dos). Lo que importa es llegar
+## a la zona del que toca, entrando por donde sea (también por atrás).
+func _test_no_skipping() -> void:
+	print("Sin saltearse controles:")
+	await _start(_map(true, EIGHT_GATES))
+	# Se lo lleva por fuera de la pista (por el medio del lazo): sin corcheras.
+	_course.bounds_enabled = false
+	var track := _course.track as PathTrack
+	var n := track.points.size()
+	var gates := CheckpointPiece.ordered(_course)
+	var at := func(g: int) -> int:
+		return int(gates[g].track_angle() / TAU * n)
+	# Por la pista hasta pasar el 3 (le toca el 4).
+	await _ride(range(0, at.call(2) + 6))
+	_check(_passed == [1, 2, 3] and _race.next_checkpoint(_rider) == 4,
+		"por la pista pasa del 1 al 3 (%s)" % str(_passed))
+	# Directo al 5 (por el medio del lazo, sin pasar por el 4): no cuenta nada.
+	var g5 := gates[4].spot()
+	var before := _race.progress_of(_rider)
+	await _ride_straight(Vector2(track.points[at.call(2) + 6]), g5)
+	await _ride(range(at.call(4) - 3, at.call(4) + 4))
+	_check(_passed == [1, 2, 3] and _race.next_checkpoint(_rider) == 4,
+		"yendo al siguiente del siguiente (el 5) no cuenta ninguno (%s, le toca el %d)" % [str(_passed), _race.next_checkpoint(_rider)])
+	_check(_race.progress_of(_rider) <= gates[3].track_angle() + 0.0001 and _race.progress_of(_rider) >= before - 0.0001,
+		"ni adelanta más allá del 4")
+	_check(gates[3].is_guide(0), "y la luz sigue marcando el 4")
+	# Al 4 llegando por atrás (desde más allá, yendo al revés): cuenta.
+	var behind := range(at.call(3) + 10, at.call(3) - 1, -1)
+	await _ride_straight(g5, Vector2(track.points[behind[0]]))
+	await _ride(behind)
+	_check(_passed == [1, 2, 3, 4], "al 4 llegando por atrás también cuenta (lo que importa es llegar; %s)" % str(_passed))
+	# Y de ahí, por la pista, el resto de la vuelta.
+	await _ride(range(at.call(3), n) + range(0, 12))
+	_check(_passed == [1, 2, 3, 4, 5, 6, 7, 8] and _race.lap_of(_rider) == 2,
+		"después sigue en orden y la vuelta cuenta (%s, vuelta %d)" % [str(_passed), _race.lap_of(_rider)])
+	_main.queue_free()
+	await process_frame
+
+
+## Lleva al surfista en línea recta de `a` a `b`, de a 0.5 m por cuadro.
+func _ride_straight(a: Vector2, b: Vector2) -> void:
+	var steps := int(a.distance_to(b) / 0.5) + 1
+	for i in steps + 1:
+		var q := a.lerp(b, float(i) / steps)
+		_teleport(Vector3(q.x, 0.0, q.y))
+		await process_frame
