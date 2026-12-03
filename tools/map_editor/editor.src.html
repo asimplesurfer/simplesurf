@@ -70,10 +70,18 @@ header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 select.btn { padding-right: 8px; }
 
-.app { flex: 1; min-height: 0; display: grid; grid-template-columns: 56px 1fr 300px; gap: 10px; }
+.app { flex: 1; min-height: 0; display: grid; grid-template-columns: auto 1fr 300px; grid-template-rows: minmax(0, 1fr); gap: 10px; }
 .tools { display: flex; flex-direction: column; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.tool[hidden] { display: none; }
+/* Pantalla baja: si las herramientas no entran en una columna, van en dos o
+   tres (así se ven todas, también Punto de control y las de abajo). */
+@media (min-width: 861px) {
+  .tools { overflow-y: auto; }
+  .tools.cols { display: grid; grid-template-columns: repeat(var(--cols, 2), 42px); align-content: start; }
+  .tools.cols hr { grid-column: 1 / -1; }
+}
 .tool {
-  width: 42px; height: 42px; border-radius: 9px; border: 1px solid transparent; background: transparent;
+  width: 42px; height: 42px; flex: none; border-radius: 9px; border: 1px solid transparent; background: transparent;
   display: grid; place-items: center; position: relative; color: var(--ink);
 }
 .tool:hover { background: var(--panel-2); }
@@ -125,8 +133,15 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
 .dlg textarea { width: 100%; min-height: 260px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font: 12px/1.45 var(--f-mono); padding: 10px; resize: vertical; }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 9px 14px; border-radius: 9px; font-size: 13px; z-index: 20; }
 .saved-list { display: flex; flex-direction: column; gap: 4px; }
-.saved-list button { text-align: left; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 7px 9px; display: flex; justify-content: space-between; gap: 8px; }
-.saved-list small { color: var(--muted); font-family: var(--f-mono); }
+.saved-list .saved { display: flex; gap: 4px; }
+.saved-list .open { flex: 1; min-width: 0; text-align: left; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; }
+.saved-list .open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-list small { color: var(--muted); font-size: 11.5px; }
+.saved-list .del { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 0 9px; color: var(--bad); font-size: 12.5px; }
+.saved-list .del:hover { border-color: var(--bad); }
+.btn.danger { color: var(--bad); }
+.btn.danger.primary { background: var(--bad); border-color: var(--bad); color: #fff; }
+.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
 
 @media (max-width: 860px) {
   body { overflow: auto; height: auto; }
@@ -216,6 +231,17 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
       <button class="btn" id="jsonDownload" type="button">Descargar .json</button>
       <button class="btn primary" id="jsonLoad" type="button" hidden>Abrir este mapa</button>
       <button class="btn" value="close">Cerrar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="askDlg">
+  <form method="dialog" class="dlg">
+    <h3 id="askTitle"></h3>
+    <p class="note" id="askText"></p>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn" value="no">Cancelar</button>
+      <button class="btn danger primary" value="yes" id="askOk">Borrar</button>
     </div>
   </form>
 </dialog>
@@ -2456,6 +2482,21 @@ function onDown(e) {
     sel = { kind: "piece", i: map.pieces.length - 1 };
     commit(); setTool("select"); return;
   }
+  if (tool === "checkpoint") {
+    // Tocar uno que ya está lo elige (y se arrastra para moverlo), no pone otro encima.
+    const hit = hitTest(s);
+    if (hit?.kind === "piece" && map.pieces[hit.i]?.type === "checkpoint") {
+      sel = { kind: "piece", i: hit.i, node: -1 }; refreshPanel(); draw();
+      drag = { kind: "move", start: w, moved: false, orig: JSON.parse(JSON.stringify(map.pieces[hit.i])) };
+      return;
+    }
+    if (computed().line.length < 3) { toast("Primero hacé la pista: los puntos de control van sobre ella."); return; }
+    if (!passesNear(w, map.half_width).length) {
+      sel = { kind: "map" }; refreshPanel(); draw();
+      toast("Los puntos de control van sobre la pista: tocá adentro de las corcheras.");
+      return;
+    }
+  }
   if (tool === "island" || PIECES[tool]?.place === "point") {
     // La isla redonda es una isla tropical (arena, palmeras y público) con forma de círculo.
     if (tool === "island") { map.pieces.push(roundIsland(w, 20)); sel = { kind: "piece", i: map.pieces.length - 1 }; }
@@ -2464,7 +2505,9 @@ function onDown(e) {
       map.pieces.push(p); sel = { kind: "piece", i: map.pieces.length - 1 };
       if (tool === "nitro_ring" && map.ring_count > 0) toast(`Además el juego reparte ${map.ring_count} aros al azar. En el panel Mapa podés pasarlos al mapa para moverlos.`);
     }
-    commit(); refreshPanel(); setTool("select");
+    // Los puntos de control se ponen varios seguidos (1, 2, 3...): la herramienta sigue puesta.
+    if (tool === "checkpoint") { commit(); refreshPanel(); setHint(); draw(); }
+    else { commit(); refreshPanel(); setTool("select"); }
     drag = { kind: "move", start: w, moved: false, orig: JSON.parse(JSON.stringify(map.pieces[sel.i])) };
     return;
   }
@@ -2764,6 +2807,12 @@ const HINTS = {
 };
 function setHint() {
   let h = HINTS[tool] || PIECES[tool]?.hint || "";
+  if (tool === "checkpoint") {
+    const n = map.pieces.filter((p) => p.type === "checkpoint").length;
+    h = n
+      ? `Puntos de control: hay ${n}. Tocá la pista para poner el ${n + 1}, en el sentido de la carrera. Tocá uno para moverlo. V cuando termines.`
+      : "Tocá la pista para poner el punto de control 1 (el primero después de la meta). Después el 2, el 3... en el sentido de la carrera. V cuando termines.";
+  }
   if (drawing?.kind === "branch") {
     h = drawing.nodes.length
       ? `Camino alternativo desde el punto ${drawing.from + 1}: ${drawing.nodes.length} puntos. Tocá el punto de la pista donde vuelve a entrar (más adelante que el ${drawing.from + 1}). Esc cancela.`
@@ -2821,6 +2870,16 @@ function cancelDrawing() {
   }
 })();
 document.querySelectorAll(".tool").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
+// Si las herramientas no entran en una columna (pantalla baja), van en dos o
+// tres: si no, las de abajo (como Punto de control) quedaban cortadas.
+const toolsNav = document.querySelector(".tools");
+function fitTools() {
+  toolsNav.classList.remove("cols");
+  for (let c = 2; c <= 3 && toolsNav.scrollHeight > toolsNav.clientHeight + 1; c++) {
+    toolsNav.style.setProperty("--cols", c); toolsNav.classList.add("cols");
+  }
+}
+new ResizeObserver(fitTools).observe(document.querySelector(".app"));
 // --- Girar, copiar y pegar islas tropicales (y las demás figuras dibujadas).
 let mouseWorld = null;
 let clipboard = null;
@@ -3113,7 +3172,7 @@ function field(label, kind, value, onChange, opts = {}) {
   wrap.append(l, inp);
   return wrap;
 }
-function btn(text, fn, primary) { const b = document.createElement("button"); b.className = "btn" + (primary ? " primary" : ""); b.type = "button"; b.textContent = text; b.onclick = fn; return b; }
+function btn(text, fn, primary, extra) { const b = document.createElement("button"); b.className = "btn" + (primary ? " primary" : "") + (extra ? " " + extra : ""); b.type = "button"; b.textContent = text; b.onclick = fn; return b; }
 function note(text) { const p = document.createElement("p"); p.className = "note"; p.textContent = text; return p; }
 function refreshPanel() {
   const box = $("selFields"); box.innerHTML = "";
@@ -3121,6 +3180,7 @@ function refreshPanel() {
   const s = sel || { kind: "map" };
   if (tool === "paint") { paintPanel(box, title); refreshReview(); updateButtons(); return; }
   if (tool === "border") { borderPanel(box, title); refreshReview(); updateButtons(); return; }
+  if (tool === "checkpoint" && s.kind !== "piece") { checkpointPanel(box, title); refreshReview(); updateButtons(); return; }
   if (s.kind === "map" || (s.kind === "path" && !map.path.length)) {
     title.textContent = "Mapa";
     for (const [k, label, kind] of MAP_FIELDS) {
@@ -3139,8 +3199,15 @@ function refreshPanel() {
       if (counts.length > 1) box.append(note("Ahora tienen cantidades distintas (" + counts.join(", ") + "). Poné un número para igualarlas todas."));
     }
     box.append(field("Agua", "choice", map.water || "mar", (v) => (map.water = v), { id: "water", choices: [["mar", "Mar"], ["rio", "Río"]] }));
+    const cps = map.pieces.filter((p) => p.type === "checkpoint").length;
+    box.append(note(cps
+      ? `Puntos de control: ${cps}. La vuelta cuenta solo si se pasa por todos, en orden.`
+      : "Puntos de control: ninguno. Sirven para que la vuelta cuente solo si se pasa por todos, en orden (como en el Ocho)."));
+    box.append(btn(cps ? "Poner más puntos de control (C)" : "Poner puntos de control (C)", () => setTool("checkpoint")));
     box.append(btn("Agrandar o achicar todo el mapa (Ctrl+A)", selectAll));
     box.append(note(`Archivo: world/maps/${map.id || slug(map.name)}.json. El número de mapa es el lugar en el menú: se puede cambiar (los récords siguen al mapa por su nombre), pero no a la vez que el nombre del archivo.`));
+    if (currentKey === "draft") box.append(btn("Descartar este borrador", discardDraft, false, "danger"));
+    if (currentKey.startsWith("saved:") && saved.has(currentKey.slice(6))) box.append(btn("Borrar de Guardados para el juego", () => deleteSaved(currentKey.slice(6)), false, "danger"));
   } else if (s.kind === "all") {
     title.textContent = "Todo el mapa";
     const { length } = computed();
@@ -3287,6 +3354,25 @@ function refreshPanel() {
   }
   refreshReview();
   updateButtons();
+}
+// Panel con la herramienta Punto de control: cómo se ponen, paso a paso.
+function checkpointPanel(box, title) {
+  title.textContent = "Puntos de control";
+  const plan = checkpointPlan();
+  box.append(note("La vuelta cuenta solo si se pasa por todos, en orden. Sirven para pistas que se cruzan o pasan cerca de sí mismas (como el Ocho): así nadie corta camino."));
+  if (computed().line.length < 3) {
+    box.append(note("Primero hacé la pista (Pintar pista, D, o Pista, P): los puntos de control van sobre ella."));
+  } else {
+    const ol = document.createElement("ol"); ol.className = "steps";
+    for (const t of [
+      "Tocá la pista donde va el 1: el primero que se pasa después de la meta.",
+      "Seguí tocando en el sentido de la carrera (lo marcan las flechitas de la pista): el 2, el 3...",
+      "Para moverlo, arrastralo. Para cambiarle el número o borrarlo, tocalo y usá los botones de acá.",
+    ]) { const li = document.createElement("li"); li.textContent = t; ol.append(li); }
+    box.append(ol);
+  }
+  box.append(note(plan.length ? `Este mapa tiene ${plan.length}. El próximo que pongas es el ${plan.length + 1}.` : "Este mapa todavía no tiene ninguno."));
+  box.append(btn("Listo", () => setTool("select"), true));
 }
 // Aros de nitro en el panel del mapa: cuántos hay puestos y, si el juego
 // reparte otros al azar, el botón para pasarlos al mapa.
@@ -3595,12 +3681,55 @@ function renderSaved() {
   if (!db) { box.append(note("Guardar para el juego no está disponible en esta vista. Usá Ver JSON y copiáselo a Claude.")); return; }
   if (!saved.size) { box.append(note("Todavía no guardaste ninguno. Cuando un mapa esté listo, tocá Guardar para el juego y avisale a Claude.")); return; }
   for (const [id, d] of saved) {
-    const b = document.createElement("button"); b.type = "button";
+    const row = document.createElement("div"); row.className = "saved";
+    const b = document.createElement("button"); b.type = "button"; b.className = "open"; b.title = "Abrir este mapa";
     const n = document.createElement("span"); n.textContent = cap(d.name || id);
-    const t = document.createElement("small"); t.textContent = (d.updated || "").slice(0, 10) + ` · #${d.order}`;
+    const t = document.createElement("small"); t.textContent = [(d.updated || "").slice(0, 10), vsGame(d)].filter(Boolean).join(" · ");
     b.append(n, t); b.onclick = () => openMap("saved:" + id);
-    box.append(b);
+    const del = document.createElement("button"); del.type = "button"; del.className = "del"; del.textContent = "Borrar";
+    del.title = `Borrar "${cap(d.name || id)}" de los guardados`; del.onclick = () => deleteSaved(id);
+    row.append(b, del); box.append(row);
   }
+  box.append(note("Borrar uno lo saca de esta lista; el juego no cambia (los mapas que ya están en el juego siguen ahí)."));
+}
+// Cómo está un mapa guardado comparado con el del juego (si el juego lo tiene).
+function vsGame(d) {
+  const g = BUILTIN.find((b) => b.id === d.id);
+  if (!g) return "no está en el juego";
+  return JSON.stringify(toJSON(fromJSON(g))) === JSON.stringify(toJSON(fromJSON(d))) ? "igual al del juego" : "distinto al del juego";
+}
+// Pregunta antes de borrar. Devuelve true si confirma.
+function askConfirm(title, text, ok) {
+  const dlg = $("askDlg");
+  $("askTitle").textContent = title; $("askText").textContent = text; $("askOk").textContent = ok;
+  return new Promise((resolve) => {
+    dlg.addEventListener("close", () => resolve(dlg.returnValue === "yes"), { once: true });
+    dlg.returnValue = ""; dlg.showModal();
+  });
+}
+async function deleteSaved(id) {
+  const d = saved.get(id);
+  if (!d || !db) return;
+  const name = cap(d.name || id), how = vsGame(d);
+  const text = how === "igual al del juego" ? "Es igual al mapa del juego: no se pierde nada."
+    : how === "distinto al del juego" ? "Es distinto al mapa del juego: los cambios que tiene y no están en el juego se pierden. El mapa del juego no cambia."
+    : "No está en el juego: se pierde (si lo querés, antes tocá Descargar mapa o Ver JSON).";
+  if (!(await askConfirm(`¿Borrar "${name}" de los guardados?`, text, "Borrar"))) return;
+  try {
+    await db.collection("maps").doc(id).delete();
+    saved.delete(id);
+    if (currentKey === "saved:" + id) openMap("builtin:" + START_MAP);
+    else { fillPicker(); refreshPanel(); }
+    renderSaved();
+    toast(`Borrado "${name}".`);
+  } catch (err) { toast("No se pudo borrar (" + (err?.code || "error") + ")."); }
+}
+// El borrador (un mapa nuevo o importado que no está guardado): se tira y se vuelve al mapa del juego.
+async function discardDraft() {
+  const text = "Se pierde todo lo que hiciste en este mapa (no está guardado). Si lo querés, antes tocá Guardar para el juego o Descargar mapa.";
+  if (!(await askConfirm(`¿Descartar el borrador "${cap(map.name)}"?`, text, "Descartar"))) return;
+  openMap("builtin:" + START_MAP);
+  toast("Borrador descartado.");
 }
 async function connectDb() {
   const timer = setTimeout(() => { if (!db) renderSaved(); }, 10000);
