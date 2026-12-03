@@ -1,0 +1,20 @@
+{
+	"format": 1,
+	"id": "ida_y_vuelta",
+	"name": "Ida y vuelta",
+	"order": 9,
+	"laps": 6,
+	"path": [
+		{"p":[25.702,-228.972],"in":[0,0],"out":[0,0]}
+	],
+	"smoothing": 20,
+	"start": {"x":28.107,"z":15.998,"angle":-89.4,"back":40,"front":60},
+	"half_width": 10,
+	"ring_count": 20,
+	"rock_count": 10,
+	"max_bots": 7,
+	"pieces": [
+		{"type":"checkpoint","x":28.043,"z":47.66},
+		{"type":"checkpoint","x":26.308,"z":-205.922}
+	]
+}
