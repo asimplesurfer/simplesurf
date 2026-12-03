@@ -70,9 +70,15 @@ func angles_near(p: Vector3, reach: float) -> PackedFloat32Array:
 	return out
 
 
+## true si es una pista de ida y vuelta (ver PathTrack._build_shuttle). El
+## anillo no.
+func is_shuttle() -> bool:
+	return false
+
+
 ## Como locate, pero en el tramo entre `from` y `to` (ver
 ## PathTrack.locate_between). En el anillo no hay cruces: es locate.
-func locate_between(p: Vector3, _from: float, _to: float, _margin: float) -> Vector3:
+func locate_between(p: Vector3, _from: float, _to: float, _margin: float, _facing: Vector2 = Vector2.ZERO) -> Vector3:
 	var l := locate(p)
 	return Vector3(l.x, l.y, absf(l.y))
 

@@ -333,7 +333,7 @@ func _gated_progress(r: Rider, d: float) -> float:
 	# Varios en un mismo paso solo si este movimiento pasó por la zona de
 	# cada uno, en orden (dos controles muy juntos).
 	for i in _gates.size() + 1:
-		if not _touches_zone(k, from, at):
+		if not _touches_zone(k, from, at, _facing(r)):
 			break
 		changed = true
 		if k < _gates.size():
@@ -384,7 +384,7 @@ func _segment_angle(r: Rider, k: int, done: int) -> float:
 ## cuenta pasar de un lado al otro del control sobre la pista de su tramo (en
 ## una curva muy cerrada, cortando por adentro, el lugar de la pista salta de
 ## un costado de la curva al otro y puede no caer adentro de la zona).
-func _touches_zone(k: int, from: Vector2, at: Vector2) -> bool:
+func _touches_zone(k: int, from: Vector2, at: Vector2, facing: Vector2 = Vector2.ZERO) -> bool:
 	var goal := _segment_end(k)
 	var per_meter := TAU / maxf(course.track.length(), 1.0)
 	var depth := ZONE_DEPTH * per_meter
@@ -395,7 +395,7 @@ func _touches_zone(k: int, from: Vector2, at: Vector2) -> bool:
 	var prev_a := 0.0
 	for i in steps + 1:
 		var q := from.lerp(at, float(i) / steps)
-		var loc := _segment_locate(Vector3(q.x, 0.0, q.y), k)
+		var loc := _segment_locate(Vector3(q.x, 0.0, q.y), k, facing)
 		var on := loc.y <= reach
 		if on and absf(loc.x - goal) <= depth:
 			return true
@@ -420,15 +420,22 @@ func _segment_end(k: int) -> float:
 ## cada punta), sin recortar: más que _segment_end(k) es que ya pasó el final
 ## del tramo (el control o la meta).
 func _segment_located(r: Rider, k: int) -> float:
-	return _segment_locate(r.global_position, k).x
+	return _segment_locate(r.global_position, k, _facing(r)).x
+
+
+## Hacia dónde mira `r` en el plano (para elegir entre la ida y la vuelta de
+## una pista de ida y vuelta, ver PathTrack.locate_between).
+static func _facing(r: Rider) -> Vector2:
+	var f := r.forward()
+	return Vector2(f.x, f.z)
 
 
 ## Como _segment_located, para un lugar cualquiera: Vector2(ángulo de la
 ## vuelta, a cuántos metros está de la línea del medio de ese tramo).
-func _segment_locate(p: Vector3, k: int) -> Vector2:
+func _segment_locate(p: Vector3, k: int, facing: Vector2 = Vector2.ZERO) -> Vector2:
 	var from := _segment_start(k)
 	var to := _segment_end(k)
-	var loc := course.track.locate_between(p, from, to, SEGMENT_MARGIN)
+	var loc := course.track.locate_between(p, from, to, SEGMENT_MARGIN, facing)
 	var a := loc.x
 	# La vuelta del ángulo (a, a ± TAU) que cae en el tramo o más cerca de él.
 	var best := a
@@ -462,7 +469,7 @@ func aim_for(r: Rider, p: Vector3) -> Vector4:
 		return Vector4(g.x, g.y, g.z, 1.0)
 	var k: int = _next_gate[r]
 	var to := _segment_end(k)
-	var own := course.track.locate_between(p, _segment_start(k), to, SEGMENT_MARGIN)
+	var own := course.track.locate_between(p, _segment_start(k), to, SEGMENT_MARGIN, _facing(r))
 	if own.z <= course.half_width + OWN_TRACK_SLACK:
 		return Vector4(own.x, own.y, 0.0, 1.0)
 	var at := wrapf(g.x, 0.0, TAU)

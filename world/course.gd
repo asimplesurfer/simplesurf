@@ -210,8 +210,10 @@ func _apply_to_rider(rider: Rider) -> void:
 		if piece.affect_rider(self, rider):
 			return
 
-	# Las corcheras no dejan salir de la pista (por ningún lado).
-	if bounds_enabled:
+	# Las corcheras no dejan salir de la pista (por ningún lado). En las puntas
+	# de una pista de ida y vuelta, la corchera es medio círculo (ver
+	# _shuttle_tip_edge).
+	if bounds_enabled and not _shuttle_tip_edge(rider):
 		# Sobre el camino más cercano (en una bifurcación, por el que va).
 		var loc := track.locate_route(rider.position)
 		var route := int(loc.z)
@@ -308,6 +310,67 @@ func _cancel_outward_shove(rider: Rider, loc: Vector2, route: int) -> void:
 
 ## Distancia de la corchera a la que choca el surfista (m, adentro del borde).
 const EDGE_MARGIN := 0.6
+## En una pista de ida y vuelta, desde cuántos metros antes de cada punta el
+## borde es el medio círculo de la punta (ver _shuttle_tip_edge).
+const SHUTTLE_TIP_ZONE := 4.0
+
+
+## Las puntas de una pista de ida y vuelta (ver PathTrack._build_shuttle): la
+## corchera da la vuelta en medio círculo alrededor de la punta, a medio ancho
+## de pista (las corcheras son un óvalo). Ahí la línea del medio se da vuelta
+## de golpe y el borde de los costados no sirve: no deja seguir de largo y, al
+## tocar la curva, lo hace resbalar alrededor de ella para el lado al que ya
+## iba (así da la vuelta). Devuelve true si está en una punta (ya está
+## resuelto); false en el resto de la pista (y en las demás pistas).
+func _shuttle_tip_edge(rider: Rider) -> bool:
+	if not track.is_shuttle():
+		return false
+	var tips := (track as PathTrack).shuttle_tips
+	var front := tips[0]
+	var back := tips[1]
+	var length := front.distance_to(back)
+	if length < 0.001:
+		return false
+	var axis := (front - back) / length
+	var p := Vector2(rider.position.x, rider.position.z)
+	var u := (p - back).dot(axis)
+	if u > SHUTTLE_TIP_ZONE and u < length - SHUTTLE_TIP_ZONE:
+		return false
+	# Lo más cerca del carril (de punta a punta) y cuánto se pasó de ahí.
+	var near := back + axis * clampf(u, 0.0, length)
+	var off := p - near
+	var d := off.length()
+	var limit := half_width - EDGE_MARGIN
+	if d <= limit:
+		if d < limit - 1.5:
+			_leave_edge(rider)
+		return true
+	var out := off / d
+	var q := near + out * limit
+	rider.position.x = q.x
+	rider.position.z = q.y
+	# Un empujón no lo saca para afuera.
+	var push := Vector2(rider.shove.x, rider.shove.z).dot(out)
+	if push > 0.0:
+		rider.shove -= Vector3(out.x, 0.0, out.y) * push
+	var f := rider.forward()
+	var fwd := Vector2(f.x, f.z)
+	var into := fwd.dot(out)
+	var first_touch := not rider.has_meta("on_edge")
+	rider.set_meta("on_edge", true)
+	if into <= 0.0:
+		return true
+	# A lo largo de la corchera, para el lado al que iba, apenas hacia adentro.
+	var along := Vector2(-out.y, out.x)
+	if along.dot(fwd) < 0.0:
+		along = -along
+	var dir := (along - out * EDGE_INWARD).normalized()
+	rider.heading = atan2(-dir.x, -dir.y)
+	if first_touch:
+		rider.speed *= 1.0 - EDGE_SPEED_LOSS * into
+		var bounce := -out * rider.speed * into * EDGE_BOUNCE
+		rider.shove += Vector3(bounce.x, 0.0, bounce.y)
+	return true
 
 
 ## Devuelve `p` metido adentro del borde: le saca SOLO lo que se pasó hacia

@@ -267,13 +267,16 @@ func _tube(delta: float, input: RiderInput) -> void:
 ## Dónde va en su camino: Vector2(ángulo, lateral). Con puntos de control,
 ## busca su próximo control: se ubica en el tramo de la pista que va del último
 ## que pasó al que le toca (en un cruce, la pasada de ese tramo, aunque la otra
-## quede más cerca), así sigue derecho hacia él. Si se perdió (quedó lejos de
-## ese tramo), o sin controles, el lugar más cercano de toda la pista.
+## quede más cerca), así sigue derecho hacia él. En una pista de ida y vuelta,
+## la pasada que va para donde mira (ver PathTrack.locate_between). Si se
+## perdió (quedó lejos de ese tramo), o sin controles, el lugar más cercano de
+## toda la pista.
 func _locate_me(track: TrackSpace) -> Vector2:
 	if race and course and track == course.track:
 		var span := race.route_span(rider)
 		if span.x >= 0.0:
-			var near := track.locate_between(rider.position, span.x, span.y, SPAN_MARGIN)
+			var f := rider.forward()
+			var near := track.locate_between(rider.position, span.x, span.y, SPAN_MARGIN, Vector2(f.x, f.z))
 			if near.z <= track.half_width + SPAN_LOST:
 				return Vector2(near.x, near.y)
 	return track.locate(rider.position)

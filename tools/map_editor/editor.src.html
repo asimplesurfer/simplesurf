@@ -430,6 +430,7 @@ function trackLine(m) {
     return pts;
   }
   if (m.open) return openTrackLine(m);
+  if (isShuttle(m)) return shuttleLine(m);
   if (m.path.length < (m.start ? 1 : 3)) return [];
   let raw = [];
   const fixed = [];
@@ -467,6 +468,37 @@ function trackLine(m) {
     raw = s;
   }
   raw.atControl = atControl;
+  return raw;
+}
+// Pista de ida y vuelta: la meta y un solo punto (igual que
+// PathTrack._build_shuttle). Un solo carril derecho sobre la línea de la recta
+// de la meta: se va hasta una punta, se da la vuelta y se vuelve por el mismo
+// carril hasta la otra. Una punta queda a la altura del punto y la otra en la
+// punta de la recta del otro lado. Las corcheras son un óvalo (las puntas del
+// trazo, redondas). La recta va derecha y nada se suaviza.
+function isShuttle(m) { return !!m.start && !m.open && m.path.length === 1; }
+const SHUTTLE_NOTE = "Pista de ida y vuelta (la meta y un solo punto): un solo carril derecho, en la línea de la recta de la meta. Se va hasta la altura del punto, se da la vuelta y se vuelve por el mismo carril. Las corcheras lo rodean como un óvalo. Con un punto de control en cada punta, hay que llegar hasta el fondo.";
+function shuttleLine(m) {
+  const [pts, f] = startStrip({ ...m.start, bend: 0 });
+  const last = pts.length - 1, front = pts[last], back = pts[0], fin = pts[f];
+  const d = sub(front, back), l = len(d) || 1, dir = [d[0] / l, d[1] / l];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const along = dot(sub(m.path[0].p, fin), dir);
+  const frontTip = add(front, mul(dir, Math.max(along - dot(sub(front, fin), dir), 0)));
+  const backTip = sub(back, mul(dir, Math.max(-along - dot(sub(fin, back), dir), 0)));
+  const raw = [];
+  const straight = (a, b) => { const n = Math.ceil(dist(a, b) / 2); for (let k = 1; k <= n; k++) raw.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); };
+  for (let i = f; i <= last; i++) raw.push(pts[i]);
+  straight(front, frontTip);
+  const frontAt = raw.length - 1;
+  straight(frontTip, front);
+  for (let i = last - 1; i >= 0; i--) raw.push(pts[i]);
+  straight(back, backTip);
+  const backAt = raw.length - 1;
+  straight(backTip, back);
+  for (let i = 1; i < f; i++) raw.push(pts[i]);
+  raw.atControl = [along >= 0 ? frontAt : backAt];
+  raw.shuttle = [frontTip, backTip];
   return raw;
 }
 // Pista sin cerrar: solo lo dibujado (desde la recta de la meta, si hay), sin
@@ -844,7 +876,7 @@ function drawArrows(line, closed = true) {
 // Recta de la meta: la franja recta y sus tres manijas (centro: mover;
 // adelante: girar y alargar; atrás: alargar).
 function startHandles() {
-  const [pts, f] = startStrip(map.start);
+  const [pts, f] = startStrip(isShuttle(map) ? { ...map.start, bend: 0 } : map.start);
   return { back: pts[0], center: pts[f], front: pts[pts.length - 1], pts };
 }
 function drawStartHandles(C, on) {
@@ -3184,7 +3216,7 @@ function refreshPanel() {
   if (s.kind === "map" || (s.kind === "path" && !map.path.length)) {
     title.textContent = "Mapa";
     for (const [k, label, kind] of MAP_FIELDS) {
-      if (k === "smoothing" && !map.path.length) continue;
+      if (k === "smoothing" && (!map.path.length || isShuttle(map))) continue;
       box.append(field(label, kind, map[k], (v) => { map[k] = v; if (k === "name" && !lockedId()) map.id = slug(v); }, { id: k }));
       if (k === "ring_count") ringsNote(box);
       if (k === "max_bots") box.append(note("Cuántos bots se pueden elegir en el menú con este mapa. Con 3 o menos anda bien en cualquier mapa; más bots (hasta 7) solo en mapas livianos, sin mucha selva ni islas."));
@@ -3226,9 +3258,9 @@ function refreshPanel() {
     title.textContent = "Recta de la meta";
     box.append(field("Metros antes de la meta", "num", st.back, (v) => (st.back = Math.max(10, v)), { bind: "back" }));
     box.append(field("Metros después de la meta", "num", st.front, (v) => (st.front = Math.max(10, v)), { bind: "front" }));
-    box.append(field("Curva leve (°, –10 a 10)", "num", st.bend, (v) => (st.bend = Math.max(-10, Math.min(10, v))), { bind: "bend" }));
+    if (!isShuttle(map)) box.append(field("Curva leve (°, –10 a 10)", "num", st.bend, (v) => (st.bend = Math.max(-10, Math.min(10, v))), { bind: "bend" }));
     box.append(field("Dirección (°)", "num", st.angle, (v) => (st.angle = v), { bind: "angle" }));
-    box.append(note("La largada siempre va en esta recta. La pista sale de la punta de adelante, pasa por tus puntos y vuelve por la de atrás. Arrastrá las puntas para alargarla o girarla; el círculo la mueve."));
+    box.append(note(isShuttle(map) ? SHUTTLE_NOTE : "La largada siempre va en esta recta. La pista sale de la punta de adelante, pasa por tus puntos y vuelve por la de atrás. Arrastrá las puntas para alargarla o girarla; el círculo la mueve."));
     box.append(btn("Quitar la recta (la meta vuelve al primer punto)", () => { map.start = null; sel = { kind: "map" }; commit(); refreshPanel(); }));
   } else if (s.kind === "path") {
     title.textContent = s.node >= 0 ? `Pista · punto ${s.node + 1}${s.node === 0 ? " (largada)" : ""}` : "Pista";
@@ -3249,7 +3281,8 @@ function refreshPanel() {
         btn("Cerrar la vuelta", () => { if (tool !== "track") setTool("track"); finishDrawing(); }));
       box.append(orow);
     }
-    box.append(field("Redondeo de curvas", "int", map.smoothing, (v) => (map.smoothing = Math.max(0, v)), { id: "smoothing" }));
+    if (isShuttle(map)) box.append(note(SHUTTLE_NOTE));
+    else box.append(field("Redondeo de curvas", "int", map.smoothing, (v) => (map.smoothing = Math.max(0, v)), { id: "smoothing" }));
     box.append(field("Mitad del ancho (m)", "num", map.half_width, (v) => (map.half_width = Math.max(6, v)), { id: "half_width" }));
     const row = document.createElement("div"); row.className = "row";
     row.append(btn("Invertir sentido", () => {
