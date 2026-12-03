@@ -31,6 +31,9 @@ var bounds_enabled: bool = true
 
 var track: TrackSpace
 var rings: Array[NitroRing] = []
+## La carrera (RaceManager), para aim_for (se busca la primera vez).
+var _race: Node
+var _race_looked := -1
 var rocks: Array[Rock] = []
 ## Las piezas del mapa (armadas para esta carrera).
 var pieces: Array[MapPiece] = []
@@ -217,8 +220,12 @@ func _apply_to_rider(rider: Rider) -> void:
 			rider.position.x = p.x
 			rider.position.z = p.z
 			_cancel_outward_shove(rider, Vector2(loc.x, loc.y), route)
-			_slide_along_edge(rider, Vector2(loc.x, loc.y), signf(loc.y), route)
-			_unstick(rider, Vector2(loc.x, loc.y), route, limit)
+			# La corchera es la del camino donde está (loc); hacia dónde lo
+			# endereza, hacia donde tiene que ir (con puntos de control, por su
+			# tramo: en un cruce el camino más cercano puede ser la otra pasada).
+			var aim := aim_for(rider, rider.position)
+			_slide_along_edge(rider, Vector2(loc.x, loc.y), signf(loc.y), route, aim)
+			_unstick(rider, Vector2(loc.x, loc.y), route, limit, aim)
 		elif absf(loc.y) < limit - 1.5:
 			_leave_edge(rider)
 
@@ -228,7 +235,7 @@ func _apply_to_rider(rider: Rider) -> void:
 	for rock in rocks:
 		# Las que esconde un tubo no están.
 		if rock.visible and not rider.is_fallen() and rock.is_hitting(rider, _water):
-			var at := track.locate_route(rider.position)
+			var at := aim_for(rider, rider.position)
 			_crash(rider, _safe_position_beside(rock, rider, at), at)
 			return
 
@@ -236,7 +243,7 @@ func _apply_to_rider(rider: Rider) -> void:
 	# cualquier otra parte tira de la tabla.
 	for ring in rings:
 		if ring.visible and not rider.is_fallen() and ring.is_hitting(rider):
-			var at := track.locate_route(rider.position)
+			var at := aim_for(rider, rider.position)
 			_crash(rider, _safe_position_past(ring, rider), at)
 			return
 
@@ -251,7 +258,7 @@ func _apply_to_rider(rider: Rider) -> void:
 ## resbalar pegado al borde. Frena solo un poco y una sola vez, al primer toque
 ## (seguir apretando contra la corchera no lo frena más). La cámara sigue sola
 ## el rumbo nuevo.
-func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0) -> void:
+func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0, aim: Variant = null) -> void:
 	var edge := track.position_on(route, loc.x, side * half_width)
 	var center := track.position_on(route, loc.x, 0.0)
 	var out := Vector2(edge.x - center.x, edge.z - center.z).normalized()
@@ -263,8 +270,7 @@ func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0) 
 	if into <= 0.0:
 		return
 	# Hacia donde avanza la carrera, apenas hacia adentro (así se despega).
-	var t := track.tangent_on(route, loc.x)
-	var race_dir := Vector2(t.x, t.z).normalized()
+	var race_dir := aim_dir(aim if aim is Vector4 else Vector4(loc.x, loc.y, route, 1.0))
 	var dir := (race_dir - out * EDGE_INWARD).normalized()
 	rider.heading = atan2(-dir.x, -dir.y)
 	if first_touch:
@@ -337,7 +343,7 @@ const EDGE_STUCK_TIME := 0.2
 const EDGE_STUCK_MIN_SPEED := 2.0
 
 
-func _unstick(rider: Rider, loc: Vector2, route: int, limit: float) -> void:
+func _unstick(rider: Rider, loc: Vector2, route: int, limit: float, aim: Variant = null) -> void:
 	if rider.is_fallen() or rider.speed < EDGE_STUCK_MIN_SPEED:
 		return
 	var now := Vector2(rider.position.x, rider.position.z)
@@ -348,8 +354,8 @@ func _unstick(rider: Rider, loc: Vector2, route: int, limit: float) -> void:
 		info = [now, 0.0, frame - 1]
 	var last: Vector2 = info[0]
 	var stuck: float = info[1]
-	var t3 := track.tangent_on(route, loc.x)
-	var along := (now - last).dot(Vector2(t3.x, t3.z).normalized())
+	var go := aim_dir(aim if aim is Vector4 else Vector4(loc.x, loc.y, route, 1.0))
+	var along := (now - last).dot(go)
 	var dt := get_physics_process_delta_time()
 	# Casi no se mueve a lo largo de la pista (ni para adelante ni para atrás,
 	# así ir al revés pegado al borde no cuenta): está trabado.
@@ -358,12 +364,16 @@ func _unstick(rider: Rider, loc: Vector2, route: int, limit: float) -> void:
 	else:
 		stuck = 0.0
 	if stuck >= EDGE_STUCK_TIME:
+		# Adentro del camino donde está, un poco más allá hacia donde tiene
+		# que ir (ese camino puede ir al revés que su tramo), y mirando para ahí.
+		var t3 := track.tangent_on(route, loc.x)
+		var sense := 1.0 if Vector2(t3.x, t3.z).dot(go) >= 0.0 else -1.0
 		var inside := signf(loc.y) * (limit - 2.5)
 		var ahead := rider.speed * dt * 3.0 / maxf(track.length() / TAU, 1.0)
-		var p := track.position_on(route, loc.x + ahead, inside)
+		var p := track.position_on(route, loc.x + ahead * sense, inside)
 		rider.position.x = p.x
 		rider.position.z = p.z
-		rider.heading = track.heading_on(route, loc.x)
+		rider.heading = atan2(-go.x, -go.y)
 		stuck = 0.0
 		now = Vector2(p.x, p.z)
 	rider.set_meta("edge_stuck", [now, stuck, frame])
@@ -382,16 +392,39 @@ func crash(rider: Rider, safe_position: Vector3) -> void:
 const MAX_CRASH_SHIFT := 10.0
 
 
-## `at`: dónde iba (locate_route) antes del choque; si se da, queda mirando
-## hacia donde sigue ese camino (y no el más cercano al lugar nuevo).
+## `at`: dónde iba (aim_for) antes del choque; si se da, queda mirando hacia
+## donde sigue ese camino (y no el más cercano al lugar nuevo). Si no, hacia
+## donde tiene que ir desde el lugar nuevo.
 func _crash(rider: Rider, safe_position: Vector3, at: Variant = null) -> void:
 	var shift := Vector2(safe_position.x - rider.position.x, safe_position.z - rider.position.z).length()
 	if shift > MAX_CRASH_SHIFT:
 		push_warning("choque ignorado: lo mandaba %.0f m lejos" % shift)
 		return
 	rider.crash(safe_position)
-	var loc: Vector3 = at if at is Vector3 else track.locate_route(rider.position)
-	rider.heading = track.heading_on(int(loc.z), loc.x)
+	var aim: Vector4 = at if at is Vector4 else aim_for(rider, rider.position)
+	var go := aim_dir(aim)
+	rider.heading = atan2(-go.x, -go.y)
+
+
+## Hacia dónde tiene que ir `rider` estando en `p` (ver RaceManager.aim_for):
+## Vector4(ángulo, lateral, ruta, sentido). Sin carrera (o en la demo de
+## trucos), el camino más cercano hacia adelante.
+func aim_for(rider: Rider, p: Vector3) -> Vector4:
+	# Se busca a lo sumo una vez por cuadro (en el modo de trucos no hay).
+	if not is_instance_valid(_race) and _race_looked != Engine.get_physics_frames() and is_inside_tree():
+		_race_looked = Engine.get_physics_frames()
+		_race = get_tree().get_first_node_in_group("race_manager")
+	if is_instance_valid(_race) and _race.has_method("aim_for"):
+		return _race.aim_for(rider, p)
+	var g := track.locate_route(p)
+	return Vector4(g.x, g.y, g.z, 1.0)
+
+
+## La dirección (en el plano, normalizada) de un aim_for: la de la pista en ese
+## lugar, en ese sentido.
+func aim_dir(aim: Vector4) -> Vector2:
+	var t := track.tangent_on(int(aim.z), aim.x)
+	return Vector2(t.x, t.z).normalized() * aim.w
 
 
 ## Al lado de la roca, hacia adentro o afuera de la pista (del lado donde estaba
@@ -400,7 +433,7 @@ func _crash(rider: Rider, safe_position: Vector3, at: Variant = null) -> void:
 ## dos caminos se cruzan, el costado de uno es el adelante del otro, y lo
 ## dejaba justo detrás de la roca y mirándola. Al levantarse la volvía a
 ## chocar, una y otra vez (un bot quedó así 8 s en el Amazonas).
-func _safe_position_beside(rock: Rock, rider: Rider, at: Vector3) -> Vector3:
+func _safe_position_beside(rock: Rock, rider: Rider, at: Vector4) -> Vector3:
 	var loc := at
 	var side_dir := track.position_on(int(loc.z), loc.x, 1.0) - track.position_on(int(loc.z), loc.x, 0.0)
 	var radial := Vector2(side_dir.x, side_dir.z).normalized()

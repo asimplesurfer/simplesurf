@@ -44,6 +44,7 @@ func run() -> void:
 	await _test_bots_figure_eight()
 	await _test_no_arch_at_crossing()
 	await _test_tight_corner_cut()
+	await _test_crossing_aim()
 
 
 func _map(with_gates: bool, gates: Array = GATES, base: Dictionary = EIGHT) -> TrackMap:
@@ -382,3 +383,92 @@ func _test_tight_corner_cut() -> void:
 	_check(_missed.is_empty(), "y no avisa que falte ninguno (%s)" % str(_missed))
 	_main.queue_free()
 	await process_frame
+
+
+## En el cruce del ocho, las boyas, los choques y el cartel de contramano van
+## por el tramo que le toca (RaceManager.aim_for), no por el camino más cercano:
+## ese a veces era la otra pasada, y lo ponían mirando por la otra diagonal (y
+## salía el cartel de contramano yendo bien). Nunca apunta en línea recta al
+## control: a lo largo de la pista.
+func _test_crossing_aim() -> void:
+	print("Boyas y choques en el cruce del ocho:")
+	await _start(_map(true, EIGHT_GATES))
+	var track := _course.track as PathTrack
+	var n := track.points.size()
+	var cross := _crossing_samples(track)
+	var hw := _course.half_width
+	# Bajando hacia el cruce, después del control 1: le toca el 2.
+	await _ride(range(0, cross.x - 25))
+	_check(_race.next_checkpoint(_rider) == 2, "antes del cruce le toca el control 2 (%d)" % _race.next_checkpoint(_rider))
+	# Lugares del cruce (sobre su pasada) donde el camino más cercano es la otra.
+	var spots: Array[Vector3] = []
+	var dirs: Array[Vector2] = []
+	for i in range(cross.x - 8, cross.x + 9):
+		for lat in range(-12, 13, 3):
+			var p := track.points[i] + _dir_at(track, i).orthogonal() * lat
+			var q := Vector3(p.x, 0.0, p.y)
+			var t := track.tangent_on(0, track.locate_route(q).x)
+			if Vector2(t.x, t.z).normalized().dot(_dir_at(track, i)) < 0.5:
+				spots.append(q)
+				dirs.append(_dir_at(track, i))
+	_check(spots.size() > 3, "en el cruce hay lugares donde lo más cercano es la otra pasada (%d)" % spots.size())
+	var bad_aim := 0
+	var bad_crash := 0
+	for k in spots.size():
+		var go := _course.aim_dir(_course.aim_for(_rider, spots[k]))
+		if go.dot(dirs[k]) < 0.9:
+			bad_aim += 1
+		_teleport(spots[k])
+		_rider.heading = atan2(-dirs[k].x, -dirs[k].y)
+		_course._crash(_rider, _rider.position)
+		var f := _rider.forward()
+		if Vector2(f.x, f.z).dot(dirs[k]) < 0.9:
+			bad_crash += 1
+	_check(bad_aim == 0, "ahí, hacia donde tiene que ir es por su pasada (mal en %d de %d)" % [bad_aim, spots.size()])
+	_check(bad_crash == 0, "y al chocar queda mirando por su pasada, hacia adelante (mal en %d de %d)" % [bad_crash, spots.size()])
+	_main.queue_free()
+	await process_frame
+
+	# El cartel de contramano: yendo bien por el cruce, en un lugar donde lo
+	# más cercano es la otra pasada, no sale.
+	await _start(_map(true, EIGHT_GATES))
+	await _ride(range(0, cross.x - 25))
+	var spot := spots[spots.size() / 2]
+	var dir := dirs[spots.size() / 2]
+	var wrong := false
+	for frame in 90:
+		_teleport(spot)
+		_rider.heading = atan2(-dir.x, -dir.y)
+		_rider.speed = 12.0
+		await process_frame
+		wrong = wrong or _race.is_wrong_way(_rider)
+	_check(not wrong and _race.next_checkpoint(_rider) == 2,
+		"yendo bien por el cruce no sale el cartel de contramano")
+	# Y yendo al revés por su pasada, sí.
+	for frame in 90:
+		_teleport(spot)
+		_rider.heading = atan2(dir.x, dir.y)
+		_rider.speed = 12.0
+		await process_frame
+	_check(_race.is_wrong_way(_rider), "yendo al revés por su pasada, sí sale")
+	_main.queue_free()
+	await process_frame
+
+	# En otra parte de la pista (lejos de su tramo): a lo largo de esa parte,
+	# no en línea recta al control.
+	await _start(_map(true, EIGHT_GATES))
+	await _ride(range(0, cross.x - 25))
+	var other := track.points[(cross.y + 30) % n]
+	var aim := _course.aim_for(_rider, Vector3(other.x, 0.0, other.y))
+	var go := _course.aim_dir(aim)
+	var along := _dir_at(track, (cross.y + 30) % n)
+	_check(absf(go.dot(along)) > 0.95 and absf(aim.w) == 1.0,
+		"en otra parte de la pista lo endereza a lo largo de esa parte (%.2f)" % go.dot(along))
+	_main.queue_free()
+	await process_frame
+
+
+## Hacia dónde va la pista en la muestra `i` (en el plano).
+func _dir_at(track: PathTrack, i: int) -> Vector2:
+	var n := track.points.size()
+	return (track.points[(i + 1) % n] - track.points[posmod(i, n)]).normalized()
