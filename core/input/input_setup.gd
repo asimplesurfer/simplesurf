@@ -95,8 +95,34 @@ static func prefix(player_index: int) -> String:
 	return "p%d_" % (player_index + 1)
 
 
+## Las acciones de los menús de Godot (ui_up, ui_down, ui_left, ui_right...)
+## vienen con el mando solo para el dispositivo 0. Con el mando en otro número
+## (en el navegador pasa seguido: el id no siempre es 0) la cruz y el stick no
+## movían la pausa, aunque A elegía (eso lo lee el juego de cualquier mando).
+## Acá pasan a escuchar a todos los mandos. Se puede llamar varias veces.
+const UI_NAV_ACTIONS: Array[StringName] = [&"ui_up", &"ui_down", &"ui_left", &"ui_right",
+	&"ui_accept", &"ui_cancel", &"ui_select", &"ui_focus_next", &"ui_focus_prev"]
+
+
+static func open_ui_to_all_pads() -> void:
+	for action in UI_NAV_ACTIONS:
+		if not InputMap.has_action(action):
+			continue
+		for ev in InputMap.action_get_events(action):
+			if (ev is InputEventJoypadButton or ev is InputEventJoypadMotion) and ev.device != ALL_PADS:
+				var any := ev.duplicate() as InputEvent
+				any.device = ALL_PADS
+				InputMap.action_erase_event(action, ev)
+				InputMap.action_add_event(action, any)
+
+
+## "Cualquier dispositivo" para un evento de una acción (InputMap).
+const ALL_PADS := -1
+
+
 ## Crea las acciones del jugador si todavía no existen. Se puede llamar varias veces.
 static func ensure_player_actions(player_index: int) -> void:
+	open_ui_to_all_pads()
 	var p := prefix(player_index)
 	# No salir temprano: el menú puede haber creado las acciones antes de que
 	# conectaran el mando. Aseguramos cada acción y refrescamos el dispositivo.
