@@ -1385,10 +1385,7 @@ func _test_split_screen() -> void:
 	await process_frame
 	_check(last.catchup > 0.99, "con una vuelta de atraso el handicap es el máximo")
 	_check(last.trick_grace() > 0.05, "con handicap hay tolerancia al soltar tarde un truco")
-	_check(
-		split.huds[1]._nitro_label.text.begins_with("×"),
-		"el HUD muestra el multiplicador de nitro"
-	)
+	_check(not "_nitro_label" in split.huds[1], "el HUD no muestra el multiplicador de nitro (la ayuda sigue)")
 	main2.queue_free()
 	GameSettings.player_count = 1
 	GameSettings.bot_count = 0

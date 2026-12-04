@@ -64,6 +64,15 @@ const TRICK_COLORS: Array[Color] = [
 ## (TRICK_FONT * TRICK_GROW) y de ahí queda igual. Desde x3 tiembla, cada vez
 ## más (hasta TRICK_SHAKE píxeles en x10): "esto es un montón".
 const TRICK_FONT := 90
+## Contorno de los textos del HUD (las reglas del HUD: todos con el mismo).
+const HUD_OUTLINE := 8
+## La cuenta regresiva (3, 2, 1, ¡YA!): arriba, con el estilo del contador de trucos.
+const COUNTDOWN_FONT := 90
+## El puesto, abajo a la derecha (en la contrarreloj, el reloj va más chico).
+const PLACE_FONT := 128
+const CLOCK_FONT := 64
+## Alto del recuadro del puesto (px).
+const PLACE_BOX := 200.0
 ## Tamaño base de las palabras de la calificación (ver GRADES).
 const GRADE_FONT := 72
 const TRICK_GROW := 1.5
@@ -106,6 +115,9 @@ var _mash_bar: ProgressBar
 var _place_label: Label
 var _lap_label: Label
 var _center_label: Label
+## La cuenta regresiva, arriba (ver COUNTDOWN_FONT).
+var _countdown_label: Label
+var _countdown_time: float = 0.0
 ## Ir al revés: señal de prohibido grande y roja (en vez de un texto).
 var _wrong_way: Control
 ## Contrarreloj: el tiempo del récord (arriba de nuestro reloj).
@@ -126,7 +138,6 @@ var _tube_time: float = 0.0
 var _splash_material: ShaderMaterial
 var _splash_t: float = 0.0
 var _speed_lines: ColorRect
-var _nitro_label: Label
 var _speed_lines_material: ShaderMaterial
 ## Modo trucos (ver TrickAttack): reloj, puntos y lo último que sumó, arriba a
 ## la derecha.
@@ -141,10 +152,6 @@ const CLOCK_WARN := 10.0
 var _lip_meter: LipMeter
 ## Modo trucos (por ahora, para ver cómo funciona): "Concentrado 63%".
 var _focus_label: Label
-## Rebufo (en la estela de otro): "Rebufo ×1.3", arriba del nitro. Fuera de la
-## estela, mientras dura el bonus, titila.
-var _slip_label: Label
-var _slip_blink: float = 0.0
 ## Para probar: flecha hacia la ola de borde (ver TrickAttack.SHOW_LIP_POINTER).
 var _lip_pointer: LipPointer
 ## Modo trucos: el minimapa de las olas gigantes y el tubo, abajo a la izquierda.
@@ -448,10 +455,9 @@ static func trick_shake(spins: int) -> float:
 
 
 func _on_countdown_tick(value: int) -> void:
-	if value > 0:
-		show_center(str(value), Color.WHITE, 0.9)
-	else:
-		show_center("¡YA!", PROMPT_COLOR, 0.8)
+	_countdown_label.text = str(value) if value > 0 else "¡YA!"
+	_countdown_label.add_theme_color_override("font_color", Color.WHITE if value > 0 else PROMPT_COLOR)
+	_countdown_time = 0.9 if value > 0 else 0.8
 
 
 func _on_lap_started(r: Rider, lap: int) -> void:
@@ -490,6 +496,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 const HINT_WIDTH := 230.0
+## Abajo de la guía de controles: arriba del puesto.
+const HINT_BOTTOM := -12.0 - PLACE_BOX - 10.0
 
 
 ## La guía de controles: solo en carrera (no en el modo libre ni en la demo).
@@ -531,12 +539,6 @@ func _process(delta: float) -> void:
 	_update_tube_warning(delta)
 	_update_mash(delta)
 
-	# Handicap: muestra cuánto más rápido carga el nitro.
-	var mult := rider.nitro_gain_mult()
-	# Al lado del medidor, solo el multiplicador (y solo cuando hay).
-	_nitro_label.text = "×%.1f" % mult if mult >= 1.15 else ""
-	_nitro_label.visible = mult >= 1.15
-
 	# Contador del truco: visible mientras gira en el aire; late al sumar una vuelta.
 	_update_trick_preview(delta)
 	_trick_label.visible = (rider.live_spins > 0 and not rider.grounded) or _preview_spins > 0
@@ -575,6 +577,7 @@ func _process(delta: float) -> void:
 		var place := race.place_of(rider)
 		_place_label.text = "%dº" % place
 		_place_label.add_theme_color_override("font_color", PLACE_COLORS[clampi(place - 1, 0, PLACE_COLORS.size() - 1)])
+		_set_place_font(CLOCK_FONT if race.time_trial else PLACE_FONT)
 		if race.time_trial:
 			# Contrarreloj: el tiempo en vez del puesto, y el récord a batir.
 			var t: float = race.finish_times.get(rider, race.race_time)
@@ -595,6 +598,8 @@ func _process(delta: float) -> void:
 		_center_label.visible = _center_time > 0.0 and not wrong
 
 	_center_time = maxf(0.0, _center_time - delta)
+	_countdown_time = maxf(0.0, _countdown_time - delta)
+	_countdown_label.visible = _countdown_time > 0.0
 	_report_time = maxf(0.0, _report_time - delta)
 	_report_label.visible = _report_time > 0.0
 	_report_label.modulate.a = clampf(_report_time / 0.5, 0.0, 1.0)
@@ -602,7 +607,6 @@ func _process(delta: float) -> void:
 	_message.visible = _message_time > 0.0
 	_message.modulate.a = clampf(_message_time / 0.4, 0.0, 1.0)
 
-	_update_slipstream(delta)
 	# Rayas de velocidad con turbo o motivación; con la concentración y el
 	# rebufo, tanto como subió la velocidad.
 	var boosting := (rider.turbo_active or rider.motivation_timer > 0.0) and rider.speed > 5.0
@@ -626,22 +630,12 @@ func _only_place_when_finished() -> void:
 		(child as CanvasItem).visible = child == _place_label
 
 
-## Rebufo: el cartel con cuánto sube la velocidad máxima. En la estela, fijo;
-## fuera (los segundos que dura el bonus), titila; apagándose, se desvanece.
-func _update_slipstream(delta: float) -> void:
-	var slip := rider.slipstream if rider.slipstream_enabled else null
-	var amount := slip.amount if slip else 0.0
-	_slip_label.visible = amount > 0.05 and not rider.is_fallen()
-	if not _slip_label.visible:
+## El puesto (o el reloj de la contrarreloj): tamaño y estilo.
+func _set_place_font(font_size: int) -> void:
+	if _place_label.get_theme_font_size("font_size") == font_size:
 		return
-	_slip_label.text = "Rebufo ×%.1f" % rider.slipstream_mult()
-	var alpha := 1.0
-	if not slip.in_wake:
-		_slip_blink += delta
-		alpha = 0.55 + 0.45 * cos(_slip_blink * TAU * 3.0) if slip.hold > 0.0 else amount
-	else:
-		_slip_blink = 0.0
-	_slip_label.modulate.a = alpha
+	_place_label.add_theme_font_size_override("font_size", font_size)
+	_style_number(_place_label, font_size, HUD_OUTLINE)
 
 
 ## Modo trucos: el reloj (para abajo) y los puntos.
@@ -723,7 +717,6 @@ func _update_turbo_meter(delta: float) -> void:
 	var base := NITRO_COLOR.lerp(BURN_COLOR, _turbo_look).lerp(full_color, _full_look)
 	_nitro_fill.bg_color = base
 	_burn_fill.bg_color = BURN_COLOR.lerp(Color(1.0, 0.7, 0.2), 0.5 + 0.5 * sin(t * 12.0))
-	_nitro_label.add_theme_color_override("font_color", base)
 	# Fuego: naranja con turbo; rojo y más nervioso con la barra llena.
 	var fire := maxf(_turbo_look, _full_look)
 	_fire.visible = fire > 0.01
@@ -1130,13 +1123,6 @@ func _build() -> void:
 	_gauge_mat.set_shader_parameter("charge_count", float(Rider.TURBO_CHARGES))
 	_gauge.material = _gauge_mat
 	gauge_row.add_child(_gauge)
-	var nitro_label := _make_label(20, NITRO_COLOR)
-	_nitro_label = nitro_label
-	nitro_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	nitro_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	nitro_label.text = ""
-	nitro_label.visible = false
-	gauge_row.add_child(nitro_label)
 	_nitro_bar = _make_bar(NITRO_COLOR, 18.0)
 	_nitro_fill = _nitro_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	# Llamas arriba de la parte llena (debajo de las marcas de las cargas).
@@ -1161,18 +1147,6 @@ func _build() -> void:
 	_gain_glow.visible = false
 	_nitro_bar.add_child(_gain_glow)
 	_nitro_box = nitro_box
-	# Rebufo, arriba del medidor de nitro.
-	_slip_label = _make_label(30, NITRO_COLOR)
-	_slip_label.anchor_top = 1.0
-	_slip_label.anchor_bottom = 1.0
-	_slip_label.offset_left = 24.0
-	_slip_label.offset_right = 400.0
-	_slip_label.offset_top = -12.0 - NITRO_GAUGE_SIZE - 50.0
-	_slip_label.offset_bottom = -12.0 - NITRO_GAUGE_SIZE - 6.0
-	_slip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_style_number(_slip_label, 30)
-	_slip_label.visible = false
-	root.add_child(_slip_label)
 	# Atrás, la carga del turbo que se está usando; adelante, el nitro.
 	_burn_bar = _make_bar(BURN_COLOR, 18.0)
 	_burn_fill = _burn_bar.get_theme_stylebox("fill") as StyleBoxFlat
@@ -1206,8 +1180,7 @@ func _build() -> void:
 	var minimap := TrackMinimap.new()
 	minimap.name = "Minimap"
 	minimap.hud = self
-	var side := 120.0 if compact else 180.0
-	minimap.custom_minimum_size = Vector2(side, side)
+	minimap.compact = compact
 	minimap.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left_box.add_child(minimap)
 	_lap_label = _make_label(26, Color.WHITE)
@@ -1314,18 +1287,20 @@ func _build() -> void:
 	root.add_child(_lip_meter)
 
 	# Abajo a la derecha: la posición (oro, plata, bronce o gris).
-	_place_label = _make_label(64, PLACE_COLORS[0])
+	_place_label = _make_label(PLACE_FONT, PLACE_COLORS[0])
 	_place_label.anchor_left = 1.0
 	_place_label.anchor_right = 1.0
 	_place_label.anchor_top = 1.0
 	_place_label.anchor_bottom = 1.0
-	_place_label.offset_left = -300.0
+	_place_label.offset_left = -500.0
 	_place_label.offset_right = -20.0
-	_place_label.offset_top = -112.0
+	_place_label.offset_top = -12.0 - PLACE_BOX
 	_place_label.offset_bottom = -12.0
+	_place_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_place_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_place_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_place_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_style_number(_place_label, 64)
+	_style_number(_place_label, PLACE_FONT, HUD_OUTLINE)
 	root.add_child(_place_label)
 	# Contrarreloj: el reloj del récord, chico, arriba del nuestro.
 	_record_label = _make_label(30, Color.WHITE)
@@ -1350,8 +1325,8 @@ func _build() -> void:
 	_hint.anchor_bottom = 1.0
 	_hint.offset_left = -20.0 - HINT_WIDTH
 	_hint.offset_right = -20.0
-	_hint.offset_top = -158.0 - _hint.custom_minimum_size.y
-	_hint.offset_bottom = -158.0
+	_hint.offset_top = HINT_BOTTOM - _hint.custom_minimum_size.y
+	_hint.offset_bottom = HINT_BOTTOM
 	root.add_child(_hint)
 
 	# Registro del modo trucos (Tab / L), arriba al centro, abajo de los mensajes.
@@ -1388,6 +1363,17 @@ func _build() -> void:
 	_trick_label.offset_bottom = TRICK_BOX.end.y
 	_trick_label.visible = false
 	_style_number(_trick_label, TRICK_FONT)
+	# La cuenta regresiva: en el mismo lugar que el contador de trucos.
+	_countdown_label = _make_label(COUNTDOWN_FONT, Color.WHITE)
+	_countdown_label.anchor_left = 0.5
+	_countdown_label.anchor_right = 0.5
+	_countdown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_countdown_label.offset_left = TRICK_BOX.position.x
+	_countdown_label.offset_right = TRICK_BOX.end.x
+	_countdown_label.offset_top = TRICK_BOX.position.y
+	_countdown_label.offset_bottom = TRICK_BOX.end.y
+	_countdown_label.visible = false
+	_style_number(_countdown_label, COUNTDOWN_FONT, HUD_OUTLINE)
 	# Efectos del contador (atrás del número) y la calificación al aterrizar.
 	_fx = FxLayer.new()
 	_fx.hud = self
@@ -1395,6 +1381,7 @@ func _build() -> void:
 	_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_fx)
 	root.add_child(_trick_label)
+	root.add_child(_countdown_label)
 	_grade = _make_label(GRADE_FONT, Color.WHITE)
 	_grade_count = _make_label(42, Color.WHITE)
 	for l in [_grade, _grade_count]:
@@ -1443,10 +1430,11 @@ func _build() -> void:
 
 
 ## Los números de trucos: contorno fino y una sombra suave abajo (en vez del
-## contorno negro grueso).
-static func _style_number(label: Label, font_size: int) -> void:
+## contorno negro grueso). `outline`: el grosor del contorno (si no, según el
+## tamaño).
+static func _style_number(label: Label, font_size: int, outline: int = -1) -> void:
 	label.add_theme_color_override("font_outline_color", Color(0.05, 0.13, 0.2))
-	label.add_theme_constant_override("outline_size", maxi(4, font_size / 11))
+	label.add_theme_constant_override("outline_size", outline if outline >= 0 else maxi(4, font_size / 11))
 	label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.3))
 	label.add_theme_constant_override("shadow_offset_x", 0)
 	label.add_theme_constant_override("shadow_offset_y", maxi(3, font_size / 18))

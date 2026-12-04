@@ -27,6 +27,7 @@ const SUITES := [
 	"res://tests/suites/test_rider_states.gd",
 	"res://tests/suites/test_pause.gd",
 	"res://tests/suites/test_finish.gd",
+	"res://tests/suites/test_hud.gd",
 	"res://tests/suites/test_fallen.gd",
 	"res://tests/suites/test_edge_aim.gd",
 ]
