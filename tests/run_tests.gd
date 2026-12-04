@@ -28,6 +28,7 @@ const SUITES := [
 	"res://tests/suites/test_pause.gd",
 	"res://tests/suites/test_finish.gd",
 	"res://tests/suites/test_fallen.gd",
+	"res://tests/suites/test_edge_aim.gd",
 ]
 
 var _checks: int = 0

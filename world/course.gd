@@ -278,9 +278,10 @@ func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0, 
 	rider.set_meta("on_edge", true)
 	if into <= 0.0:
 		return
-	# Hacia donde avanza la carrera, apenas hacia adentro (así se despega).
+	# Hacia donde lo acerca más a su próximo control, apenas hacia adentro
+	# (así se despega).
 	var race_dir := aim_dir(aim if aim is Vector4 else Vector4(loc.x, loc.y, route, 1.0))
-	var dir := (race_dir - out * EDGE_INWARD).normalized()
+	var dir := (_along_edge(rider, out, race_dir) - out * EDGE_INWARD).normalized()
 	rider.heading = atan2(-dir.x, -dir.y)
 	if first_touch:
 		# Pierde algo de velocidad según qué tan de frente pegó (de refilón, casi nada).
@@ -288,6 +289,35 @@ func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0, 
 		# Rebote hacia el centro de la pista.
 		var push := -out * rider.speed * into * EDGE_BOUNCE
 		rider.shove += Vector3(push.x, 0.0, push.y)
+
+
+## Contra las boyas: hacia dónde lo endereza (antes de meterlo apenas hacia
+## adentro). Con puntos de control, a lo largo de la línea de boyas (`out`:
+## hacia afuera de la pista), para el lado que más lo acerca a su próximo
+## control por la pista, ponderado con hacia dónde mira (EDGE_FACING_WEIGHT):
+## si los dos lados lo acercan parecido, el que más se parece a hacia dónde
+## mira. Un roce no lo da vuelta (más de EDGE_MAX_TURN) si para el otro lado
+## también avanza por su tramo (en Ida y vuelta, yendo hacia la punta después
+## del control). Sin controles (o fuera de su tramo), `fallback`.
+func _along_edge(rider: Rider, out: Vector2, fallback: Vector2) -> Vector2:
+	var race := _race_manager()
+	if race == null or not race.has_method("edge_passes"):
+		return fallback
+	var info: Dictionary = race.edge_passes(rider, rider.position)
+	if info.is_empty():
+		return fallback
+	var best: Vector2 = info["best"]
+	var f := rider.forward()
+	var fwd := Vector2(f.x, f.z)
+	var along := Vector2(-out.y, out.x)
+	var plus := along.dot(best) + EDGE_FACING_WEIGHT * along.dot(fwd)
+	var go := along if plus >= 0.0 else -along
+	if go.dot(fwd) < cos(EDGE_MAX_TURN):
+		var other := -go
+		for t: Vector2 in info["passes"]:
+			if other.dot(t) > EDGE_OTHER_WAY:
+				return other
+	return go
 
 
 ## Al alejarse del borde se vuelve a poder "tocar" (el próximo toque frena).
@@ -319,6 +349,13 @@ const EDGE_MARGIN := 0.6
 ## En una pista de ida y vuelta, desde cuántos metros antes de cada punta el
 ## borde es el medio círculo de la punta (ver _shuttle_tip_edge).
 const SHUTTLE_TIP_ZONE := 4.0
+## Contra las boyas (ver _along_edge): cuánto pesa hacia dónde mira frente a
+## cuánto lo acerca a su próximo control (1 = lo mismo), el giro más grande que
+## le da un roce si para el otro lado también avanza, y cuánto tiene que ir el
+## otro lado a favor de una pasada de su tramo para contar como avanzar.
+const EDGE_FACING_WEIGHT := 0.5
+const EDGE_MAX_TURN := 2.0944  # 120°
+const EDGE_OTHER_WAY := 0.5
 
 
 ## Las puntas de una pista de ida y vuelta (ver PathTrack._build_shuttle): la
@@ -366,11 +403,12 @@ func _shuttle_tip_edge(rider: Rider) -> bool:
 	rider.set_meta("on_edge", true)
 	if into <= 0.0:
 		return true
-	# A lo largo de la corchera, para el lado al que iba, apenas hacia adentro.
+	# A lo largo de la corchera, para el lado que más lo acerca a su próximo
+	# control (si da parecido, para el lado al que iba), apenas hacia adentro.
 	var along := Vector2(-out.y, out.x)
 	if along.dot(fwd) < 0.0:
 		along = -along
-	var dir := (along - out * EDGE_INWARD).normalized()
+	var dir := (_along_edge(rider, out, along) - out * EDGE_INWARD).normalized()
 	rider.heading = atan2(-dir.x, -dir.y)
 	if first_touch:
 		rider.speed *= 1.0 - EDGE_SPEED_LOSS * into
@@ -476,16 +514,22 @@ func _crash(rider: Rider, safe_position: Vector3, at: Variant = null) -> void:
 	rider.heading = atan2(-go.x, -go.y)
 
 
+## La carrera (el RaceManager), buscada a lo sumo una vez por cuadro. null en
+## el modo de trucos (no hay).
+func _race_manager() -> Node:
+	if not is_instance_valid(_race) and _race_looked != Engine.get_physics_frames() and is_inside_tree():
+		_race_looked = Engine.get_physics_frames()
+		_race = get_tree().get_first_node_in_group("race_manager")
+	return _race if is_instance_valid(_race) else null
+
+
 ## Hacia dónde tiene que ir `rider` estando en `p` (ver RaceManager.aim_for):
 ## Vector4(ángulo, lateral, ruta, sentido). Sin carrera (o en la demo de
 ## trucos), el camino más cercano hacia adelante.
 func aim_for(rider: Rider, p: Vector3) -> Vector4:
-	# Se busca a lo sumo una vez por cuadro (en el modo de trucos no hay).
-	if not is_instance_valid(_race) and _race_looked != Engine.get_physics_frames() and is_inside_tree():
-		_race_looked = Engine.get_physics_frames()
-		_race = get_tree().get_first_node_in_group("race_manager")
-	if is_instance_valid(_race) and _race.has_method("aim_for"):
-		return _race.aim_for(rider, p)
+	var race := _race_manager()
+	if race != null and race.has_method("aim_for"):
+		return race.aim_for(rider, p)
 	var g := track.locate_route(p)
 	return Vector4(g.x, g.y, g.z, 1.0)
 
