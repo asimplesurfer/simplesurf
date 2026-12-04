@@ -72,6 +72,9 @@ Si el teclado no responde, haz clic dentro del juego.
    - Lo que se personaliza queda guardado como "Tu surfista": elegir otro de la grilla
      no lo borra.
    - Físico: de Musculoso a Panzón. Piel: incluye alien verde y azul.
+   - Tiene que responder al instante: el cursor se mueve apenas tocás y el surfista
+     grande cambia enseguida. Las fotos de las opciones aparecen cuando dejás de
+     moverte (la primera vez; después ya están guardadas).
 2. **Carrera**: cuenta regresiva, 5 vueltas alrededor de la isla.
 3. **Resultados**: R o Start para otra carrera; C o Esc para volver al menú.
 
