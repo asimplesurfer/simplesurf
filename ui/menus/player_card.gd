@@ -70,8 +70,21 @@ const PAD := 14.0
 const STAGE_WIDE := 250.0
 const STAGE_SOLO := 500.0
 const PAD_SOLO := 22.0
-## Alto máximo de las filas del creador cuando la vista 3D va arriba (3 y 4
-## jugadores); con la vista al costado ocupan todo el alto.
+## Con la vista 3D arriba (3 y 4 jugadores) los paneles son angostos. Para
+## que no quede todo chico, ahí todo va a esta escala (más grande que lo que
+## daría el ancho) y lo que no entra a lo ancho se acomoda: las pestañas van
+## sin las teclas a los costados, las opciones se ven de a tres (la elegida,
+## grande, al medio) y los colores, en dos renglones.
+const NARROW_SCALE := 1.1
+const PAD_NARROW := 12.0
+## La foto elegida y las de al lado, en ese caso.
+const STRIP_BIG := 80.0
+const STRIP_SIDE := 0.78
+## En el creador, las filas ocupan lo que necesitan, pero al surfista le
+## quedan por lo menos STAGE_MIN de alto (si no entran, la lista corre).
+## ROWS_MAX: el tope cuando todavía no se sabe el alto del panel.
+const STAGE_MIN := 144.0
+const ROWS_MIN := 150.0
 const ROWS_MAX := 240.0
 const PANEL_COLOR := Color(0.08, 0.13, 0.33, 0.76)
 ## Cuadrados (surfistas, opciones, pestañas) sin elegir y elegidos.
@@ -505,14 +518,15 @@ func _build() -> void:
 	custom_minimum_size.x = width
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_cw = width - PAD * 2.0
+	var edge := _edge()
+	_cw = width - edge * 2.0
+	_u = NARROW_SCALE
 	if solo:
 		_cw = width - STAGE_SOLO - PAD_SOLO * 2.0
 	elif wide:
 		_cw = width - STAGE_WIDE - PAD * 2.0
-	# Con la vista 3D arriba (3 y 4 jugadores) el contenido no crece de más:
-	# lo que sobra es para el surfista.
-	_u = clampf(_cw / 340.0, 0.92, 1.3 if wide else 1.0)
+	if wide:
+		_u = clampf(_cw / 340.0, 0.92, 1.3)
 
 	_bg = Panel.new()
 	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -541,10 +555,10 @@ func _build() -> void:
 
 	# El surfista en 3D, con la etiqueta del jugador encima.
 	var stage_wrap := MarginContainer.new()
-	stage_wrap.add_theme_constant_override("margin_left", int(PAD))
-	stage_wrap.add_theme_constant_override("margin_top", int(PAD))
-	stage_wrap.add_theme_constant_override("margin_right", 0 if wide else int(PAD))
-	stage_wrap.add_theme_constant_override("margin_bottom", int(PAD) if wide else 0)
+	stage_wrap.add_theme_constant_override("margin_left", int(edge))
+	stage_wrap.add_theme_constant_override("margin_top", int(edge))
+	stage_wrap.add_theme_constant_override("margin_right", 0 if wide else int(edge))
+	stage_wrap.add_theme_constant_override("margin_bottom", int(edge) if wide else 0)
 	if wide:
 		stage_wrap.custom_minimum_size.x = STAGE_SOLO if solo else STAGE_WIDE
 	else:
@@ -576,7 +590,7 @@ func _build() -> void:
 	_who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(_who)
 
-	var pad := int(PAD_SOLO if solo else PAD)
+	var pad := int(PAD_SOLO if solo else edge)
 	_content_wrap = MarginContainer.new()
 	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
 		_content_wrap.add_theme_constant_override(side, pad)
@@ -593,6 +607,11 @@ func _build() -> void:
 	_content_wrap.resized.connect(_place_bg)
 	_place_bg.call_deferred()
 	refresh_now()
+
+
+## Margen del panel.
+func _edge() -> float:
+	return PAD if wide else PAD_NARROW
 
 
 ## El fondo del panel: todo, o (con un solo jugador) solo lo de la derecha.
@@ -768,7 +787,7 @@ func _build_roster() -> void:
 	_content.add_child(plate)
 	if zone == Zone.GRID:
 		_focus_on(plate, [plate], [])
-	var gap := _px(7.0)
+	var gap := _grid_gap()
 	var tile := _look_tile_size()
 	var named := tile >= 110.0
 	var count := looks_count()
@@ -782,22 +801,28 @@ func _build_roster() -> void:
 			grid.add_child(line)
 		line.add_child(_look_tile(i, tile, named))
 	_content.add_child(_gap(_px(2.0)))
-	_content.add_child(_buttons([["Personalizar", MenuIcon.Kind.EDIT, Color.WHITE], ["¡Listo!", MenuIcon.Kind.CHECK, YELLOW]]))
+	_add_buttons([["Personalizar", MenuIcon.Kind.EDIT, Color.WHITE], ["¡Listo!", MenuIcon.Kind.CHECK, YELLOW]])
 	if wide:
 		_content.add_child(_spacer())
 	_content.add_child(_status([[_key("accept"), "elegir"], [_key("back"), "salir"]]))
 
 
 func _look_tile_size() -> float:
-	var gap := _px(7.0)
+	var gap := _grid_gap()
 	return minf(floorf((_cw - gap * (GRID_COLS - 1)) / GRID_COLS), 126.0 if solo else 92.0)
+
+
+## Espacio entre los retratos: en los paneles angostos, menos (así son más
+## grandes).
+func _grid_gap() -> float:
+	return _px(7.0) if wide else 5.0
 
 
 ## Alto del paso 1 (para reservarlo cuando la vista 3D va arriba).
 func _roster_height() -> float:
 	var sep := _px(8.0)
 	var rows := ceili(looks_count() / float(GRID_COLS))
-	var grid := rows * _look_tile_size() + (rows - 1) * _px(7.0)
+	var grid := rows * _look_tile_size() + (rows - 1) * _grid_gap()
 	return _px(38.0) + grid + _px(2.0) + _px(40.0) + _px(22.0) + sep * 4.0
 
 
@@ -849,11 +874,27 @@ func _build_edit() -> void:
 	row = clampi(row, 0, rows.size() - 1)
 	_content.add_child(_tab_bar())
 	var tab_name: String = String(TABS[tab][0]).to_upper()
-	var head := _text("<  %s  >" % tab_name if zone == Zone.TABS else tab_name, _px(21.0))
+	var head := _text("<  %s  >" % tab_name if zone == Zone.TABS else tab_name, _px(21.0 if wide else 19.0))
 	head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	head.custom_minimum_size.y = _px(30.0)
 	head.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_content.add_child(head)
+	if wide:
+		_content.add_child(head)
+	else:
+		# En los paneles angostos las teclas que cambian de pestaña van acá, a
+		# las puntas (las pestañas usan todo el ancho). Con el cursor en el
+		# nombre no hacen falta: ahí se cambia con izquierda / derecha.
+		var head_line := HBoxContainer.new()
+		head_line.add_theme_constant_override("separation", 0)
+		var prev := _cap(_key("prev"))
+		var next := _cap(_key("next"))
+		for cap: Label in [prev, next]:
+			cap.modulate.a = 0.0 if zone == Zone.TABS else 1.0
+		head.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+		head_line.add_child(prev)
+		head_line.add_child(head)
+		head_line.add_child(next)
+		_content.add_child(head_line)
 	if zone == Zone.TABS:
 		_focus_on(head, [head], [])
 	_scroll = ScrollContainer.new()
@@ -861,8 +902,6 @@ func _build_edit() -> void:
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	if wide:
 		_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	else:
-		_scroll.custom_minimum_size.y = _rows_height()
 	_content.add_child(_scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -872,24 +911,48 @@ func _build_edit() -> void:
 		list.add_child(_row(rows[i], i, zone == Zone.ROWS and i == row))
 	# Sigue donde estaba (las filas se rearman cada vez).
 	_scroll.set_deferred("scroll_vertical", _scroll_at)
-	_content.add_child(_buttons([["Surfistas", MenuIcon.Kind.BACK, Color.WHITE], ["¡Listo!", MenuIcon.Kind.CHECK, YELLOW]]))
+	_add_buttons([["Surfistas", MenuIcon.Kind.BACK, Color.WHITE], ["¡Listo!", MenuIcon.Kind.CHECK, YELLOW]])
 	_content.add_child(_status([[_key("back"), "volver"], [_key("ready"), "listo"]]))
+	if not wide:
+		_scroll.custom_minimum_size.y = minf(_rows_height(), _rows_room())
 
 
 ## Alto de las filas de la pestaña cuando la vista 3D va arriba: lo que ocupa
-## con todas sus filas (así no cambia al aparecer o irse una), hasta un máximo.
+## con todas sus filas (así no cambia al aparecer o irse una).
 func _rows_height() -> float:
 	var rows: int = (CharacterSelect.CATEGORIES[TABS[tab][0]] as Array).size()
 	var open := _px(32.0) + _strip_tile() + _px(22.0) + _px(12.0)
-	return minf((rows - 1) * (_px(25.0) + _px(2.0)) + open, ROWS_MAX)
+	return (rows - 1) * (_row_height() + _px(2.0)) + open
+
+
+## Alto de una fila sin el cursor.
+func _row_height() -> float:
+	return _px(25.0) if wide else _px(23.5)
+
+
+## Lo más que pueden ocupar las filas con la vista 3D arriba: lo que queda
+## del panel sacando lo demás (pestañas, botones, ayudas) y el lugar del
+## surfista. Se llama con el resto del contenido ya armado.
+func _rows_room() -> float:
+	if size.y <= 0.0:
+		return ROWS_MAX
+	var rest := _content.get_minimum_size().y - _scroll.get_combined_minimum_size().y
+	return maxf(size.y - _edge() * 3.0 - rest - STAGE_MIN, ROWS_MIN)
 
 
 ## Las pestañas, con las teclas que las cambian en las puntas. Con lugar (un
 ## jugador), cada una lleva su nombre.
 func _tab_bar() -> Control:
 	var named := solo
-	var line := _line(_px(5.0))
-	line.add_child(_cap(_key("prev")))
+	var gap := _px(5.0)
+	var line := _line(gap)
+	if wide:
+		line.add_child(_cap(_key("prev")))
+	# En los paneles angostos, todo el ancho es para las pestañas (las teclas
+	# van al lado del nombre, ver _build_edit).
+	var tab_size := Vector2(92.0, 56.0) if named else Vector2(_px(38.0), _px(36.0))
+	if not wide:
+		tab_size.x = floorf((_cw - gap * (TABS.size() - 1)) / TABS.size())
 	for i in TABS.size():
 		var on := i == tab
 		var panel := PanelContainer.new()
@@ -898,7 +961,7 @@ func _tab_bar() -> Control:
 		sb.set_corner_radius_all(int(_px(10.0)))
 		sb.set_content_margin_all(_px(5.0))
 		panel.add_theme_stylebox_override("panel", sb)
-		panel.custom_minimum_size = Vector2(92.0, 56.0) if named else Vector2(_px(38.0), _px(36.0))
+		panel.custom_minimum_size = tab_size
 		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		panel.tooltip_text = TABS[i][0]
 		var mark := CategoryIcon.new()
@@ -928,7 +991,8 @@ func _tab_bar() -> Control:
 				refresh()
 		)
 		line.add_child(panel)
-	line.add_child(_cap(_key("next")))
+	if wide:
+		line.add_child(_cap(_key("next")))
 	return line
 
 
@@ -941,7 +1005,7 @@ func _row(r: Array, i: int, focused: bool) -> Control:
 	box.add_theme_constant_override("separation", _px(3.0))
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", _px(6.0))
-	head.custom_minimum_size.y = _px(32.0) if focused else _px(25.0)
+	head.custom_minimum_size.y = _px(32.0) if focused else _row_height()
 	head.mouse_filter = Control.MOUSE_FILTER_STOP
 	head.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	box.add_child(head)
@@ -1002,6 +1066,8 @@ func _row(r: Array, i: int, focused: bool) -> Control:
 ## Las opciones de la fila con su foto: la elegida marcada y las de al lado
 ## (la lista corre cuando hace falta).
 func _strip(r: Array) -> Control:
+	if not wide:
+		return _strip_of_three(r)
 	var field: String = r[2]
 	var count: int = (CharacterData.FIELDS[field][1] as Array).size()
 	var current := data().get_option(field)
@@ -1039,14 +1105,61 @@ func _strip(r: Array) -> Control:
 	return line
 
 
-## Cuántas fotos entran en la tira y de qué tamaño.
+## En los paneles angostos: la opción elegida, grande, al medio, y la
+## anterior y la siguiente a los costados (la lista da la vuelta, igual que al
+## pasar con izquierda / derecha).
+func _strip_of_three(r: Array) -> Control:
+	var field: String = r[2]
+	var count: int = (CharacterData.FIELDS[field][1] as Array).size()
+	var current := data().get_option(field)
+	var shown: Array[int] = []
+	if count >= 3:
+		shown = [posmod(current - 1, count), current, posmod(current + 1, count)]
+	else:
+		shown.assign(range(count))
+	var big := _strip_tile()
+	var small := roundf(big * STRIP_SIDE)
+	var lit := SOFT if count > 1 else Color(1.0, 1.0, 1.0, 0.25)
+	var line := _line(_px(5.0))
+	var less := _text("<", _px(16.0), lit)
+	less.custom_minimum_size.x = _px(14.0)
+	less.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_clickable(less, func() -> void: change(r, -1))
+	line.add_child(less)
+	for i: int in shown:
+		var side := big if i == current else small
+		var panel := PanelContainer.new()
+		panel.custom_minimum_size = Vector2(side, side)
+		panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		panel.add_theme_stylebox_override("panel", _tile_style(i == current, i == current, _px(9.0)))
+		var pic := TextureRect.new()
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		panel.add_child(pic)
+		if thumbs:
+			thumbs.request(_variant(field, i), r[3], pic)
+		_clickable(panel, func() -> void: set_value(r, i))
+		line.add_child(panel)
+	var more := _text(">", _px(16.0), lit)
+	more.custom_minimum_size.x = _px(14.0)
+	more.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_clickable(more, func() -> void: change(r, 1))
+	line.add_child(more)
+	return line
+
+
+## Cuántas fotos entran en la tira y de qué tamaño (en los paneles angostos,
+## el de la elegida).
 func _strip_count() -> int:
 	return 5 if _cw < 500.0 else 7
 
 
 func _strip_tile() -> float:
+	if not wide:
+		return STRIP_BIG
 	var most := _strip_count()
-	return minf(floorf((_cw - _px(14.0) * 2.0 - _px(5.0) * (most + 1)) / most), _px(64.0 if wide else 56.0))
+	return minf(floorf((_cw - _px(14.0) * 2.0 - _px(5.0) * (most + 1)) / most), _px(64.0))
 
 
 ## Todos los colores de la fila a la vista; el elegido, más grande.
@@ -1055,10 +1168,17 @@ func _swatches(r: Array) -> Control:
 	var colors := _colors(field)
 	var current := data().get_option(field)
 	var gap := _px(5.0)
-	var side := minf(floorf((_cw - gap * (colors.size() + 1)) / colors.size()), _px(26.0))
-	var line := _line(gap)
-	line.custom_minimum_size.y = side + _px(8.0)
+	# En los paneles angostos van en dos renglones, así son más grandes.
+	var per_line: int = colors.size() if wide else ceili(colors.size() / 2.0)
+	var side := minf(floorf((_cw - gap * (per_line + 1)) / per_line), _px(26.0))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", int(_px(2.0)))
+	var line: HBoxContainer
 	for i in colors.size():
+		if i % per_line == 0:
+			line = _line(gap)
+			line.custom_minimum_size.y = side + _px(8.0)
+			box.add_child(line)
 		var on := i == current
 		var sw := Panel.new()
 		var tall: float = side + (_px(6.0) if on else 0)
@@ -1067,7 +1187,7 @@ func _swatches(r: Array) -> Control:
 		sw.add_theme_stylebox_override("panel", _swatch_style(colors[i], on, side))
 		_clickable(sw, func() -> void: set_value(r, i))
 		line.add_child(sw)
-	return line
+	return box
 
 
 ## Barra (el cuerpo): de un extremo al otro, con sus nombres.
@@ -1121,21 +1241,33 @@ func _colors(field: String) -> Array:
 	return CharacterSelect.COLOR_LISTS.get(field, CharacterData.ACCENT_COLORS)
 
 
-## Los dos botones de abajo: [título, ícono, color].
-func _buttons(defs: Array) -> Control:
-	var line := _line(BOARD_GROW.x * _u * 2.0 + _px(10.0))
+## Agrega los dos botones de abajo: [título, ícono, color].
+func _add_buttons(defs: Array) -> void:
+	var gap := BOARD_GROW.x * _u * 2.0 + _px(10.0)
+	var line := _line(gap)
 	line.custom_minimum_size.y = _px(40.0)
+	# Ya en el panel: recién ahí los textos saben cuánto miden.
+	_content.add_child(line)
+	var across := 0.0
+	var reach := 0.0
 	for i in defs.size():
 		var def: Array = defs[i]
-		var b := _text_button(def[0], def[1], def[2], _px(17.0), func() -> void:
+		var b := _text_button(def[0], def[1], def[2], _px(17.0 if wide else 15.5), func() -> void:
 			zone = Zone.BUTTONS
 			button = i
 			_press(i)
 		)
 		line.add_child(b)
+		var w := b.get_combined_minimum_size().x
+		across += w
+		reach = maxf(reach, _board_grow(w))
 		if zone == Zone.BUTTONS and button == i:
 			_focus_on(b, [b.get_child(1)], [b.get_child(0)])
-	return line
+	# En los paneles angostos, con menos aire entre los dos: la tabla que
+	# marca al elegido no tiene que salirse del panel.
+	if not wide:
+		var room := _cw - across - maxf(reach - _edge(), 0.0) * 2.0
+		line.add_theme_constant_override("separation", int(clampf(room, _px(20.0), gap)))
 
 
 ## Botón de texto con su ícono, sin caja.
@@ -1230,8 +1362,7 @@ func _move_board(delta: float) -> void:
 		var grow := BOARD_GROW * _u
 		if is_ready:
 			grow *= 1.5
-		# Más larga con textos largos: el grip de la cola no tiene que taparlos.
-		grow.x = maxf(grow.x, target.size.x * 0.17 + 6.0)
+		grow.x = maxf(grow.x, _board_grow(target.size.x))
 		var goal_size := target.size + grow * 2.0
 		if _board_size == Vector2.ZERO or _board_alpha < 0.05:
 			_board_pos = goal
@@ -1256,6 +1387,12 @@ func _move_board(delta: float) -> void:
 	var tilt := clampf((_board_vel.y - _board_vel.x * 0.4) * TILT_PER_SPEED, -TILT_MAX, TILT_MAX)
 	board.rotation = tilt + sin(t * BOB_SPEED * 0.7) * ROCK_ANGLE
 	mat.set_shader_parameter("rect_size", full)
+
+
+## Cuánto sobresale la tabla a cada lado de algo de ese ancho: más con textos
+## largos, así el grip de la cola no los tapa.
+func _board_grow(across: float) -> float:
+	return maxf(BOARD_GROW.x * _u, across * 0.17 + 6.0)
 
 
 ## Los textos de lo elegido: blancos con sombra sobre el panel, tinta sin

@@ -19,6 +19,7 @@ func run() -> void:
 	)
 	_test_glyphs()
 	await _test_menu()
+	await _test_narrow_panels()
 
 
 ## Los textos del juego solo usan letras comunes (hasta Latin-1: tildes, ñ, ¡,
@@ -264,6 +265,71 @@ func _test_menu() -> void:
 	menu.queue_free()
 	await process_frame
 	InputSetup.clear_assignments()
+	GameSettings.player_count = saved_count
+	GameSettings.characters = saved_characters
+	GameSettings.own_characters = saved_own
+
+
+## Con 3 y 4 jugadores los paneles son angostos y todo va más grande: nada se
+## puede salir del ancho del panel, y las opciones se ven de a tres.
+func _test_narrow_panels() -> void:
+	print("Paneles angostos:")
+	var saved_count := GameSettings.player_count
+	var saved_characters := GameSettings.characters.duplicate()
+	var saved_own := GameSettings.own_characters.duplicate(true)
+	for count: int in [2, 3, 4]:
+		GameSettings.player_count = count
+		var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
+		menu.auto_start = false
+		root.add_child(menu)
+		await process_frame
+		menu.go_players()
+		await process_frame
+		menu._players_action(InputSetup.KEYBOARD, "accept")
+		await process_frame
+		await process_frame
+		var c := menu.cards[0]
+		var total := c.width * count + float(menu.cards[1].position.x - c.position.x - c.width) * (count - 1)
+		_check(c.joined() and total <= 1280.0, "con %d jugadores los paneles entran en la pantalla (%.0f de 1280)" % [count, total])
+		# Lo más ancho de cada cosa que puede mostrar el panel.
+		var widest := c._content.get_combined_minimum_size().x
+		var where := "grilla"
+		c.accept()
+		c.refresh_now()
+		widest = maxf(widest, c._content.get_combined_minimum_size().x)
+		c.back()
+		c.open_editor()
+		for t in PlayerCard.TABS.size():
+			c.tab = t
+			for zone: int in [PlayerCard.Zone.TABS, PlayerCard.Zone.BUTTONS]:
+				c.zone = zone as PlayerCard.Zone
+				c.refresh_now()
+				var w := c._content.get_combined_minimum_size().x
+				if w > widest:
+					widest = w
+					where = String(PlayerCard.TABS[t][0])
+			c.zone = PlayerCard.Zone.ROWS
+			for r in c.tab_rows().size():
+				c.row = r
+				c.refresh_now()
+				var w := c._content.get_combined_minimum_size().x
+				if w > widest:
+					widest = w
+					where = "%s, fila %d" % [PlayerCard.TABS[t][0], r]
+		_check(widest <= c._cw + 0.5, "y nada se sale del ancho del panel (%.0f de %.0f, en %s)" % [widest, c._cw, where])
+		# Las fotos del peinado: cinco con lugar, tres (más grandes) sin lugar.
+		c.tab = 2
+		c.row = 0
+		c.refresh_now()
+		var photos := c._scroll.find_children("*", "TextureRect", true, false).size()
+		if count == 2:
+			_check(c.wide and photos == 5, "con 2 jugadores el peinado muestra cinco fotos (%d)" % photos)
+		else:
+			_check(not c.wide and photos == 3, "con %d jugadores el peinado muestra tres fotos (%d)" % [count, photos])
+			_check(c._strip_tile() > 64.0 and c._u > 1.0, "y más grandes que con 2 (%.0f)" % c._strip_tile())
+		menu.queue_free()
+		await process_frame
+		InputSetup.clear_assignments()
 	GameSettings.player_count = saved_count
 	GameSettings.characters = saved_characters
 	GameSettings.own_characters = saved_own

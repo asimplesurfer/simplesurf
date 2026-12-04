@@ -118,6 +118,29 @@ func _shots(count: int) -> void:
 		menu.cards[1].open_editor()
 		menu.cards[1].shift_tab(2)
 		await _shot(menu, "sel_%d_3_tabla_y_pelo" % count)
+		if count >= 3:
+			# En los paneles angostos, lo más ancho que marca la tabla (no tiene
+			# que salirse del panel) y una barra.
+			c.close_editor()
+			c.accept()
+			c.move(Vector2i(-1, 0))
+			var c2 := menu.cards[1]
+			c2.tab = 4
+			c2.zone = PlayerCard.Zone.TABS
+			c2.refresh()
+			for i in range(2, count):
+				var other := menu.cards[i]
+				if other.is_ready:
+					other.toggle_ready()
+				other.open_editor()
+				if i == 2:
+					other.tab = 0
+					other.row = 1
+				else:
+					other.zone = PlayerCard.Zone.BUTTONS
+					other.button = 0
+				other.refresh()
+			await _shot(menu, "sel_%d_4_cursores" % count)
 	menu.queue_free()
 	await _frames(3)
 
