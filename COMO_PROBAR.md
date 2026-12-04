@@ -62,11 +62,16 @@ Si el teclado no responde, haz clic dentro del juego.
 
 ## Cómo se juega una carrera
 
-1. **Menú de personaje** (pantalla inicial): cada jugador arma su surfista y aprieta
-   ESPACIO / A para marcar "listo". J1 también elige cuántos bots (0 a 3) y su dificultad.
-   - Arriba / abajo: elegir fila · Izquierda / derecha: cambiar · E / B: volver a editar.
-   - Peso: de Musculoso a Cervecero (6 etapas). Piel: incluye alien verde y azul.
-   - Teclas 1 / 2 (o Select): 1 o 2 jugadores (pantalla dividida).
+1. **Elegí tu surfista** (después de JUGAR y de decir cuántos juegan): cada jugador se
+   une con ESPACIO / A, elige un surfista de la grilla con las flechas y marca ¡LISTO!
+   (ENTER / Start). Cuando todos están listos se pasa a **Armá la partida** (bots,
+   dificultad, mapa, clima...).
+   - PERSONALIZAR abre el creador. Q / E (LB / RB): cambiar de pestaña (Cuerpo, Cara,
+     Pelo, Ropa, Accesorios, Tabla) · Arriba / abajo: elegir fila · Izquierda / derecha:
+     cambiar · ESC / B: volver.
+   - Lo que se personaliza queda guardado como "Tu surfista": elegir otro de la grilla
+     no lo borra.
+   - Físico: de Musculoso a Panzón. Piel: incluye alien verde y azul.
 2. **Carrera**: cuenta regresiva, 5 vueltas alrededor de la isla.
 3. **Resultados**: R o Start para otra carrera; C o Esc para volver al menú.
 

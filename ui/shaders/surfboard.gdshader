@@ -1,6 +1,7 @@
 shader_type canvas_item;
 // Tabla de surf (una shortboard) vista desde arriba, acostada con la punta a
-// la derecha: marca la opción elegida del menú de pausa.
+// la derecha: marca la opción elegida del menú de pausa y del menú de
+// personajes.
 //
 // Cubierta blanca con brillo de resina, cantos de color con un filete
 // amarillo, el grip oscuro con ranuras en la cola y una sombra suave abajo: se ve como un objeto que flota
@@ -18,6 +19,9 @@ uniform vec3 pinline : source_color = vec3(1.0, 0.84, 0.4);
 uniform vec3 grip : source_color = vec3(0.15, 0.16, 0.24);
 uniform vec3 shadow_color : source_color = vec3(0.08, 0.05, 0.16);
 uniform float alpha : hint_range(0.0, 1.0) = 1.0;
+// Tamaño de los detalles (sombra, filete, ranuras del grip): 1 = la tabla
+// grande de la pausa; menos para tablas más chicas.
+uniform float detail = 1.0;
 
 // Ancho de la tabla (fracción del máximo) a lo largo: u = -1 en la cola,
 // 1 en la punta. La punta se afina hasta terminar en punta; la cola queda
@@ -61,8 +65,8 @@ void fragment() {
 	float v = p.y / max(W * profile(clamp(u, -1.0, 1.0)), 1.0);
 
 	// Sombra suave, corrida hacia abajo: la tabla flota sobre el fondo.
-	float ds = board_sdf(p - vec2(0.0, 9.0), L, W);
-	vec4 col = vec4(shadow_color, (1.0 - smoothstep(-8.0, 16.0, ds)) * 0.42);
+	float ds = board_sdf(p - vec2(0.0, 9.0 * detail), L, W);
+	vec4 col = vec4(shadow_color, (1.0 - smoothstep(-8.0 * detail, 16.0 * detail, ds)) * 0.42);
 
 	// Cubierta: con volumen (más oscura hacia el canto de abajo).
 	vec3 c = deck * (1.0 - 0.1 * smoothstep(0.15, 1.0, v));
@@ -71,8 +75,9 @@ void fragment() {
 	// la "patada" (una barra más alta) atrás de todo. Va entre los cantos.
 	float band = W * 0.13;
 	float pad_front = -L * 0.77 + W * 0.12 * (1.0 - pow(p.y / W, 2.0));
-	float on_pad = (1.0 - smoothstep(pad_front - aa, pad_front + aa, p.x)) * (1.0 - smoothstep(-band - 3.0 - aa, -band - 3.0 + aa, d));
-	float groove = smoothstep(0.55, 1.0, 0.5 + 0.5 * cos(p.y * 6.2832 / 5.0));
+	float inset = band + 3.0 * detail;
+	float on_pad = (1.0 - smoothstep(pad_front - aa, pad_front + aa, p.x)) * (1.0 - smoothstep(-inset - aa, -inset + aa, d));
+	float groove = smoothstep(0.55, 1.0, 0.5 + 0.5 * cos(p.y * 6.2832 / (5.0 * detail)));
 	vec3 rubber = mix(grip, grip * 1.9, groove * 0.5);
 	float kick = 1.0 - smoothstep(-L * 0.93 - aa, -L * 0.93 + aa, p.x);
 	rubber = mix(rubber, grip * 2.3, kick * 0.6);
@@ -91,10 +96,11 @@ void fragment() {
 	vec3 rail_shade = mix(rail_color * 1.25, rail_color * 0.8, smoothstep(-band, 0.0, d));
 	rail_shade = mix(rail_shade, vec3(1.0), clamp(gloss, 0.0, 1.0) * 0.4);
 	c = mix(c, rail_shade, rail);
-	float pin = 1.0 - smoothstep(0.7, 0.7 + aa, abs(d + band + 2.5));
+	float pin = 1.0 - smoothstep(0.7 * detail, 0.7 * detail + aa, abs(d + band + 2.5 * detail));
 	c = mix(c, pinline, pin * (1.0 - on_pad));
 	// Borde: apenas más oscuro que el canto, para que se recorte del fondo.
-	c = mix(c, rail_color * 0.5, smoothstep(-1.6 - aa * 0.5, -1.6 + aa * 0.5, d));
+	float edge = 1.6 * detail;
+	c = mix(c, rail_color * 0.5, smoothstep(-edge - aa * 0.5, -edge + aa * 0.5, d));
 
 	float inside = clamp(0.5 - d / aa, 0.0, 1.0);
 	col = over(col, vec4(c, inside));

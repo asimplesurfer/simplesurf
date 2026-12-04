@@ -1,13 +1,14 @@
 class_name MenuIcon
 extends Control
-## Ícono de línea para el menú de pausa, dibujado con trazos: se ve nítido en
-## cualquier tamaño y no depende de la letra (que no tiene flechas ni
-## triángulos).
+## Ícono de línea para los menús (la pausa, elegir surfista), dibujado con
+## trazos: se ve nítido en cualquier tamaño y no depende de la letra (que no
+## tiene flechas ni triángulos).
 ##   PLAY: continuar, RESTART: reiniciar (flecha que da la vuelta), SETTINGS:
 ##   ajustes (engranaje), HOME: volver al menú (casita), BACK: volver (flecha
-##   que dobla hacia la izquierda).
+##   que dobla hacia la izquierda), EDIT: personalizar (lápiz), CHECK: listo
+##   (tilde).
 
-enum Kind { PLAY, RESTART, SETTINGS, HOME, BACK }
+enum Kind { PLAY, RESTART, SETTINGS, HOME, BACK, EDIT, CHECK }
 
 var kind: Kind = Kind.PLAY:
 	set(value):
@@ -37,6 +38,10 @@ func _draw() -> void:
 			_home(c, s)
 		Kind.BACK:
 			_back(c, s)
+		Kind.EDIT:
+			_pencil(c, s)
+		Kind.CHECK:
+			_check(c, s)
 
 
 ## Triángulo que apunta a la derecha, con las puntas redondeadas.
@@ -88,6 +93,33 @@ func _back(c: Vector2, s: float) -> void:
 		tip + Vector2(1.0, -1.0).normalized() * arm, tip, tip + Vector2(1.0, 1.0).normalized() * arm
 	])
 	draw_polyline(head, color, width, true)
+
+
+## Lápiz en diagonal, con la punta abajo a la izquierda.
+func _pencil(c: Vector2, s: float) -> void:
+	var width := maxf(s * 0.075, 1.2)
+	var along := Vector2(1.0, -1.0).normalized()
+	var side := Vector2(1.0, 1.0).normalized()
+	var half := s * 0.12
+	var tip := c - along * s * 0.56
+	var from := c - along * s * 0.3
+	var to := c + along * s * 0.5
+	var body := PackedVector2Array([
+		tip, from + side * half, to + side * half, to - side * half, from - side * half, tip,
+	])
+	draw_polyline(body, color, width, true)
+	# La goma, atrás.
+	var band := c + along * s * 0.3
+	draw_line(band + side * half, band - side * half, color, width, true)
+
+
+## Tilde.
+func _check(c: Vector2, s: float) -> void:
+	var width := maxf(s * 0.11, 1.6)
+	var line := PackedVector2Array([
+		c + Vector2(-0.4, 0.02) * s, c + Vector2(-0.12, 0.3) * s, c + Vector2(0.42, -0.3) * s,
+	])
+	draw_polyline(line, color, width, true)
 
 
 ## Polígono relleno con el borde suavizado: una franja finita alrededor que se

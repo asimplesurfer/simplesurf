@@ -66,8 +66,12 @@ const DEMO_MAP := "tropical"
 const DEMO_WEATHER := Weather.STORM
 const DEMO_BOTS := 2
 const DEMO_LEVEL := 4
-## Personaje de cada jugador (índice -> CharacterData).
+## Personaje de cada jugador (índice -> CharacterData): con el que juega.
 static var characters: Dictionary = {}
+## El surfista que armó cada jugador a su gusto (índice -> Dictionary, ver
+## CharacterData.to_dict). Se guarda aparte: si un día juega con uno de los
+## surfistas armados, el suyo no se pierde.
+static var own_characters: Dictionary = {}
 static var _loaded: bool = false
 
 
@@ -102,6 +106,9 @@ static func load_settings() -> void:
 			var d: Variant = cfg.get_value("characters", key)
 			if d is Dictionary:
 				characters[i] = CharacterData.from_dict(d)
+			var own: Variant = cfg.get_value("characters", "own_%d" % i, null)
+			if own is Dictionary:
+				own_characters[i] = CharacterData.from_dict(own).to_dict()
 
 
 static func save_settings() -> void:
@@ -127,6 +134,8 @@ static func save_settings() -> void:
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	for i in characters:
 		cfg.set_value("characters", "player_%d" % i, (characters[i] as CharacterData).to_dict())
+	for i in own_characters:
+		cfg.set_value("characters", "own_%d" % i, own_characters[i])
 	cfg.save(PATH)
 
 
@@ -151,6 +160,14 @@ static func character_for(player_index: int) -> CharacterData:
 	if not characters.has(player_index):
 		characters[player_index] = CharacterData.default_for_player(player_index)
 	return characters[player_index]
+
+
+## El surfista que el jugador armó a su gusto (si nunca armó uno, con el que
+## viene jugando).
+static func own_character_for(player_index: int) -> Dictionary:
+	if not own_characters.has(player_index):
+		own_characters[player_index] = character_for(player_index).to_dict()
+	return own_characters[player_index]
 
 
 static func jump_style_name() -> String:
