@@ -33,6 +33,12 @@ const SEA_SHADER := preload("res://ui/shaders/menu_sea.gdshader")
 ## los jugadores.
 const PLAYERS_WIDTH := 1240.0
 const PLAYERS_GAP := 12.0
+## Con 3 y 4 jugadores cada panel tiene poco lugar: los márgenes de la
+## pantalla y el título van más chicos para que los paneles sean lo más
+## grandes posible.
+const TIGHT_FROM := 3
+const TIGHT_MARGIN := 12.0
+const TIGHT_GAP := 10.0
 
 ## Pestañas del creador (ver PlayerCard.TABS): nombre -> filas. Cada fila es
 ## [título, tipo, campo, encuadre de la foto]. Tipos: "option" (opciones con
@@ -246,16 +252,19 @@ func change_player_count(step: int) -> void:
 # ---------------------------------------------------------------- jugadores
 
 func _build_players() -> void:
-	var root := _root_box()
 	var count := GameSettings.player_count
-	var title := _soft_label("ELEGÍ TU SURFISTA" if count == 1 else "ELIJAN SUS SURFISTAS", 38)
-	title.custom_minimum_size.y = 50.0
+	var tight := count >= TIGHT_FROM
+	var root := _root_box(tight)
+	var title := _soft_label("ELEGÍ TU SURFISTA" if count == 1 else "ELIJAN SUS SURFISTAS", 26 if tight else 38)
+	title.custom_minimum_size.y = 30.0 if tight else 50.0
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	root.add_child(title)
+	var gap := TIGHT_GAP if tight else PLAYERS_GAP
+	var across := 1280.0 - TIGHT_MARGIN * 2.0 if tight else PLAYERS_WIDTH
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", int(PLAYERS_GAP))
+	row.add_theme_constant_override("separation", int(gap))
 	root.add_child(row)
 	for i in count:
 		var card := PlayerCard.new()
@@ -264,7 +273,7 @@ func _build_players() -> void:
 		# Con 1 o 2 jugadores el surfista va al costado; con más, arriba.
 		card.solo = count == 1
 		card.wide = count <= 2
-		card.width = floorf((PLAYERS_WIDTH - PLAYERS_GAP * (count - 1)) / count)
+		card.width = floorf((across - gap * (count - 1)) / count)
 		row.add_child(card)
 		cards.append(card)
 		card.ready_changed.connect(_check_all_ready)
@@ -273,7 +282,7 @@ func _build_players() -> void:
 			card.join(_joined[i])
 	_sync_cards()
 	var bar := HBoxContainer.new()
-	bar.custom_minimum_size.y = 40.0
+	bar.custom_minimum_size.y = 30.0 if tight else 40.0
 	bar.add_theme_constant_override("separation", 16)
 	root.add_child(bar)
 	var back := HBoxContainer.new()
@@ -287,7 +296,7 @@ func _build_players() -> void:
 	arrow.custom_minimum_size = Vector2(20.0, 20.0)
 	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.add_child(arrow)
-	back.add_child(_soft_label("VOLVER", 20))
+	back.add_child(_soft_label("VOLVER", 18 if tight else 20))
 	back.gui_input.connect(func(ev: InputEvent) -> void:
 		var mb := ev as InputEventMouseButton
 		if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
@@ -833,14 +842,15 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- piezas de UI
 
-func _root_box() -> VBoxContainer:
+## La caja de la pantalla. `tight`: con márgenes finos (ver TIGHT_FROM).
+func _root_box(tight: bool = false) -> VBoxContainer:
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 20.0
-	root.offset_right = -20.0
-	root.offset_top = 10.0
-	root.offset_bottom = -12.0
-	root.add_theme_constant_override("separation", 10)
+	root.offset_left = TIGHT_MARGIN if tight else 20.0
+	root.offset_right = -TIGHT_MARGIN if tight else -20.0
+	root.offset_top = 4.0 if tight else 10.0
+	root.offset_bottom = -6.0 if tight else -12.0
+	root.add_theme_constant_override("separation", 6 if tight else 10)
 	add_child(root)
 	return root
 

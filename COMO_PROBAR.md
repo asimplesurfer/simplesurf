@@ -72,6 +72,10 @@ Si el teclado no responde, haz clic dentro del juego.
    - Lo que se personaliza queda guardado como "Tu surfista": elegir otro de la grilla
      no lo borra.
    - Físico: de Musculoso a Panzón. Piel: incluye alien verde y azul.
+   - Con 3 y 4 jugadores los paneles son angostos y todo va más grande: las opciones
+     se ven de a tres (la elegida, grande, al medio; la lista da la vuelta), los
+     colores van en dos renglones y Q / E (LB / RB) aparecen al lado del nombre de la
+     pestaña.
    - Tiene que responder al instante: el cursor se mueve apenas tocás y el surfista
      grande cambia enseguida. Las fotos de las opciones aparecen cuando dejás de
      moverte (la primera vez; después ya están guardadas).
