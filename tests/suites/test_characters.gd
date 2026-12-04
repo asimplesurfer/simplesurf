@@ -6,6 +6,7 @@ func run() -> void:
 	_test_avatar()
 	_test_outline_width()
 	_test_customization()
+	_test_hair_models()
 
 
 func _test_avatar() -> void:
@@ -284,3 +285,168 @@ func _test_customization() -> void:
 		if back.get_option(f) != r.get_option(f):
 			same = false
 	_check(same and absf(back.weight - r.weight) < 0.001, "exportar: el texto copiado arma el mismo personaje")
+
+
+## Pelos de Blender (HairModels): en el creador, livianos, sin meterse en la
+## cabeza ni en el cuerpo (con cualquier cuerpo) y debajo de los sombreros.
+func _test_hair_models() -> void:
+	print("Pelos de Blender:")
+	var names := CharacterData.HAIR_STYLES
+	_check(names.size() == HairModels.FIRST + HairModels.MODELS.size(),
+		"los pelos de Blender están al final del creador (%d peinados)" % names.size())
+	_check(names[HairModels.FIRST] == "Lacio con raya" and names[names.size() - 1] == "Media cola",
+		"del Lacio con raya a la Media cola")
+	var built := true
+	var heaviest := 0
+	for i in HairModels.MODELS.size():
+		var av := _hair_avatar({"hair": HairModels.FIRST + i})
+		var mi := av.find_child(HairModels.NODE_NAME, true, false) as MeshInstance3D
+		if mi == null or mi.mesh.get_surface_count() != 2:
+			built = false
+		else:
+			heaviest = maxi(heaviest, (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3)
+		av.free()
+	_check(built, "los 9 pelos de Blender se arman (pelo y contorno)")
+	_check(heaviest <= 20000, "livianos para la web (el más pesado: %d triángulos)" % heaviest)
+	# Cabeza: ningún pelo adentro del cráneo, con cada forma que cambia el perfil
+	# (las demás solo agrandan la cabeza, con el pelo).
+	var worst := 1.0
+	var worst_at := ""
+	for shape in [0, 4, 5, 6, 7]:
+		for i in HairModels.MODELS.size():
+			var av := _hair_avatar({"hair": HairModels.FIRST + i, "head": shape})
+			var inside := _hair_inside_skull(av)
+			if inside < worst:
+				worst = inside
+				worst_at = "%s, cabeza %d" % [HairModels.MODELS[i], shape]
+			av.free()
+	_check(worst > -0.01, "ningún pelo se mete en la cabeza (lo más adentro: %.3f, %s)" % [worst, worst_at])
+	# Cuerpo: el torso (con la ropa) no se mete en el pelo, ni con el cuerpo
+	# de referencia ni con uno más grande. El de referencia es el de REF_PROFILE.
+	var ref := _hair_avatar({"hair": HairModels.FIRST, "head": 6, "build": 1, "weight": 0.1, "top": 1, "bottom": 1})
+	var prof := HairModels.body_profile(ref.find_child("Torso", true, false) as Node3D)
+	var off := 0.0
+	for k in prof.size():
+		off = maxf(off, absf(prof[k] - HairModels.REF_PROFILE[k]))
+	_check(off < 0.005, "REF_PROFILE es el cuerpo de referencia (diferencia %.3f)" % off)
+	ref.free()
+	var deepest := 0.0
+	var deepest_at := ""
+	for body in [{"build": 0, "weight": 0.0}, {"build": 0, "weight": 1.0}, {"build": 1, "weight": 1.0},
+			{"build": 0, "weight": 0.5, "top": 3}, {"build": 1, "weight": 0.1}]:
+		for style in [0, 2, 3, 6, 8]:
+			var cfg := {"hair": HairModels.FIRST + style, "top": 1, "bottom": 1}
+			cfg.merge(body, true)
+			var av := _hair_avatar(cfg)
+			var depth := _body_into_hair(av)
+			if depth > deepest:
+				deepest = depth
+				deepest_at = "%s, %s" % [HairModels.MODELS[style], body]
+			av.free()
+	# (Menos que el grosor del pelo: lo que roza la cara de adentro no se ve.)
+	_check(deepest < 0.045, "el cuerpo no atraviesa el pelo largo (lo más: %.3f %s)" % [deepest, deepest_at])
+	# Sombreros que tapan la cabeza: el rodete y la cola alta quedan debajo.
+	var out := true
+	for hat in AvatarFeatures.HAT_SHELLS:
+		for style in [4, 7]:
+			var av := _hair_avatar({"hair": HairModels.FIRST + style, "hat": hat})
+			var mi := av.find_child(HairModels.NODE_NAME, true, false) as MeshInstance3D
+			var xf := AvatarFeatures._hat_xf(HairModels.FIRST + style)
+			var top: float = (xf * (AvatarFeatures.HAT_SHELLS[hat][0] as Vector3)).y \
+				+ (AvatarFeatures.HAT_SHELLS[hat][1] as Vector3).y * xf.basis.get_scale().y
+			for v in (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				if (mi.transform * v).y > top:
+					out = false
+			av.free()
+	_check(out, "con gorra, pañuelo, gorro o tiburón, el rodete y la cola no salen por arriba")
+
+
+func _hair_avatar(cfg: Dictionary) -> Avatar:
+	var av := Avatar.new()
+	av.data = CharacterData.from_dict(cfg)
+	root.add_child(av)
+	return av
+
+
+## Lo más adentro de la piel del cráneo que llega el pelo (negativo = adentro),
+## en el espacio de la cabeza. Cada vértice del pelo se compara con el de la
+## piel más cercano (y su normal).
+func _hair_inside_skull(av: Avatar) -> float:
+	var head := av.find_child("Head", true, false) as Node3D
+	var inv := head.global_transform.affine_inverse()
+	var cell := 0.08
+	var grid := {}
+	for mi in head.find_children("*", "MeshInstance3D", false, false):
+		var inst := mi as MeshInstance3D
+		var xf := inv * inst.global_transform
+		var nb := xf.basis.inverse().transposed()
+		for s in inst.mesh.get_surface_count():
+			var mat := inst.mesh.surface_get_material(s)
+			if mat == null or mat.resource_name != "skin":
+				continue
+			var arr := inst.mesh.surface_get_arrays(s)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			for i in vs.size():
+				var p := xf * vs[i]
+				var key := Vector3i((p / cell).floor())
+				if not grid.has(key):
+					grid[key] = []
+				grid[key].append([p, (nb * ns[i]).normalized()])
+	var hair := av.find_child(HairModels.NODE_NAME, true, false) as MeshInstance3D
+	var hx := inv * hair.global_transform
+	var hn := hx.basis.inverse().transposed()
+	var arr := hair.mesh.surface_get_arrays(0)
+	var hair_n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var worst := 1.0
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in vs.size():
+		var p := hx * vs[i]
+		var c := Vector3i((p / cell).floor())
+		var best := 9.0
+		var near: Array = []
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					for e in grid.get(c + Vector3i(dx, dy, dz), []):
+						var d: float = p.distance_squared_to(e[0])
+						if d < best:
+							best = d
+							near = e
+		# Solo la cara de afuera del pelo (la de adentro, contra la cabeza, no
+		# se ve aunque toque la piel).
+		if near.is_empty() or (hn * hair_n[i]).dot(near[1]) < 0.0:
+			continue
+		worst = minf(worst, (p - (near[0] as Vector3)).dot(near[1]))
+	return worst
+
+
+## Cuánto se mete el torso (con la ropa) en el pelo: en el espacio del torso,
+## por franjas finas de altura y dirección, lo más afuera del cuerpo contra lo
+## más adentro del pelo (donde hay pelo).
+func _body_into_hair(av: Avatar) -> float:
+	var torso := av.find_child("Torso", true, false) as Node3D
+	var inv := torso.global_transform.affine_inverse()
+	var bands := 0.03
+	var sectors := 72
+	var inner := {}
+	var hair := av.find_child(HairModels.NODE_NAME, true, false) as MeshInstance3D
+	var hx := inv * hair.global_transform
+	for v in (hair.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+		var p := hx * v
+		var key := Vector2i(int(floor(p.y / bands)), int(fposmod(atan2(p.x, p.z), TAU) / TAU * sectors))
+		inner[key] = minf(inner.get(key, 9.0), Vector2(p.x, p.z).length())
+	var deepest := 0.0
+	for mi in torso.find_children("*", "MeshInstance3D", true, false):
+		var inst := mi as MeshInstance3D
+		var xf := inv * inst.global_transform
+		for s in inst.mesh.get_surface_count():
+			var mat := inst.mesh.surface_get_material(s) as BaseMaterial3D
+			if mat and mat.albedo_color.v < 0.1 and mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
+				continue
+			for v in (inst.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+				var p := xf * v
+				var key := Vector2i(int(floor(p.y / bands)), int(fposmod(atan2(p.x, p.z), TAU) / TAU * sectors))
+				if inner.has(key):
+					deepest = maxf(deepest, Vector2(p.x, p.z).length() - float(inner[key]))
+	return deepest

@@ -49,6 +49,15 @@ var _group: Node3D
 var _extra_xf := Transform3D.IDENTITY
 ## Pelos voluminosos: el sombrero va más grande y más arriba (si no, lo tapan).
 const BIG_HAIR := [2, 3, 4, 5, 12, 13, 14, 15, 17]
+## Sombreros que cubren toda la cabeza (tiburón, pañuelo, gorra, gorro de
+## lana): la copa, un elipsoide (centro y radios). Lo que el pelo de Blender
+## saca por encima (un rodete, una cola alta) se mete debajo (ver HairModels).
+const HAT_SHELLS := {
+	4: [Vector3(0.0, 0.22, -0.06), Vector3(0.58, 0.44, 0.54)],
+	5: [Vector3(0.0, 0.22, -0.06), Vector3(0.545, 0.38, 0.5)],
+	6: [Vector3(0.0, 0.3, -0.06), Vector3(0.545, 0.36, 0.5)],
+	7: [Vector3(0.0, 0.32, -0.06), Vector3(0.55, 0.42, 0.51)],
+}
 ## Melena ondulada (peinado 17).
 const WAVY_BOB := 17
 ## Cuánto se sube el sombrero con la melena ondulada (con otros pelos grandes, 0.07).
@@ -197,9 +206,12 @@ func build_head(group: Node3D, hair_group: Node3D, data: CharacterData, skin: Co
 	_hs = 1.0
 	_profile = profile_for(data.get_option("head"))
 	var hair := data.hair_color()
-	_begin(hair_group)
-	_hair(data.get_option("hair"), hair)
-	_commit()
+	var style := data.get_option("hair")
+	# Los de Blender se arman después, con el pecho ya vestido (build_hair_model).
+	if not HairModels.is_model(style):
+		_begin(hair_group)
+		_hair(style, hair)
+		_commit()
 	_begin(group)
 	if data.get_option("hair") == DREADS:
 		# La raíz y el volumen de las rastas van con la cabeza (no se sacuden),
@@ -215,13 +227,7 @@ func build_head(group: Node3D, hair_group: Node3D, data: CharacterData, skin: Co
 	_nose(data.get_option("nose"), skin)
 	_mouth(data.get_option("mouth"))
 	_glasses(data.get_option("glasses"))
-	if data.get_option("hair") in BIG_HAIR:
-		# Agrandado desde la frente (así no se corre hacia atrás) y un poco arriba.
-		var pivot := Vector3(0.0, 0.3, 0.0)
-		# La melena ondulada es lisa arriba: el sombrero va más abajo (calzado).
-		var lift := HAT_LIFT_BOB if data.get_option("hair") == WAVY_BOB else 0.07
-		_extra_xf = Transform3D(Basis.from_scale(Vector3.ONE * 1.15), pivot + Vector3(0.0, lift, 0.0)) \
-			* Transform3D(Basis.IDENTITY, -pivot)
+	_extra_xf = _hat_xf(data.get_option("hair"))
 	_hat(data.get_option("hat"), data.accent("hat_color"))
 	_extra_xf = Transform3D.IDENTITY
 	_commit()
@@ -230,6 +236,36 @@ func build_head(group: Node3D, hair_group: Node3D, data: CharacterData, skin: Co
 ## Pecho: ropa de arriba y collar (las perlas son del modelo). Los collares dan
 ## toda la vuelta al cuello (como las perlas): más abajo adelante y más arriba
 ## atrás. `neck_scale` = ancho y fondo del pecho (x, z), que cambian con el cuerpo.
+## Dónde va el sombrero según el pelo: con los voluminosos (y los de Blender),
+## agrandado desde la frente (así no se corre hacia atrás) y un poco arriba.
+static func _hat_xf(hair_style: int) -> Transform3D:
+	if not (hair_style in BIG_HAIR or HairModels.is_model(hair_style)):
+		return Transform3D.IDENTITY
+	var pivot := Vector3(0.0, 0.3, 0.0)
+	# La melena ondulada es lisa arriba: el sombrero va más abajo (calzado).
+	var lift := HAT_LIFT_BOB if hair_style == WAVY_BOB else 0.07
+	return Transform3D(Basis.from_scale(Vector3.ONE * 1.15), pivot + Vector3(0.0, lift, 0.0)) \
+		* Transform3D(Basis.IDENTITY, -pivot)
+
+
+## El pelo modelado con Blender (si el peinado es uno de esos; si no, null),
+## en el grupo de la cabeza (se mueve por dentro, ver HairModels). Va después
+## de build_chest: se acomoda al torso con todo lo que tiene puesto.
+func build_hair_model(group: Node3D, data: CharacterData) -> MeshInstance3D:
+	var style := data.get_option("hair")
+	if not HairModels.is_model(style):
+		return null
+	var torso := char_root.find_child("Torso", false, false) as Node3D
+	var to_torso := torso.transform.affine_inverse() * _relative_to_char(group)
+	var shell := []
+	var hat := data.get_option("hat")
+	if HAT_SHELLS.has(hat):
+		var xf := _hat_xf(style)
+		var scale := xf.basis.get_scale()
+		shell = [xf * (HAT_SHELLS[hat][0] as Vector3), (HAT_SHELLS[hat][1] as Vector3) * scale]
+	return HairModels.add(group, style, data.hair_color(), _to_char(group), to_torso, HairModels.body_profile(torso), shell)
+
+
 func build_chest(
 	group: Node3D, data: CharacterData, radii: Vector3, neck_scale := Vector2.ONE, shoulders := 0.0,
 	neck_shift := 0.0
@@ -1123,7 +1159,7 @@ func _hat(style: int, tint: Color = Color("#ff9b1f")) -> void:
 		4:
 			# Gorro de tiburón: con aleta, dientes y ojitos.
 			var shark := Color("#7f9db5")
-			_piece(_sphere, Vector3(0.0, 0.22, -0.06), Vector3(0.58, 0.44, 0.54), shark)
+			_piece(_sphere, HAT_SHELLS[4][0], HAT_SHELLS[4][1], shark)
 			_piece(_cone, Vector3(0.0, 0.72, -0.12), Vector3(0.05, 0.2, 0.18), shark, true, Basis(Vector3.RIGHT, -0.35))
 			for j in 7:
 				var a := lerpf(-0.9, 0.9, j / 6.0)
@@ -1134,7 +1170,7 @@ func _hat(style: int, tint: Color = Color("#ff9b1f")) -> void:
 		5:
 			# Pañuelo atado atrás.
 			var red := tint
-			_piece(_sphere, Vector3(0.0, 0.22, -0.06), Vector3(0.545, 0.38, 0.5), red)
+			_piece(_sphere, HAT_SHELLS[5][0], HAT_SHELLS[5][1], red)
 			for side in [-1.0, 1.0]:
 				_piece(_sphere, Vector3(side * 0.08, 0.05, -0.56), Vector3(0.06, 0.16, 0.04), red, true,
 					Basis(Vector3.BACK, side * 0.5))
@@ -1143,13 +1179,13 @@ func _hat(style: int, tint: Color = Color("#ff9b1f")) -> void:
 		6:
 			# Gorra con visera.
 			var cap := tint
-			_piece(_sphere, Vector3(0.0, 0.3, -0.06), Vector3(0.545, 0.36, 0.5), cap)
+			_piece(_sphere, HAT_SHELLS[6][0], HAT_SHELLS[6][1], cap)
 			_piece(_sphere, Vector3(0.0, 0.36, 0.45), Vector3(0.36, 0.035, 0.26), cap)
 			_piece(_sphere, Vector3(0.0, 0.66, -0.06), Vector3.ONE * 0.05, WHITE)
 		7:
 			# Gorro de lana con pompón.
 			var wool := tint
-			_piece(_sphere, Vector3(0.0, 0.32, -0.06), Vector3(0.55, 0.42, 0.51), wool)
+			_piece(_sphere, HAT_SHELLS[7][0], HAT_SHELLS[7][1], wool)
 			_piece(_cyl, Vector3(0.0, 0.3, -0.05), Vector3(0.56, 0.06, 0.52), tint.lightened(0.3))
 			_piece(_sphere, Vector3(0.0, 0.8, -0.08), Vector3.ONE * 0.13, WHITE)
 		8:
@@ -2035,6 +2071,17 @@ func _hull_material() -> StandardMaterial3D:
 		_outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_outline_mat.albedo_color = Color.BLACK
 	return _outline_mat
+
+
+## Del espacio del grupo al del personaje (con el lugar).
+func _relative_to_char(node: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var n: Node = node
+	while n != null and n != char_root:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
 
 
 ## Del espacio del grupo al del personaje (con la escala de la cabeza, etc.).

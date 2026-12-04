@@ -101,6 +101,9 @@ const HAIR_STYLES := [
 	"Pelado", "Rapado", "Melena surfer", "Rulos", "Cresta", "Pinchos", "Moño", "Peluquín",
 	"Pelo largo", "Colita", "Dos colitas", "Carré", "Afro", "Rodetes", "Rastas", "Despeinado",
 	"Colita alta", "Melena ondulada", "Científico",
+	# Modelados con Blender (ver HairModels): siempre al final y en ese orden.
+	"Lacio con raya", "Flequillo recto", "Ondulado largo", "Melena a los hombros", "Cola de caballo",
+	"Trenza al costado", "Raya al costado", "Rodete desarmado", "Media cola",
 ]
 const HAIR_COLORS := [
 	Color("#f0c13a"),

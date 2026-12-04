@@ -36,6 +36,10 @@ https://asimplesurfer.github.io/simplesurf/ por GitHub Actions ("Web build").
   `tools/models/jungle.py` (y la textura de hojas, `tools/models/leaves.py`).
   Para rehacerlos: `pip install bpy pillow numpy` (Blender como módulo de
   Python) y `python tools/models/jungle.py`; escribe `assets/models/jungle/`.
+- Los pelos largos y recogidos del creador (del "Lacio con raya" a la "Media
+  cola") también: `python tools/models/hair.py` escribe `assets/models/hair/`;
+  después `godot --headless --path . --import`. Se revisan con
+  `tools/shot_hair.gd` (de frente, de costado, de espalda y andando).
 - `pip install bpy` necesita Python 3.11 (si el de sistema es otro:
   `python3.11 -m venv venv` y el pip/python de ese venv).
 - Revisalos con capturas en el juego (de frente, desde abajo y de costado).
