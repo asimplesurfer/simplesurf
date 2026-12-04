@@ -59,6 +59,10 @@ const ZONE_MAX_STEPS := 64
 ## Hasta cuánto más allá del borde de su tramo (m) se toma que sigue sobre él
 ## (ver aim_for): contra la corchera queda un poco afuera.
 const OWN_TRACK_SLACK := 3.0
+## Contra las boyas (ver edge_passes): cada cuántos metros se mira el tramo y
+## hasta cuánto más allá del medio ancho se toma que una pasada está debajo.
+const EDGE_PASS_STEP := 2.0
+const EDGE_PASS_SLACK := 1.0
 
 @export var countdown_time: float = 3.0
 @export var course_path: NodePath
@@ -476,6 +480,37 @@ func aim_for(r: Rider, p: Vector3) -> Vector4:
 	var ahead := wrapf(to - at, 0.0, TAU)
 	var back := wrapf(at - to, 0.0, TAU)
 	return Vector4(g.x, g.y, g.z, 1.0 if ahead <= back else -1.0)
+
+
+## Las pasadas de su tramo que tiene `r` debajo estando en `p` (en Ida y
+## vuelta, después del control de la punta, la de ida y la de vuelta, una
+## encima de la otra). Para el rebote contra las boyas (ver
+## Course._along_edge): {"best": la dirección de la pasada que lo deja más
+## cerca del próximo control, "passes": las direcciones de todas}. Vacío sin
+## controles (o si no hay ninguna pasada debajo).
+func edge_passes(r: Rider, p: Vector3) -> Dictionary:
+	if _gates.is_empty() or not _next_gate.has(r) or finished(r):
+		return {}
+	var k: int = _next_gate[r]
+	var from := _segment_start(k)
+	var span := wrapf(_segment_end(k) - from, 0.0, TAU)
+	if span < 0.0001:
+		return {}
+	var track := course.track
+	var steps := maxi(1, ceili(span / TAU * track.length() / EDGE_PASS_STEP))
+	var reach := course.half_width + EDGE_PASS_SLACK
+	var passes: Array[Vector2] = []
+	var best := Vector2.ZERO
+	for i in steps + 1:
+		var a := from + span * i / steps
+		var c := track.position_at(a)
+		if Vector2(c.x - p.x, c.z - p.z).length() <= reach:
+			var t := track.tangent_at(a)
+			best = Vector2(t.x, t.z).normalized()
+			passes.append(best)
+	if passes.is_empty():
+		return {}
+	return {"best": best, "passes": passes}
 
 
 ## El próximo control de cada uno, para el HUD (0 si no hay controles; el
