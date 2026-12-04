@@ -37,8 +37,11 @@ var char_root: Node3D
 var _outline_mat: StandardMaterial3D
 ## Vértices de cada malla base (se transforman y se copian a la malla del grupo).
 var _source: Dictionary = {}
-## Malla en armado: outline (bool) -> {verts, normals, colors, indices}.
-var _batch: Dictionary = {}
+## Piezas del grupo en armado, en orden: outline (bool) -> lista. Cada pieza
+## son 3 valores seguidos (malla, dónde va, color) o, si ya viene hecha (ver
+## _extruded), 4 (vértices, normales, colores, índices). La malla se arma al
+## final (ver _commit), y solo si no se armó antes una igual (ver GeoCache).
+var _ops: Dictionary = {}
 var _count: int = 0
 
 ## Cabeza actual: radios y factor de tamaño (1 = cabeza normal).
@@ -93,44 +96,71 @@ const LYCRA_BAND_R := Vector2(1.0, 1.04)
 var _neck_scale := Vector2.ONE
 
 
+## Las mallas base, compartidas por todos los personajes (así GeoCache
+## reconoce que dos personajes usan las mismas piezas).
+static var _shared: Dictionary = {}
+
+
 func _init() -> void:
-	_sphere = SphereMesh.new()
-	_sphere.radius = 1.0
-	_sphere.height = 2.0
+	var base := _shared if GeoCache.enabled else {}
+	if base.is_empty():
+		_make_base(base)
+	_sphere = base.sphere
+	_cone = base.cone
+	_box = base.box
+	_cyl = base.cyl
+	_ring = base.ring
+	_lock = base.lock
+	_wavy = base.wavy
+	_hemi = base.hemi
+	_ring_thick = base.ring_thick
+
+
+static func _make_base(base: Dictionary) -> void:
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
 	# Pocos lados: son piezas chicas y se ven igual de redondas.
-	_sphere.radial_segments = 10
-	_sphere.rings = 5
-	_cone = CylinderMesh.new()
-	_cone.top_radius = 0.0
-	_cone.bottom_radius = 1.0
-	_cone.height = 2.0
-	_cone.radial_segments = 8
-	_box = BoxMesh.new()
-	_box.size = Vector3(2.0, 2.0, 2.0)
-	_cyl = CylinderMesh.new()
-	_cyl.top_radius = 1.0
-	_cyl.bottom_radius = 1.0
-	_cyl.height = 2.0
-	_cyl.radial_segments = 16
-	_cyl.rings = 1
-	_ring = TorusMesh.new()
-	_ring.inner_radius = 0.82
-	_ring.outer_radius = 1.0
-	_ring.rings = 20
-	_ring.ring_segments = 6
-	_lock = _make_lock(0.9, 0.0)
-	_wavy = _make_lock(0.8, -0.28)
-	_hemi = SphereMesh.new()
-	_hemi.radius = 1.0
-	_hemi.height = 1.0
-	_hemi.is_hemisphere = true
-	_hemi.radial_segments = 16
-	_hemi.rings = 6
-	_ring_thick = TorusMesh.new()
-	_ring_thick.inner_radius = 0.7
-	_ring_thick.outer_radius = 1.0
-	_ring_thick.rings = 20
-	_ring_thick.ring_segments = 6
+	sphere.radial_segments = 10
+	sphere.rings = 5
+	base.sphere = sphere
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 1.0
+	cone.height = 2.0
+	cone.radial_segments = 8
+	base.cone = cone
+	var box := BoxMesh.new()
+	box.size = Vector3(2.0, 2.0, 2.0)
+	base.box = box
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 1.0
+	cyl.bottom_radius = 1.0
+	cyl.height = 2.0
+	cyl.radial_segments = 16
+	cyl.rings = 1
+	base.cyl = cyl
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.82
+	ring.outer_radius = 1.0
+	ring.rings = 20
+	ring.ring_segments = 6
+	base.ring = ring
+	base.lock = _make_lock(0.9, 0.0)
+	base.wavy = _make_lock(0.8, -0.28)
+	var hemi := SphereMesh.new()
+	hemi.radius = 1.0
+	hemi.height = 1.0
+	hemi.is_hemisphere = true
+	hemi.radial_segments = 16
+	hemi.rings = 6
+	base.hemi = hemi
+	var ring_thick := TorusMesh.new()
+	ring_thick.inner_radius = 0.7
+	ring_thick.outer_radius = 1.0
+	ring_thick.rings = 20
+	ring_thick.ring_segments = 6
+	base.ring_thick = ring_thick
 
 
 ## Forma del cráneo del modelo (mitad del ancho y frente de la cara, en z, a
@@ -618,8 +648,10 @@ func _extruded(
 	for i in n:
 		area += poly[i].cross(poly[(i + 1) % n])
 	var ccw := area > 0.0
-	var b: Dictionary = _batch[outline]
-	var base := (b.verts as PackedVector3Array).size()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
 	for layer in 2:
 		for i in n:
 			var p := poly[i]
@@ -632,31 +664,32 @@ func _extruded(
 			var e := (poly[(i + 1) % n] - poly[(i - 1 + n) % n]).normalized()
 			var side := Vector2(e.y, -e.x) if ccw else Vector2(-e.y, e.x)
 			var nrm := (Vector3(side.x, side.y, 0.0) + face_n * (0.8 if layer == 1 else -0.8)).normalized()
-			b.verts.append(_extra_xf * pos)
-			b.normals.append(nrm)
-			b.colors.append(color_at.call(p))
+			verts.append(_extra_xf * pos)
+			normals.append(nrm)
+			colors.append(color_at.call(p))
 	# Adelante y atrás.
 	for t in range(0, tris.size(), 3):
 		var i0 := tris[t]
 		var i1 := tris[t + 1]
 		var i2 := tris[t + 2]
 		if not ccw:
-			b.indices.append_array([base + n + i0, base + n + i2, base + n + i1])
-			b.indices.append_array([base + i0, base + i1, base + i2])
+			indices.append_array([n + i0, n + i2, n + i1])
+			indices.append_array([i0, i1, i2])
 		else:
-			b.indices.append_array([base + n + i0, base + n + i1, base + n + i2])
-			b.indices.append_array([base + i0, base + i2, base + i1])
+			indices.append_array([n + i0, n + i1, n + i2])
+			indices.append_array([i0, i2, i1])
 	# Costados.
 	for i in n:
 		var j := (i + 1) % n
-		var a0 := base + i
-		var a1 := base + j
-		var f0 := base + n + i
-		var f1 := base + n + j
+		var a0 := i
+		var a1 := j
+		var f0 := n + i
+		var f1 := n + j
 		if not ccw:
-			b.indices.append_array([a0, a1, f1, a0, f1, f0])
+			indices.append_array([a0, a1, f1, a0, f1, f0])
 		else:
-			b.indices.append_array([a0, f1, a1, a0, f0, f1])
+			indices.append_array([a0, f1, a1, a0, f0, f1])
+	(_ops[outline] as Array).append_array([verts, normals, colors, indices])
 	_count += 1
 
 
@@ -1466,6 +1499,16 @@ var _ponytail_meshes: Array = []
 ## `inner`: la cara de adentro (más oscura, se ve por debajo del borde).
 static func _make_hair_shell(center: Vector3, radii: Vector3, hem_front: float, hem_side: float,
 		hem_back: float, inner: bool) -> ArrayMesh:
+	var key := [&"hair_shell", center, radii, hem_front, hem_side, hem_back, inner]
+	var made := GeoCache.mesh(key) as ArrayMesh
+	if made == null:
+		made = _build_hair_shell(center, radii, hem_front, hem_side, hem_back, inner)
+		GeoCache.keep_mesh(key, made)
+	return made
+
+
+static func _build_hair_shell(center: Vector3, radii: Vector3, hem_front: float, hem_side: float,
+		hem_back: float, inner: bool) -> ArrayMesh:
 	var cols := 64
 	var rows := 10
 	var st := SurfaceTool.new()
@@ -1500,6 +1543,15 @@ static func _make_hair_shell(center: Vector3, radii: Vector3, hem_front: float, 
 ## Tubo suave que sigue `path` con el grosor `widths` en cada punto (curva
 ## Catmull-Rom, así no se ven quiebres). Cerrado en las puntas.
 static func _make_tube(path: Array, widths: Array) -> ArrayMesh:
+	var key := [&"tube", path.duplicate(), widths.duplicate()]
+	var made := GeoCache.mesh(key) as ArrayMesh
+	if made == null:
+		made = _build_tube(path, widths)
+		GeoCache.keep_mesh(key, made)
+	return made
+
+
+static func _build_tube(path: Array, widths: Array) -> ArrayMesh:
 	var samples: Array[Vector3] = []
 	var ws: Array[float] = []
 	var steps := 5
@@ -1711,6 +1763,17 @@ static func _bob_point(u: float, t: float, out: float) -> Vector3:
 static func _make_bob_lock(
 	uc: float, du: float, tend: float, out: float, inner: bool, f0: float = 0.0, f1: float = 1.0
 ) -> ArrayMesh:
+	var key := [&"bob_lock", uc, du, tend, out, inner, f0, f1]
+	var made := GeoCache.mesh(key) as ArrayMesh
+	if made == null:
+		made = _build_bob_lock(uc, du, tend, out, inner, f0, f1)
+		GeoCache.keep_mesh(key, made)
+	return made
+
+
+static func _build_bob_lock(
+	uc: float, du: float, tend: float, out: float, inner: bool, f0: float = 0.0, f1: float = 1.0
+) -> ArrayMesh:
 	var cols := 6
 	var rows := 14
 	var st := SurfaceTool.new()
@@ -1749,6 +1812,15 @@ const BOB_TOP := 0.6
 ## hombros (abierta adelante, donde está la cara), ondula hacia abajo y el
 ## borde de abajo hace ondas, con las puntas que se abren para afuera.
 static func _make_bob_curtain(inner: bool, t0: float = -BOB_TOP, t1: float = 1.0) -> ArrayMesh:
+	var key := [&"bob_curtain", inner, t0, t1]
+	var made := GeoCache.mesh(key) as ArrayMesh
+	if made == null:
+		made = _build_bob_curtain(inner, t0, t1)
+		GeoCache.keep_mesh(key, made)
+	return made
+
+
+static func _build_bob_curtain(inner: bool, t0: float = -BOB_TOP, t1: float = 1.0) -> ArrayMesh:
 	var cols := 60
 	var rows := 22
 	var st := SurfaceTool.new()
@@ -1791,6 +1863,15 @@ var _shaggy_shell: Array = []
 ## de abajo es una fila de puntas que se abren hacia afuera, más largas a los
 ## costados y atrás.
 static func _make_shaggy_shell(inner: bool) -> ArrayMesh:
+	var key := [&"shaggy_shell", inner]
+	var made := GeoCache.mesh(key) as ArrayMesh
+	if made == null:
+		made = _build_shaggy_shell(inner)
+		GeoCache.keep_mesh(key, made)
+	return made
+
+
+static func _build_shaggy_shell(inner: bool) -> ArrayMesh:
 	var center := SHAGGY_CENTER
 	var radii := SHAGGY_RADII
 	var cols := 72
@@ -1848,6 +1929,15 @@ static func _make_shaggy_shell(inner: bool) -> ArrayMesh:
 ## frente es ancha y de costado finita) y curvada hacia +X al final, como los
 ## mechones de pelo de dibujo animado.
 static func _make_lock(bend: float, wave: float) -> ArrayMesh:
+	var key := [&"lock", bend, wave]
+	var made := GeoCache.mesh(key) as ArrayMesh
+	if made == null:
+		made = _build_lock(bend, wave)
+		GeoCache.keep_mesh(key, made)
+	return made
+
+
+static func _build_lock(bend: float, wave: float) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings := 10
@@ -1975,18 +2065,7 @@ func _piece(
 	rot: Basis = Basis.IDENTITY
 ) -> void:
 	var xf := _extra_xf * Transform3D(rot * Basis.from_scale(size), pos)
-	var nb := xf.basis.inverse().transposed()
-	var src: Dictionary = _source_for(mesh)
-	var b: Dictionary = _batch[outline]
-	var verts: PackedVector3Array = b.verts
-	var base := verts.size()
-	for v in (src.verts as PackedVector3Array):
-		b.verts.append(xf * v)
-	for n in (src.normals as PackedVector3Array):
-		b.normals.append((nb * n).normalized())
-		b.colors.append(color)
-	for i in (src.indices as PackedInt32Array):
-		b.indices.append(base + i)
+	(_ops[outline] as Array).append_array([mesh, xf, color])
 	_count += 1
 
 
@@ -2008,44 +2087,50 @@ func _source_for(mesh: Mesh) -> Dictionary:
 func _begin(group: Node3D) -> void:
 	_group = group
 	_count = 0
-	for outline in [true, false]:
-		_batch[outline] = {
-			"verts": PackedVector3Array(), "normals": PackedVector3Array(),
-			"colors": PackedColorArray(), "indices": PackedInt32Array(),
-		}
+	_ops = {true: [], false: []}
 
 
 ## Arma las mallas del grupo (una con contorno y otra sin).
 func _commit() -> void:
 	_group.set_meta("pieces", _count)
 	for outline in [true, false]:
-		var b: Dictionary = _batch[outline]
-		if (b.verts as PackedVector3Array).is_empty():
+		var ops: Array = _ops[outline]
+		if ops.is_empty():
+			continue
+		# Con las mismas piezas en los mismos lugares (y, si lleva contorno, el
+		# mismo tamaño de la parte del cuerpo), la malla es la misma.
+		var to_char := _to_char(_group) if outline else Basis.IDENTITY
+		var key := [&"features", outline, to_char]
+		key.append_array(ops)
+		var built: Variant = GeoCache.fetch(key)
+		if built == null:
+			built = _join(ops, outline, to_char)
+			GeoCache.store(key, built, GeoCache.size_of(built))
+		var b: Array = built
+		if (b[0] as PackedVector3Array).is_empty():
 			continue
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = b.verts
-		arrays[Mesh.ARRAY_NORMAL] = b.normals
-		arrays[Mesh.ARRAY_COLOR] = b.colors
-		arrays[Mesh.ARRAY_INDEX] = b.indices
+		arrays[Mesh.ARRAY_VERTEX] = b[0]
+		arrays[Mesh.ARRAY_NORMAL] = b[1]
+		arrays[Mesh.ARRAY_COLOR] = b[2]
+		arrays[Mesh.ARRAY_INDEX] = b[3]
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		if outline:
 			# Contorno: casco invertido con el grosor de todo el personaje.
-			var hull := [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
-			SurferKit.append_hull(
-				hull, b.verts, b.normals, b.indices, _to_char(_group), SurferKit.OUTLINE_WIDTH
-			)
 			var hull_arrays := []
 			hull_arrays.resize(Mesh.ARRAY_MAX)
-			hull_arrays[Mesh.ARRAY_VERTEX] = hull[0]
-			hull_arrays[Mesh.ARRAY_NORMAL] = hull[1]
-			hull_arrays[Mesh.ARRAY_INDEX] = hull[2]
+			hull_arrays[Mesh.ARRAY_VERTEX] = b[4]
+			hull_arrays[Mesh.ARRAY_NORMAL] = b[5]
+			hull_arrays[Mesh.ARRAY_INDEX] = b[6]
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, hull_arrays)
 			mesh.surface_set_material(1, _hull_material())
 		var mi := MeshInstance3D.new()
 		mi.name = "Outlined" if outline else "Plain"
 		mi.mesh = mesh
+		# De qué cuenta salió (para quien arma algo a partir de esta malla).
+		mi.set_meta("geo_id", GeoCache.id_of(key))
 		mesh.surface_set_material(0, _material(outline))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# De lejos los detalles no se distinguen: no se dibujan.
@@ -2053,6 +2138,43 @@ func _commit() -> void:
 		mi.visibility_range_end_margin = 4.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		_group.add_child(mi)
+
+
+## Las piezas anotadas (ver _ops) juntas en una malla: [vértices, normales,
+## colores, índices] y, si lleva contorno, también los del contorno.
+func _join(ops: Array, outline: bool, to_char: Basis) -> Array:
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var i := 0
+	while i < ops.size():
+		var base := verts.size()
+		if ops[i] is Mesh:
+			var xf: Transform3D = ops[i + 1]
+			var color: Color = ops[i + 2]
+			var nb := xf.basis.inverse().transposed()
+			var src: Dictionary = _source_for(ops[i])
+			verts.append_array(xf * (src.verts as PackedVector3Array))
+			for n in (src.normals as PackedVector3Array):
+				normals.append((nb * n).normalized())
+				colors.append(color)
+			for idx in (src.indices as PackedInt32Array):
+				indices.append(base + idx)
+			i += 3
+		else:
+			verts.append_array(ops[i])
+			normals.append_array(ops[i + 1])
+			colors.append_array(ops[i + 2])
+			for idx in (ops[i + 3] as PackedInt32Array):
+				indices.append(base + idx)
+			i += 4
+	var out := [verts, normals, colors, indices]
+	if outline:
+		var hull := [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+		SurferKit.append_hull(hull, verts, normals, indices, to_char, SurferKit.OUTLINE_WIDTH)
+		out.append_array(hull)
+	return out
 
 
 func _material(outline: bool) -> StandardMaterial3D:

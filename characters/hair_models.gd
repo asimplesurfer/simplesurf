@@ -83,12 +83,19 @@ static func add(
 	profile := PackedFloat32Array(), hat_shell := []
 ) -> MeshInstance3D:
 	var src := source(model_name(style))
-	var verts: PackedVector3Array = src.verts
-	if not profile.is_empty():
-		verts = _fit(verts, src.uvs, to_torso, profile)
-	if not hat_shell.is_empty():
-		verts = _under_hat(verts, hat_shell[0], hat_shell[1])
-	var hull := _hull(src, verts, to_char)
+	# Acomodado a ese cuerpo y ese sombrero se calcula una vez (ver GeoCache).
+	var key := [&"hair_model", style, to_char, to_torso, profile, hat_shell]
+	var fitted: Variant = GeoCache.fetch(key)
+	if fitted == null:
+		var moved: PackedVector3Array = src.verts
+		if not profile.is_empty():
+			moved = _fit(moved, src.uvs, to_torso, profile)
+		if not hat_shell.is_empty():
+			moved = _under_hat(moved, hat_shell[0], hat_shell[1])
+		fitted = [moved, _hull(src, moved, to_char)]
+		GeoCache.store(key, fitted, GeoCache.size_of(fitted))
+	var verts: PackedVector3Array = fitted[0]
+	var hull: Array = fitted[1]
 	var mesh := ArrayMesh.new()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -209,8 +216,11 @@ static func _hull(src: Dictionary, verts: PackedVector3Array, to_char: Basis) ->
 ## su malla en cada franja de altura y cada dirección, en el espacio del torso.
 ## Sin el collar ni la ropa del pecho (todavía no están cuando se arma el pelo).
 static func body_profile(torso: Node3D) -> PackedFloat32Array:
-	var prof := PackedFloat32Array()
-	prof.resize(BANDS * SECTORS)
+	# Qué mallas tiene el torso y dónde: si todas salieron de cuentas ya
+	# guardadas (ver GeoCache), las medidas de ese mismo torso también.
+	var parts := []
+	var key := [&"body_profile"]
+	var known := GeoCache.enabled
 	for mi in torso.find_children("*", "MeshInstance3D", true, false):
 		var xf := Transform3D.IDENTITY
 		var n: Node = mi
@@ -220,11 +230,27 @@ static func body_profile(torso: Node3D) -> PackedFloat32Array:
 		var mesh := (mi as MeshInstance3D).mesh
 		if mesh == null:
 			continue
+		var counted := PackedInt32Array()
 		for s in mesh.get_surface_count():
 			var mat := mesh.surface_get_material(s) as BaseMaterial3D
 			# El contorno (negro) no cuenta: es igual en todos los cuerpos.
 			if mat and mat.albedo_color.v < 0.1 and mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED:
 				continue
+			counted.append(s)
+		var id := int(mi.get_meta("geo_id", 0))
+		known = known and id != 0
+		parts.append([mesh, xf, counted])
+		key.append_array([id, xf, counted])
+	if known:
+		var saved: Variant = GeoCache.fetch(key)
+		if saved != null:
+			return saved
+	var prof := PackedFloat32Array()
+	prof.resize(BANDS * SECTORS)
+	for part: Array in parts:
+		var mesh: Mesh = part[0]
+		var xf: Transform3D = part[1]
+		for s in (part[2] as PackedInt32Array):
 			for v in (mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
 				var p := xf * v
 				var r := Vector2(p.x, p.z).length()
@@ -248,6 +274,8 @@ static func body_profile(torso: Node3D) -> PackedFloat32Array:
 			var hi := prof[k + SECTORS]
 			if prof[k] < 0.5 * minf(lo, hi):
 				prof[k] = 0.5 * (lo + hi)
+	if known:
+		GeoCache.store(key, prof, prof.size() * 4)
 	return prof
 
 

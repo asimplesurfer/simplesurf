@@ -60,6 +60,9 @@ const SUB_ROWS := [
 ]
 ## Paso de las barras (el cuerpo).
 const SLIDER_STEP := 0.1
+## Lo más que espera el surfista grande para ponerse al día mientras el
+## jugador sigue pasando opciones (ms).
+const AVATAR_WAIT_MS := 220
 ## Columnas de la grilla de surfistas.
 const GRID_COLS := 4
 ## Margen del panel y ancho de la vista 3D cuando va al costado.
@@ -169,6 +172,15 @@ var _scroll_to: Control
 var _scroll_at: int = 0
 ## Tiempo que queda del aviso "copiado".
 var _copied_time: float = 0.0
+## Hay que rearmar lo que muestra el panel (ver refresh).
+var _refresh_due: bool = false
+## El surfista grande quedó viejo: cuadro del último cambio (-1 = está al
+## día) y desde cuándo espera (ms).
+var _stale_frame: int = -1
+var _stale_since: int = 0
+## Cuántas veces se rearmó el surfista grande y el contenido (para tests).
+var avatar_builds: int = 0
+var content_builds: int = 0
 
 
 func _ready() -> void:
@@ -458,12 +470,25 @@ func _find_look() -> int:
 	return 0
 
 
+## Cambió el personaje. Lo que se lee (cursor, nombres, valores) se pone al
+## día en este cuadro; el surfista grande, que es lo que más tarda, en el
+## siguiente. Si el jugador sigue tocando en cada cuadro, se rearma una sola
+## vez cuando afloja (o cada AVATAR_WAIT_MS, para que no quede clavado).
 func _changed() -> void:
+	if _stale_frame < 0:
+		_stale_since = Time.get_ticks_msec()
+	_stale_frame = Engine.get_process_frames()
+	refresh()
+
+
+## Rearma el surfista grande y su tabla con el personaje de ahora.
+func _update_avatar() -> void:
+	_stale_frame = -1
+	avatar_builds += 1
 	_avatar.data = data()
 	_avatar.rebuild()
 	_rebuild_board()
 	_pop = 1.0
-	refresh()
 
 
 func _sfx(sfx_name: String, volume_db: float, pitch: float) -> void:
@@ -567,7 +592,7 @@ func _build() -> void:
 	resized.connect(_place_bg)
 	_content_wrap.resized.connect(_place_bg)
 	_place_bg.call_deferred()
-	refresh()
+	refresh_now()
 
 
 ## El fondo del panel: todo, o (con un solo jugador) solo lo de la derecha.
@@ -644,10 +669,20 @@ func _gui_input(ev: InputEvent) -> void:
 
 # ---------------------------------------------------------------- contenido
 
-## Rearma lo que muestra el panel según en qué está el jugador.
+## Pide rearmar lo que muestra el panel. Se hace una sola vez por cuadro (en
+## _process), aunque en ese cuadro hayan llegado varios toques.
 func refresh() -> void:
+	_refresh_due = true
+	if thumbs:
+		thumbs.hold()
+
+
+## Rearma ya lo que muestra el panel según en qué está el jugador.
+func refresh_now() -> void:
+	_refresh_due = false
 	if _content == null:
 		return
+	content_builds += 1
 	_focus_node = null
 	_focus_labels = []
 	_focus_icons = []
@@ -1167,6 +1202,12 @@ func _process(delta: float) -> void:
 		_copied_time -= delta
 		if _copied_time <= 0.0:
 			refresh()
+	if _refresh_due:
+		refresh_now()
+	if _stale_frame >= 0:
+		var waited := Time.get_ticks_msec() - _stale_since
+		if Engine.get_process_frames() > _stale_frame or waited > AVATAR_WAIT_MS:
+			_update_avatar()
 	_move_board(delta)
 	_move_camera(delta)
 

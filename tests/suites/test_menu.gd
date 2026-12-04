@@ -125,6 +125,30 @@ func _test_menu() -> void:
 		"y al volver, su surfista sigue como estaba"
 	)
 
+	# Varios toques en el mismo cuadro: lo elegido cambia al instante, y el
+	# panel y el surfista grande se rearman una sola vez (el surfista, en el
+	# cuadro siguiente).
+	await process_frame
+	await process_frame
+	var panels := c1.content_builds
+	var surfers := c1.avatar_builds
+	for i in 3:
+		c1.move(Vector2i(1, 0))
+	_check(c1.look == 3 and c1.data().to_dict() == c1.look_data(3).to_dict(), "lo elegido cambia en el momento")
+	_check(c1.avatar_builds == surfers, "el surfista grande no frena el toque")
+	await process_frame
+	await process_frame
+	_check(
+		c1.content_builds == panels + 1 and c1.avatar_builds == surfers + 1,
+		"tres toques seguidos rearman el panel y el surfista una sola vez (%d y %d)" % [c1.content_builds - panels, c1.avatar_builds - surfers]
+	)
+	_check(c1._avatar.data.to_dict() == c1.look_data(3).to_dict(), "y el surfista grande queda con lo último elegido")
+	for i in 3:
+		c1.move(Vector2i(-1, 0))
+	await process_frame
+	await process_frame
+	_check(c1.look == 0 and c1.data().to_dict() == own, "de vuelta en el suyo")
+
 	# ESPACIO baja a ¡LISTO!; al lado está PERSONALIZAR, que abre el creador.
 	await _key(KEY_SPACE)
 	_check(c1.zone == PlayerCard.Zone.BUTTONS and c1.button == 1, "ESPACIO en la grilla va al botón ¡LISTO!")

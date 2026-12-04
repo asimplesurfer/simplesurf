@@ -1,5 +1,7 @@
 extends "res://tests/test_base.gd"
-## Personajes: piezas, accesorios y contorno parejo.
+## Personajes: piezas, accesorios, contorno parejo y piezas guardadas.
+
+const AvatarDump := preload("res://tests/avatar_dump.gd")
 
 
 func run() -> void:
@@ -7,6 +9,8 @@ func run() -> void:
 	_test_outline_width()
 	_test_customization()
 	_test_hair_models()
+	_test_geo_cache()
+	_test_photo_keys()
 
 
 func _test_avatar() -> void:
@@ -369,6 +373,109 @@ func _test_hair_models() -> void:
 					out = false
 			av.free()
 	_check(out, "con gorra, pañuelo, gorro o tiburón, el rodete y la cola no salen por arriba")
+
+
+## Piezas guardadas (GeoCache): armar un surfista con las piezas ya calculadas
+## da exactamente lo mismo que armarlo desde cero, y lo que ya se calculó no se
+## vuelve a calcular (ni al rearmar el mismo, ni para otro igual, ni lo que no
+## cambió al tocar una sola cosa).
+func _test_geo_cache() -> void:
+	print("Piezas guardadas:")
+	# Los armados, los de cada jugador y unos al azar (siempre los mismos).
+	var sample := AvatarDump.sample(8, false)
+	var av := Avatar.new()
+	av.data = sample[0]
+	root.add_child(av)
+	GeoCache.clear()
+	GeoCache.enabled = false
+	var scratch: Array[String] = []
+	for c in sample:
+		av.data = c
+		av.rebuild()
+		scratch.append(AvatarDump.digest(av))
+	_check(GeoCache.stats().pieces == 0 and GeoCache.stats().meshes == 0, "apagada, no guarda nada")
+	GeoCache.enabled = true
+	var different: Array[int] = []
+	var second_pass := 0
+	for turn in 2:
+		var before := GeoCache.misses
+		for i in sample.size():
+			av.data = sample[i]
+			av.rebuild()
+			if AvatarDump.digest(av) != scratch[i] and not different.has(i):
+				different.append(i)
+		second_pass = GeoCache.misses - before
+	_check(
+		different.is_empty(),
+		"con piezas guardadas cada surfista sale idéntico al armado desde cero (%d surfistas) %s" % [sample.size(), str(different)]
+	)
+	_check(second_pass == 0, "la segunda vez no se calcula ninguna pieza (%d)" % second_pass)
+	# Otro surfista igual (otro jugador, una foto del menú) usa las mismas piezas.
+	var misses := GeoCache.misses
+	var twin := Avatar.new()
+	twin.data = sample[sample.size() - 1]
+	root.add_child(twin)
+	_check(GeoCache.misses == misses, "otro surfista igual no calcula nada")
+	_check(AvatarDump.digest(twin) == scratch[scratch.size() - 1], "y sale idéntico")
+	# Al cambiar solo los ojos, el cuerpo y el pelo son los de recién.
+	var data := CharacterData.new()
+	data.apply_preset(1)
+	av.data = data
+	av.rebuild()
+	misses = GeoCache.misses
+	var hits := GeoCache.hits
+	data.step_option("eyes", 1)
+	av.rebuild()
+	_check(
+		GeoCache.misses - misses <= 2 and GeoCache.hits - hits >= 10,
+		"cambiar los ojos solo vuelve a calcular la cara (%d cuentas, %d guardadas)" % [GeoCache.misses - misses, GeoCache.hits - hits]
+	)
+	var size: int = GeoCache.stats().bytes
+	_check(size > 0 and size <= GeoCache.MAX_BYTES, "lo guardado no pasa del tope de memoria (%.1f MB)" % (size / 1048576.0))
+	av.queue_free()
+	twin.queue_free()
+
+
+## Las fotos del menú se guardan según lo que muestran: lo que la foto del
+## surfista deja afuera (la tabla) no puede cambiar cómo se arma.
+func _test_photo_keys() -> void:
+	print("Fotos del menú:")
+	var head := ThumbRenderer.Frame.HEAD
+	var board := ThumbRenderer.Frame.BOARD
+	var base := CharacterData.new()
+	base.apply_preset(3)
+	var av := Avatar.new()
+	av.data = base
+	root.add_child(av)
+	var digest := AvatarDump.digest(av)
+	var key := ThumbRenderer._key(base, head)
+	var changed: Array[String] = []
+	var rekeyed: Array[String] = []
+	var tried := 0
+	for field: String in ThumbRenderer.UNSEEN:
+		var values: Array = [0.0, 1.0]
+		if CharacterData.FIELDS.has(field):
+			values = range((CharacterData.FIELDS[field][1] as Array).size())
+		for v: Variant in values:
+			var c := CharacterData.from_dict(base.to_dict())
+			c.set(CharacterData.FIELDS[field][0] if CharacterData.FIELDS.has(field) else CharacterData.SLIDERS[field], v)
+			av.data = c
+			av.rebuild()
+			tried += 1
+			if AvatarDump.digest(av) != digest and not changed.has(field):
+				changed.append(field)
+			if ThumbRenderer._key(c, head) != key and not rekeyed.has(field):
+				rekeyed.append(field)
+	_check(changed.is_empty(), "lo que la foto del surfista no mira no cambia al surfista (%d variantes) %s" % [tried, str(changed)])
+	_check(rekeyed.is_empty(), "y la foto sirve igual aunque eso cambie %s" % str(rekeyed))
+	var other := CharacterData.from_dict(base.to_dict())
+	other.step_option("eyes", 1)
+	_check(ThumbRenderer._key(other, head) != key, "con otros ojos es otra foto")
+	_check(ThumbRenderer._key(base, ThumbRenderer.Frame.FACE) != key, "y con otro encuadre también")
+	_check(ThumbRenderer._key(other, board) == ThumbRenderer._key(base, board), "la foto de la tabla no depende del surfista")
+	other.step_option("board_design", 1)
+	_check(ThumbRenderer._key(other, board) != ThumbRenderer._key(base, board), "y cambia con el diseño de la tabla")
+	av.queue_free()
 
 
 func _hair_avatar(cfg: Dictionary) -> Avatar:
