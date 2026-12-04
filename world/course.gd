@@ -235,6 +235,12 @@ func _apply_to_rider(rider: Rider) -> void:
 	if not hazards_enabled:
 		return
 
+	# En el agua (caído, subiéndose o acostado en la tabla) no se choca: las
+	# rocas y los arcos son sólidos, no se los atraviesa (resbala por el borde).
+	if _down_in_water(rider):
+		_keep_out_of_obstacles(rider)
+		return
+
 	for rock in rocks:
 		# Las que esconde un tubo no están.
 		if rock.visible and not rider.is_fallen() and rock.is_hitting(rider, _water):
@@ -247,7 +253,7 @@ func _apply_to_rider(rider: Rider) -> void:
 	for ring in rings:
 		if ring.visible and not rider.is_fallen() and ring.is_hitting(rider):
 			var at := aim_for(rider, rider.position)
-			_crash(rider, _safe_position_past(ring, rider), at)
+			_crash(rider, _safe_position_past(ring, rider, at), at)
 			return
 
 	if not rider.is_fallen():
@@ -532,14 +538,37 @@ func calm_zones() -> Array[Vector4]:
 	return out
 
 
-## Después de chocar un arco: pasando el arco (en el sentido de la carrera), en
-## el mismo costado. Así, al levantarse, ya lo dejó atrás y no lo vuelve a chocar.
-func _safe_position_past(ring: NitroRing, rider: Rider) -> Vector3:
-	var f := -ring.global_transform.basis.z
-	var fwd := Vector2(f.x, f.z).normalized()
+## Después de chocar un arco: pasando el arco hacia donde va el Rider en la
+## carrera (`at`, ver aim_for), en el mismo costado. Así, al levantarse, ya lo
+## dejó atrás y no lo vuelve a chocar. No sirve hacia donde mira el arco: en una
+## pista de ida y vuelta se lo pasa en los dos sentidos.
+func _safe_position_past(ring: NitroRing, rider: Rider, at: Vector4) -> Vector3:
+	var fwd := aim_dir(at)
 	var rel := Vector2(rider.position.x - ring.position.x, rider.position.z - ring.position.z)
 	var move := ring.solid_half_depth() + 2.0 - rel.dot(fwd)
 	return Vector3(rider.position.x + fwd.x * move, rider.position.y, rider.position.z + fwd.y * move)
+
+
+## Caído o acostado en la tabla (subiéndose, remando): no se choca, pero
+## tampoco atraviesa nada.
+static func _down_in_water(rider: Rider) -> bool:
+	return rider.is_fallen() or rider.state_machine.current_name == &"paddling"
+
+
+## Si quedó adentro de una roca o de lo sólido de un arco, lo saca al punto
+## libre más cercano: contra el borde. Como se mueve hacia adelante y lo saca
+## cada vez, resbala por el costado (puede rodearlo).
+func _keep_out_of_obstacles(rider: Rider) -> void:
+	for rock in rocks:
+		if rock.visible and rock.is_hitting(rider, _water):
+			var out := rock.edge_position_for(rider)
+			rider.position.x = out.x
+			rider.position.z = out.z
+	for ring in rings:
+		if ring.visible and ring.is_hitting(rider):
+			var out := ring.free_position_near(rider.position)
+			rider.position.x = out.x
+			rider.position.z = out.z
 
 
 ## Zona sin obstáculos alrededor de la salida.

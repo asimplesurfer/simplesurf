@@ -197,7 +197,20 @@ func _mash(delta: float, input: RiderInput) -> RiderInput:
 	if _mash_timer <= 0.0:
 		_mash_timer = 1.0 / _mash_rate
 		input.mash_presses = 1
+	_paddle_on(input)
 	return input
+
+
+## Caído: se sube a la tabla y rema hacia donde va la carrera (así sale solo de
+## atrás de una roca o un arco en vez de quedarse pegado).
+func _paddle_on(input: RiderInput) -> void:
+	var go := course.aim_dir(course.aim_for(rider, rider.position))
+	var fwd := rider.forward()
+	var side := rider.right()
+	var ahead := fwd.x * go.x + fwd.z * go.y
+	var right := side.x * go.x + side.z * go.y
+	input.steer = clampf(right * 2.0, -1.0, 1.0) if ahead > 0.0 else (1.0 if right >= 0.0 else -1.0)
+	input.paddle = 1.0
 
 
 # --- Ola tubo ---------------------------------------------------------------
