@@ -210,6 +210,16 @@ func _test_customization() -> void:
 	_check(grandpa.option_name("hair") == "Científico" and grandpa.option_name("hat") == "Bombín"
 		and grandpa.option_name("glasses") == "Culo de botella"
 		and grandpa.option_name("board_design") == "Remendada", "estilo Abuelo: científico, bombín, culo de botella y tabla remendada")
+	var brunette := CharacterData.new()
+	brunette.apply_preset(CharacterData.PRESET_NAMES.find("Morocha"))
+	_check(brunette.option_name("hair") == "Raya al costado" and brunette.option_name("hair_color") == "Negro"
+		and brunette.option_name("skin") == "Morena" and brunette.option_name("top") == "Bikini"
+		and brunette.option_name("extra") == "Pecas", "estilo Morocha: raya al costado negra, piel morena, bikini y pecas")
+	var brunette_av := Avatar.new()
+	brunette_av.data = brunette
+	root.add_child(brunette_av)
+	_check(brunette_av.find_child("HairModel", true, false) != null, "la Morocha se arma con su pelo de Blender")
+	brunette_av.free()
 	# Gordito: cuerpo de huevo (una panza redonda que rebota), solo con panza.
 	for w in [0.5, 1.0]:
 		var chubby := Avatar.new()
