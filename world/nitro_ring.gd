@@ -15,6 +15,10 @@ extends Node3D
 @export var show_label: bool = false
 
 const COLOR := Color(0.25, 0.9, 1.0)
+## Para sacar del arco al que está en el agua: hasta dónde busca un lugar libre
+## (m) y en cuántas direcciones.
+const FREE_SEARCH := 4.0
+const FREE_DIRECTIONS := 16
 
 var _ring: MeshInstance3D
 var look: RingLook
@@ -80,6 +84,23 @@ func catch_radius() -> float:
 ## techo, no el centro).
 func is_hitting(rider: Rider) -> bool:
 	return look != null and look.is_hitting(rider)
+
+
+## El punto más cercano a `at` (en el plano, a su altura) donde un cuerpo no
+## choca nada del arco. Para el que está en el agua: queda contra el borde.
+func free_position_near(at: Vector3) -> Vector3:
+	if look == null or not look.is_hitting_at(at):
+		return at
+	var step := 0.1
+	var dist := step
+	while dist <= FREE_SEARCH:
+		for k in FREE_DIRECTIONS:
+			var a := TAU * k / FREE_DIRECTIONS
+			var p := at + Vector3(cos(a), 0.0, sin(a)) * dist
+			if not look.is_hitting_at(p):
+				return p
+		dist += step
+	return at
 
 
 ## Hasta dónde llega lo que se choca (m desde el centro; 0 si no se choca): a

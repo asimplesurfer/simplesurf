@@ -305,9 +305,13 @@ func is_solid() -> bool:
 
 ## true si el surfista choca algo (no el centro por donde se pasa).
 func is_hitting(rider: Rider) -> bool:
+	return is_hitting_at(rider.global_position)
+
+
+## true si un cuerpo parado en `at` (al nivel de sus pies) choca algo.
+func is_hitting_at(at: Vector3) -> bool:
 	if _solids.is_empty():
 		return false
-	var at := rider.global_position
 	var flat := Vector2(at.x - global_position.x, at.z - global_position.z)
 	if flat.length() > maxf(solid_half_width, solid_half_depth) + 1.0:
 		return false
