@@ -75,6 +75,9 @@ var _egg_radii := Vector3.ZERO
 var _shirt: bool = false
 var _hair_rot := Vector3.ZERO
 var _hair_vel := Vector3.ZERO
+## Pelo modelado con Blender (ver HairModels), si tiene: se le pasa cada
+## cuadro cómo están el pecho y el resorte del pelo.
+var _hair_model: MeshInstance3D
 var _neck_rot := Vector3.ZERO
 var _neck_vel := Vector3.ZERO
 var _prev_head := Vector3.ZERO
@@ -147,6 +150,7 @@ func build(parent: Node3D, data: CharacterData, features: AvatarFeatures) -> voi
 	var neck := Vector2(chest_node.scale.x, chest_node.scale.z) if chest_node else Vector2.ONE
 	neck = _neck_over_belly(neck)
 	features.build_chest(chest_group, data, CHEST_RADII, neck, _shoulder_k, _neck_shift_z())
+	_hair_model = features.build_hair_model(head_group, data)
 	# Rastas: las tiras se mueven poco y nunca hacia la cabeza (solo para atrás).
 	_dreads = data.get_option("hair") == AvatarFeatures.DREADS
 	_setup_legs()
@@ -197,6 +201,19 @@ func animate(state: Dictionary, delta: float, snap: bool = false) -> void:
 		node.transform = Transform3D(Basis.from_euler(pp.rot) * base.basis, base.origin + pp.pos)
 	_solve_legs()
 	_secondary(state, dt, snap)
+	_move_hair_model()
+
+
+## Pelo de Blender: lo de abajo sigue al pecho (lo que se movió el pecho
+## respecto de la cabeza desde la pose de reposo) y las puntas se balancean.
+func _move_hair_model() -> void:
+	if _hair_model == null or not _nodes.has("Torso"):
+		return
+	var head_node := _nodes["Head"] as Node3D
+	var torso := _nodes["Torso"] as Node3D
+	var body: Transform3D = head_node.transform.affine_inverse() * torso.transform \
+		* (_base_xf["Torso"] as Transform3D).affine_inverse() * (_base_xf["Head"] as Transform3D)
+	HairModels.update(_hair_model, body, Vector2(_hair_rot.x, _hair_rot.z), HAIR_PIVOT)
 
 
 ## Piernas: con la cadera y el pie donde los pone la pose, se calcula dónde
@@ -308,6 +325,11 @@ func _secondary(state: Dictionary, dt: float, snap: bool) -> void:
 	if _dreads:
 		_hair_rot.x = clampf(_hair_rot.x, -0.02, 0.5)
 		_hair_rot.z = clampf(_hair_rot.z, -0.07, 0.07)
+	if _hair_model:
+		# Pelo de Blender: las puntas van para atrás (para adelante se meterían
+		# en la espalda) y poco de costado.
+		_hair_rot.x = clampf(_hair_rot.x, 0.0, 0.4)
+		_hair_rot.z = clampf(_hair_rot.z, -0.12, 0.12)
 	hair_rig.basis = Basis.from_euler(_hair_rot)
 	var tb: Basis = (necklace_rig.get_parent() as Node3D).global_transform.basis.orthonormalized().inverse()
 	var cv_local := tb * cv

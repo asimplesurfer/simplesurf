@@ -9,3 +9,7 @@ screens/
 # Scripts temporales de medición
 tests/_*_tmp.gd
 tests/_*_tmp.gd.uid
+
+# Cráneo y cuerpo del personaje en OBJ (los saca tools/models/hair.py)
+tools/models/hair_parts/ref/*.obj
+__pycache__/
