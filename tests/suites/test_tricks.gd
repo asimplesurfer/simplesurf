@@ -95,7 +95,7 @@ func _test_match() -> void:
 	# Cuenta regresiva: quieto y el reloj no corre.
 	_check(session.state == TrickAttack.State.COUNTDOWN and r.controls_locked, "arranca con cuenta regresiva")
 	await _wait(0.5)
-	_check(hud._center_label.visible and hud._center_label.text == "3", "se ve la cuenta regresiva (%s)" % hud._center_label.text)
+	_check(hud._countdown_label.visible and hud._countdown_label.text == "3", "se ve la cuenta regresiva (%s)" % hud._countdown_label.text)
 	await _wait(0.5)
 	_check(is_equal_approx(session.time_left, 6.0), "durante la cuenta el reloj no corre")
 	await _wait(2.3)
