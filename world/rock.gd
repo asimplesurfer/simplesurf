@@ -35,6 +35,16 @@ func is_covered(water: Water) -> bool:
 	return water != null and water.height_at(position.x, position.z) > position.y + height * HIDDEN_AT
 
 
+## Justo afuera de la roca (contra el borde, donde deja de chocarla), del lado
+## del Rider. Para el que está en el agua: no la atraviesa.
+func edge_position_for(rider: Rider) -> Vector3:
+	var dir := Vector2(rider.position.x - position.x, rider.position.z - position.z)
+	if dir.length() < 0.01:
+		dir = Vector2.RIGHT
+	dir = dir.normalized() * (radius + 0.46)
+	return Vector3(position.x + dir.x, rider.position.y, position.z + dir.y)
+
+
 ## Lugar fuera de la roca en la dirección del Rider.
 func safe_position_for(rider: Rider) -> Vector3:
 	var dir := Vector2(rider.position.x - position.x, rider.position.z - position.z)

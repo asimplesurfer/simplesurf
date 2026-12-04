@@ -51,6 +51,8 @@ const BUTTON_ROLES := {
 	"a": ["bottom"],
 	"b": ["right"],
 	"drift": ["left", "rb"],
+	# Caído: cualquiera de los cuatro de la derecha llena la barra para levantarse.
+	"mash": ["bottom", "right", "left", "top"],
 	"look_back": ["lt"],
 	"start": ["start"],
 	"select": ["select"],
@@ -70,6 +72,7 @@ const KEYBOARD_KEYS := {
 	"a": [KEY_SPACE, KEY_J],
 	"drift": [KEY_S, KEY_DOWN],
 	"b": [KEY_E],
+	"mash": [KEY_SPACE, KEY_J, KEY_E],
 	"look_back": [KEY_Q],
 	"waves_up": [KEY_X],
 	"waves_down": [KEY_Z],
