@@ -14,7 +14,8 @@ fs.mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+// Pantalla chica: el CI dibuja por software y tarda según los píxeles.
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 
 const problems = [];
 page.on('console', (msg) => {
@@ -91,7 +92,7 @@ await page.waitForSelector('canvas');
 // Esperar a que cargue el motor y arranque el menú. Si ya arrancó la demo
 // (10 s sin tocar nada), el clic vuelve al menú.
 await sleep(12000);
-await page.mouse.click(480, 270);
+await page.mouse.click(320, 180);
 await sleep(2500);
 // Título: si el clic cayó en JUGAR, ESC vuelve al botón. ESPACIO: JUGAR ->
 // cuántos juegan (1) -> tarjetas.
@@ -161,10 +162,6 @@ await sleep(2000);
 
 await sleep(3000);
 await frames('8_olas');
-await sleep(1500);
-await frames('8b_olas');
-await sleep(1500);
-await frames('8c_olas');
 
 // Efecto de atravesar una ola (F8 lo dispara), en cámara lenta (F7) para verlo.
 await tap('F7');
