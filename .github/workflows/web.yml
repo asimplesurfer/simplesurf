@@ -4,8 +4,12 @@
 # Al mergear en main corren dos trabajos a la vez:
 # - publish: chequea que todos los scripts compilen (si no, NO publica y queda la
 #   versión anterior), arma el juego y lo publica. Tarda un par de minutos.
-# - tests: tests del juego + prueba en navegador. No frenan la publicación: si
-#   fallan, se corrige con un cambio aparte.
+# - tests: los tests del juego, en tres partes a la vez (cada una en su
+#   máquina; las partes están en tests/run_tests.gd).
+# - navegador: el editor de mapas, la física con distintos FPS, el agua y la
+#   prueba en navegador.
+# Ninguno de los dos frena la publicación: si fallan, se corrige con un cambio
+# aparte.
 # La medición de rendimiento se corre a mano (Actions > Run workflow > perf).
 name: Web build
 
@@ -104,9 +108,14 @@ jobs:
         uses: actions/deploy-pages@v4
 
   tests:
+    name: tests (parte ${{ matrix.parte }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
     concurrency:
-      group: tests-${{ github.ref }}
+      group: tests-${{ github.ref }}-${{ matrix.parte }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
@@ -114,17 +123,25 @@ jobs:
 
       - name: Tests
         run: |
-          timeout 900 godot --headless --path . --fixed-fps 60 --script res://tests/run_tests.gd 2>&1 | tee tests.log
+          timeout 900 godot --headless --path . --fixed-fps 60 --script res://tests/run_tests.gd -- parte${{ matrix.parte }} 2>&1 | tee tests.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Compile Error" tests.log import.log; then
             echo "::error::Hay errores de scripts (ver arriba)"
             exit 1
           fi
           grep -q "TESTS OK" tests.log
 
+  navegador:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: navegador-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-godot
+
       # El editor de mapas toma las piezas del código del juego (constante
       # EDITOR de cada world/pieces/*.gd): acá se ve que se sigue armando.
       - name: El editor de mapas se arma con las piezas del juego
-        if: always()
         run: |
           python3 tools/map_editor/build.py
           python3 -c "import re; s = open('tools/map_editor/editor.html').read(); open('editor.js', 'w').write('\n'.join(re.findall(r'<script(?:[^>]*)>(.*?)</script>', s, re.S)))"
