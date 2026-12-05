@@ -1,42 +1,39 @@
 class_name TrackMinimap
 extends Control
-## Minimapa de la pista como una maqueta: el mapa visto inclinado, con un
-## alfiler por corredor (el de este jugador, amarillo y más alto). Por ahora
-## hay 10 estilos de maqueta para probar en carrera: la J pasa al siguiente
-## (ver STYLES). Se ven solo las islas que están al lado de la pista (las
-## lejanas son decoración del fondo). Con puntos de control, el próximo de
-## este jugador va marcado grande (una raya que cruza la pista, del color de
-## su luz) y el que le sigue, más tenue.
+## Minimapa de carrera que gira con vos: tu rumbo real queda para arriba (si
+## vas derecho, la pista sale derecha hacia arriba) y vos sos una flecha
+## amarilla quieta abajo al centro. La vista es plana (o con inclinación
+## lineal): nada de perspectiva que curve las rectas.
 ##
-## El agua de la maqueta sale de los colores del agua del juego (WaterPalette,
+## Por ahora hay 10 estilos minimalistas para probar en carrera: la J pasa al
+## siguiente (ver STYLES). Se marcan los próximos controles (el que viene,
+## fuerte; el que sigue, tenue), la meta a cuadros y los rivales como puntos
+## de su color.
+##
+## El agua del minimapa sale de los colores del agua del juego (WaterPalette,
 ## leídos del material del agua): cambia sola con la hora, la tormenta o el
 ## río, y si se cambia la base del agua (ver water_colors).
 ##
 ## La pone la HUD arriba a la izquierda. Sin pista (el modo libre en mar
 ## abierto) no se ve.
 
-enum Style { CLASSIC, DIAMOND, PLATE, TRACK_ONLY, TANK, CORK, FLAGS, BOARDS, FOLLOW, ISLAND }
+enum Style { GLASS, RING, LOOSE, RADAR, ROAD, STRIP, MODEL, STRETCH, THREADS, DROP }
 ## Nombre de cada estilo (en el orden de Style): se muestra al cambiar con la J.
 const STYLES: Array[String] = [
-	"Clásica", "Rombo", "Plato redondo", "Solo la pista", "Pecera",
-	"Corcho y chinches", "Banderitas con el puesto", "Tablas clavadas", "Gira con vos", "Isla flotante",
+	"Vidrio", "Aro", "Suelta", "Radar", "Camino",
+	"Tira", "Maqueta mini", "Tramo", "Dos hilos", "Gota",
 ]
 ## El estilo elegido (se recuerda entre carreras).
-static var style: int = Style.CLASSIC
+static var style: int = Style.GLASS
 static var _switched_frame: int = -1
 
 const INK := Color(0.05, 0.13, 0.2)
 const SAND := Color(0.94, 0.86, 0.62)
-const SAND_SIDE := Color(0.7, 0.58, 0.3)
-const STEEL := Color(0.84, 0.88, 0.9)
-const CORK := Color(0.78, 0.61, 0.38)
-const CORK_SIDE := Color(0.56, 0.39, 0.19)
-const ROCK := Color(0.54, 0.42, 0.27)
-const ROCK_LINE := Color(0.42, 0.31, 0.19)
-const BUOY_RED := Color(1.0, 0.32, 0.3)
-const SHADOW := Color(0.0, 0.0, 0.0, 0.25)
+## Tamaño máximo (px) que puede ocupar un estilo.
+const MAX_SIZE := Vector2(220.0, 230.0)
+const COMPACT := 2.0 / 3.0
 
-## El agua de la maqueta, a partir de los colores del agua del juego: lo
+## El agua del minimapa, a partir de los colores del agua del juego: lo
 ## lejano es el agua que levanta la tabla (spray_color, la más clara); lo
 ## cercano, el agua poco profunda (shallow_color) aclarada; el costado, un
 ## poco más oscuro.
@@ -46,68 +43,60 @@ const WATER_SIDE_GAIN := 1.2
 ## cambia de a poco.
 const WATER_REFRESH := 0.5
 
-## Puntos de control: largo (m del mapa: el ancho de la pista) y grosor (px)
-## de la raya del próximo, y cuánto se ve el que le sigue.
-const GATE_WIDTH := 5.0
+## Qué tan rápido acompaña el giro (por segundo): alcanza al rumbo enseguida
+## pero sin vibrar.
+const TURN_SPEED := 6.0
+## Grosor de la raya del próximo control (px) y cuánto se ve el que le sigue.
+const GATE_WIDTH := 4.0
 const GATE_AFTER_ALPHA := 0.45
-## Islas: se dibujan las que pasan a menos de esto (m) del borde de la pista.
-const LAND_NEAR := 25.0
-## Margen del mapa alrededor de la pista (m).
-const MARGIN := 34.0
-## Lugar arriba de la maqueta para los alfileres de atrás (px).
-const TOP := 28.0
-## Tamaño (px) que puede ocupar: normal y en la pantalla en 4 (compact).
-const MAX_SIZE := Vector2(270.0, 230.0)
-const COMPACT := 2.0 / 3.0
-## Gira con vos: cuánto se ve alrededor (m: a los costados, adelante y atrás) y
-## cuánto más adelante se mira para girar la maqueta.
-const FOLLOW_SIDE := 150.0
-const FOLLOW_AHEAD := 240.0
-const FOLLOW_BEHIND := 60.0
-const FOLLOW_LOOK := 100.0
 
 ## La HUD que lo tiene (de ahí salen el jugador y la partida).
 var hud: Hud
 ## Vista chica (pantalla en 4).
 var compact: bool = false
 var _course: Course
-## La pista (y los ramales), en metros del mapa (x, z).
+## La pista (y los ramales), en metros del mundo (x, z). La primera es la
+## vuelta principal, cerrada.
 var _lines: Array[PackedVector2Array] = []
-## Las islas cerca de la pista: [figura (m), es agujero (agua adentro de una tierra)].
-var _lands: Array = []
-## El rectángulo del mapa (la pista con un margen), en metros.
-var _world := Rect2()
+## Los dos bordes reales de la vuelta principal (a lo ancho de la pista).
+var _edges: Array[PackedVector2Array] = []
 var _finish := Vector2.ZERO
 var _finish_dir := Vector2.RIGHT
 var _half_width: float = 20.0
-## Colores del agua de la maqueta (ver water_colors).
+## Colores del minimapa (ver water_colors).
 var _water: Dictionary = water_colors(WaterPalette.colors(WaterPalette.DAY))
 var _water_t: float = 0.0
-## Para qué estilo y tamaño está armado lo que sigue.
+## Para qué estilo y tamaño está armado lo fijo del panel.
 var _built_style: int = -1
 var _built_compact: bool = false
 var _px: float = 1.0
-## Proyección: "trap" (trapecio con perspectiva), "iso" (rombo) o "disc" (plato).
-var _kind: String = "trap"
-var _p := {}
-## Lo que no se mueve, ya proyectado: la base, las islas, la pista.
-var _plate := PackedVector2Array()
-var _plate_lands: Array = []
-var _plate_lines: Array[PackedVector2Array] = []
-var _deco := {}
-## De dónde a dónde (y, px) va el agua de lejos a cerca.
-var _water_top: float = 0.0
-var _water_depth: float = 1.0
-## Gira con vos: hacia dónde mira la maqueta (suavizado).
-var _follow_rot: float = 0.0
-var _follow_ready: bool = false
+## Dónde quedás vos en el panel (px), metros→px, y el aplastado vertical
+## (1 = vista plana; Maqueta mini usa menos, que es lineal y no deforma).
+var _anchor := Vector2.ZERO
+var _scale: float = 0.6
+var _squash: float = 1.0
+## El recorte del panel (vacío = sin recorte) y el desvanecido (radio 0 = no).
+var _clip := PackedVector2Array()
+var _fade_center := Vector2.ZERO
+var _fade_radius: float = 0.0
+## Cómo gira el mapa ahora (suavizado hacia el rumbo del jugador).
+var _rot: float = 0.0
+var _rot_ready: bool = false
+var _cos_r: float = 1.0
+var _sin_r: float = 0.0
+var _me_pos := Vector2.ZERO
+## Cajas del panel (Vidrio y Tira) ya armadas.
+var _fill_box: StyleBoxFlat
+var _edge_box: StyleBoxFlat
+## Gota: la forma del panel.
+var _blob := PackedVector2Array()
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## Los colores de la maqueta para un agua (los colores de WaterPalette: el
+## Los colores del minimapa para un agua (los colores de WaterPalette: el
 ## del día, un clima, el río...). Si cambia la base del agua, cambian solos.
 static func water_colors(palette: Dictionary) -> Dictionary:
 	var shallow: Color = palette.get("shallow_color", WaterPalette.BASE.shallow_color)
@@ -150,6 +139,7 @@ func _process(delta: float) -> void:
 	if _course == null or not is_instance_valid(_course):
 		_course = GameSession.find_in_scene(self, &"course") as Course
 		_lines.clear()
+		_edges.clear()
 		if _course == null or _course.track == null:
 			visible = false
 			return
@@ -164,6 +154,7 @@ func _process(delta: float) -> void:
 		_read_water()
 	if _built_style != style or _built_compact != compact:
 		_build()
+	_update_rotation(delta)
 	queue_redraw()
 
 
@@ -179,10 +170,7 @@ func _read_water() -> void:
 		var v: Variant = mat.get_shader_parameter(k)
 		if v is Color:
 			palette[k] = v
-	var cols := water_colors(palette)
-	if cols != _water:
-		_water = cols
-		_built_style = -1
+	_water = water_colors(palette)
 
 
 # ------------------------------------------------------------ datos del mapa
@@ -202,6 +190,16 @@ func _read_course() -> void:
 			main.append(Vector2(q.x, q.z))
 	if main.size() < 3:
 		return
+	# Los bordes reales, corridos a lo ancho (antes de cerrar la vuelta).
+	for side in [-1.0, 1.0]:
+		var edge := PackedVector2Array()
+		for i in main.size():
+			var a := main[(i - 1 + main.size()) % main.size()]
+			var b := main[(i + 1) % main.size()]
+			var t := (b - a).normalized()
+			edge.append(main[i] + Vector2(-t.y, t.x) * _half_width * side)
+		edge.append(edge[0])
+		_edges.append(edge)
 	main.append(main[0])
 	_lines.append(main)
 	if track is PathTrack:
@@ -211,103 +209,36 @@ func _read_course() -> void:
 				line.append(b.points[i])
 			line.append(b.points[b.points.size() - 1])
 			_lines.append(line)
-	var lo := main[0]
-	var hi := main[0]
-	for line in _lines:
-		for p in line:
-			lo = lo.min(p)
-			hi = hi.max(p)
-	_world = Rect2(lo - Vector2.ONE * MARGIN, hi - lo + Vector2.ONE * MARGIN * 2.0)
 	var f := track.position_at(0.0)
 	var t := track.tangent_at(0.0)
 	_finish = Vector2(f.x, f.z)
 	_finish_dir = Vector2(t.x, t.z).normalized()
-	_read_lands()
 
 
-## Las islas que están al lado de la pista (una tierra con agujeros trae sus
-## bordes; los agujeros, que son agua, se pintan de agua encima).
-func _read_lands() -> void:
-	_lands.clear()
-	var reach := _half_width + LAND_NEAR
-	for g in _course.registered("ground"):
-		var loops: Array = g.outlines() if g.has_method("outlines") else [g.outline()]
-		var simple: Array[PackedVector2Array] = []
-		var near := false
-		for o in loops:
-			var src := o as PackedVector2Array
-			if src.size() < 3:
-				continue
-			var q := PackedVector2Array()
-			for i in range(0, src.size(), maxi(src.size() / 96, 1)):
-				q.append(src[i])
-			simple.append(q)
-			if not near:
-				for p in q:
-					if absf(_course.track.lateral_of(Vector3(p.x, 0.0, p.y))) <= reach:
-						near = true
-						break
-		if not near:
-			continue
-		for i in simple.size():
-			var depth := 0
-			for j in simple.size():
-				if i != j and Geometry2D.is_point_in_polygon(simple[i][0], simple[j]):
-					depth += 1
-			_lands.append([simple[i], depth % 2 == 1, depth])
-	_lands.sort_custom(func(a: Array, b: Array) -> bool: return int(a[2]) < int(b[2]))
+# ------------------------------------------------------------ giro y proyección
 
-
-# ------------------------------------------------------------ proyección
-
-## De metros del mapa a (u, v) de 0 a 1 en el rectángulo del mapa.
-func _uv(p: Vector2) -> Vector2:
-	return (p - _world.position) / _world.size
-
-
-## Un punto del mapa en la pantalla: Vector3(x, y, qué tan cerca: 0 lejos, 1 cerca).
-func _project(p: Vector2) -> Vector3:
-	if style == Style.FOLLOW:
-		return _trap(_follow_uv(p))
-	match _kind:
-		"iso":
-			var a: float = (p.x - _world.position.x)
-			var b: float = (p.y - _world.position.y)
-			var s: float = _p.s
-			return Vector3(_p.ox + (a - b + _world.size.y) * s * 0.866, _p.oy + (a + b) * s * 0.5,
-				(a + b) / (_world.size.x + _world.size.y))
-		"disc":
-			var d: Vector2 = (p - _p.center) / _p.rad
-			var near := (d.y + 1.0) * 0.5
-			return Vector3(_p.cx + d.x * _p.rx * (0.9 + 0.1 * near), _p.cy + d.y * _p.ry, near)
-	return _trap(_uv(p))
-
-
-## (u, v) al trapecio: lo lejano (v = 0) arriba y más angosto.
-func _trap(uv: Vector2) -> Vector3:
-	var k: float = _p.k
-	var vv := uv.y * (1.0 + k) / (1.0 + k * uv.y)
-	var l: float = lerpf(_p.l0, _p.l1, vv)
-	var r: float = lerpf(_p.r0, _p.r1, vv)
-	return Vector3(l + uv.x * (r - l), lerpf(_p.t, _p.b, vv), vv)
-
-
-func _corner(u: float, v: float) -> Vector2:
-	var q := _trap(Vector2(u, v))
-	return Vector2(q.x, q.y)
-
-
-## Gira con vos: (u, v) alrededor del jugador, mirando hacia donde sigue la pista.
-func _follow_uv(p: Vector2) -> Vector2:
+## Gira el mapa para que tu rumbo real quede para arriba (suave, sin vibrar).
+func _update_rotation(delta: float) -> void:
 	var me := _me()
-	var o := Vector2(me.global_position.x, me.global_position.z) if me else _world.get_center()
-	var d := (p - o).rotated(_follow_rot)
-	return Vector2((d.x + FOLLOW_SIDE) / (FOLLOW_SIDE * 2.0), (d.y + FOLLOW_AHEAD) / (FOLLOW_AHEAD + FOLLOW_BEHIND))
+	if me == null:
+		return
+	_me_pos = Vector2(me.global_position.x, me.global_position.z)
+	# Hacia dónde mira el surfista (ver Rider: su frente es -sin/-cos).
+	var fwd := Vector2(-sin(me.heading), -cos(me.heading))
+	var target := -PI * 0.5 - fwd.angle()
+	if not _rot_ready:
+		_rot = target
+		_rot_ready = true
+	_rot = lerp_angle(_rot, target, minf(delta * TURN_SPEED, 1.0))
+	_cos_r = cos(_rot)
+	_sin_r = sin(_rot)
 
 
-func _pt(p: Vector2) -> Vector2:
-	var q := _project(p)
-	return Vector2(q.x, q.y)
+## Un punto del mundo en px del panel (girado; adelante tuyo es arriba).
+func _pt(w: Vector2) -> Vector2:
+	var d := w - _me_pos
+	var l := Vector2(d.x * _cos_r - d.y * _sin_r, d.x * _sin_r + d.y * _cos_r)
+	return _anchor + Vector2(l.x * _scale, l.y * _scale * _squash)
 
 
 func _pts(line: PackedVector2Array) -> PackedVector2Array:
@@ -318,176 +249,99 @@ func _pts(line: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
-## Arma la proyección del estilo, el tamaño del minimapa y lo que no se mueve.
+## Cuánto se ve algo a esa distancia del centro del desvanecido (1 = pleno).
+func _fade(p: Vector2) -> float:
+	if _fade_radius <= 0.0:
+		return 1.0
+	var d := p.distance_to(_fade_center)
+	return clampf(1.0 - (d - _fade_radius * 0.55) / (_fade_radius * 0.45), 0.0, 1.0)
+
+
+## Arma el panel del estilo: tamaño, dónde quedás vos, recorte y desvanecido.
 func _build() -> void:
 	_built_style = style
 	_built_compact = compact
 	_px = COMPACT if compact else 1.0
-	var avail := MAX_SIZE * _px
-	var aspect := _world.size.y / _world.size.x
-	var top := TOP * _px
-	var height := 0.0
+	_squash = 1.0
+	_clip = PackedVector2Array()
+	_fade_radius = 0.0
+	_fill_box = null
+	var size_px: Vector2
 	match style:
-		Style.DIAMOND:
-			var th := 14.0 * _px
-			var s := minf((avail.x - 4.0) / ((_world.size.x + _world.size.y) * 0.866),
-				(avail.y - top - th) / ((_world.size.x + _world.size.y) * 0.5))
-			_kind = "iso"
-			_p = {"s": s, "ox": 2.0, "oy": top, "th": th}
-			height = top + (_world.size.x + _world.size.y) * s * 0.5 + th
-		Style.PLATE:
-			var th := 13.0 * _px
-			var center := _world.get_center()
-			var rad := 0.0
-			for p in _lines[0]:
-				rad = maxf(rad, p.distance_to(center))
-			rad += 22.0
-			var rx := minf(avail.x * 0.5 - 2.0, (avail.y - top - th) / (2.0 * 0.54))
-			_kind = "disc"
-			_p = {"center": center, "rad": rad, "rx": rx, "ry": rx * 0.54, "cx": 2.0 + rx, "cy": top + rx * 0.54, "th": th}
-			height = top + rx * 0.54 * 2.0 + th
-		Style.FOLLOW:
-			height = _layout_trap(avail, (FOLLOW_AHEAD + FOLLOW_BEHIND) / (FOLLOW_SIDE * 2.0), 0.6, 0.8, 0.55, top, 12.0 * _px)
-		Style.TANK:
-			height = _layout_trap(avail, aspect, 0.6, 0.35, 0.7, top, 36.0 * _px)
-		Style.CORK:
-			height = _layout_trap(avail, aspect, 0.62, 0.32, 0.7, top, 9.0 * _px)
-		Style.FLAGS:
-			height = _layout_trap(avail, aspect, 0.6, 0.35, 0.68, top + 12.0 * _px, 12.0 * _px)
-		Style.ISLAND:
-			height = _layout_trap(avail, aspect, 0.6, 0.35, 0.72, top, 64.0 * _px)
-		Style.TRACK_ONLY:
-			height = _layout_trap(avail, aspect, 0.62, 0.35, 0.68, top, 10.0 * _px)
-		_:
-			height = _layout_trap(avail, aspect, 0.62, 0.35, 0.68, top, 12.0 * _px)
-	custom_minimum_size = Vector2(avail.x, ceilf(height))
-	_plate = _plate_shape()
-	var lo := INF
-	var hi := -INF
-	for p in _plate:
-		lo = minf(lo, p.y)
-		hi = maxf(hi, p.y)
-	_water_top = lo
-	_water_depth = maxf(hi - lo, 1.0)
-	_deco = {}
-	if style == Style.CORK:
-		_build_cork()
-	if style == Style.ISLAND:
-		_build_island()
-	if style != Style.FOLLOW:
-		_plate_lines.clear()
-		for line in _lines:
-			_plate_lines.append(_pts(line))
-		_plate_lands = _clip_lands(_land_clip())
+		Style.GLASS:
+			size_px = Vector2(190, 150)
+			_anchor = Vector2(95, 104) * _px
+			_scale = 0.60 * _px
+			_clip = _round_rect_poly(Rect2(Vector2.ZERO, size_px * _px), 16.0 * _px)
+			_make_boxes(16.0, Color(INK, 0.3), Color(1, 1, 1, 0.8))
+		Style.RING:
+			size_px = Vector2(180, 180)
+			_anchor = Vector2(90, 112) * _px
+			_scale = 0.58 * _px
+			_clip = _circle_poly(Vector2(90, 90) * _px, 86.0 * _px)
+		Style.LOOSE:
+			size_px = Vector2(200, 196)
+			_anchor = Vector2(100, 106) * _px
+			_scale = 0.60 * _px
+			_fade_center = Vector2(100, 90) * _px
+			_fade_radius = 104.0 * _px
+		Style.RADAR:
+			size_px = Vector2(176, 176)
+			_anchor = Vector2(88, 112) * _px
+			_scale = 0.55 * _px
+			_clip = _circle_poly(Vector2(88, 88) * _px, 84.0 * _px)
+		Style.ROAD:
+			size_px = Vector2(200, 196)
+			_anchor = Vector2(100, 108) * _px
+			_scale = 0.56 * _px
+			_fade_center = Vector2(100, 92) * _px
+			_fade_radius = 106.0 * _px
+		Style.STRIP:
+			size_px = Vector2(66, 210)
+			_anchor = Vector2(33, 171) * _px
+			_scale = 0.72 * _px
+			_clip = _round_rect_poly(Rect2(Vector2.ZERO, size_px * _px), 14.0 * _px)
+			_make_boxes(14.0, Color(INK, 0.3), Color(1, 1, 1, 0.8))
+		Style.MODEL:
+			size_px = Vector2(180, 138)
+			_anchor = Vector2(90, 84) * _px
+			_scale = 0.62 * _px
+			_squash = 0.6
+			_clip = _round_rect_poly(Rect2(Vector2.ZERO, Vector2(180, 128) * _px), 14.0 * _px)
+		Style.STRETCH:
+			size_px = Vector2(200, 196)
+			_anchor = Vector2(100, 108) * _px
+			_scale = 0.62 * _px
+			_fade_center = Vector2(100, 92) * _px
+			_fade_radius = 110.0 * _px
+		Style.THREADS:
+			size_px = Vector2(200, 196)
+			_anchor = Vector2(100, 106) * _px
+			_scale = 0.58 * _px
+			_fade_center = Vector2(100, 90) * _px
+			_fade_radius = 104.0 * _px
+		Style.DROP:
+			size_px = Vector2(196, 180)
+			_anchor = Vector2(98, 110) * _px
+			_scale = 0.56 * _px
+			_blob = PackedVector2Array()
+			for i in 48:
+				var t := i / 48.0 * TAU
+				var n := 1.0 + 0.045 * sin(t * 4.0) + 0.03 * cos(t * 7.0)
+				_blob.append(Vector2(98, 86) * _px + Vector2(cos(t) * 96.0 * n, sin(t) * 82.0 * n) * _px)
+			_clip = _blob
+	custom_minimum_size = size_px * _px
 
 
-## Trapecio con la proporción del mapa: ancho de cerca, inclinación (`tilt`),
-## perspectiva (`k`) y cuánto se achica lo lejano. Devuelve el alto total.
-func _layout_trap(avail: Vector2, aspect: float, tilt: float, k: float, far: float, top: float, below: float) -> float:
-	_kind = "trap"
-	var w := minf(avail.x - 4.0, (avail.y - top - below) / (aspect * tilt))
-	var depth := w * aspect * tilt
-	var cx := 2.0 + w * 0.5
-	_p = {"t": top, "b": top + depth, "l0": cx - w * far * 0.5, "r0": cx + w * far * 0.5,
-		"l1": cx - w * 0.5, "r1": cx + w * 0.5, "k": k, "below": below}
-	return top + depth + below
-
-
-## El borde de arriba de la maqueta (el agua).
-func _plate_shape() -> PackedVector2Array:
-	match _kind:
-		"iso":
-			var c := PackedVector2Array()
-			for uv in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
-				c.append(_pt(_world.position + uv * _world.size))
-			return c
-		"disc":
-			return _ellipse(Vector2(_p.cx, _p.cy), _p.rx, _p.ry, 64)
-	return PackedVector2Array([_corner(0, 0), _corner(1, 0), _corner(1, 1), _corner(0, 1)])
-
-
-## Dónde se recortan las islas (el agua de la maqueta).
-func _land_clip() -> PackedVector2Array:
-	if style == Style.CORK:
-		return _deco.card
-	if style == Style.ISLAND:
-		return _deco.water
-	return _plate
-
-
-## Las islas proyectadas y recortadas a `clip`: [figura, es agujero].
-func _clip_lands(clip: PackedVector2Array) -> Array:
-	var out := []
-	for land in _lands:
-		for piece in Geometry2D.intersect_polygons(_land_pts(land[0]), clip):
-			if not Geometry2D.triangulate_polygon(piece).is_empty():
-				out.append([piece, land[1]])
-	return out
-
-
-func _land_pts(shape: PackedVector2Array) -> PackedVector2Array:
-	if style == Style.CORK:
-		var out := PackedVector2Array()
-		for p in shape:
-			out.append(_card_pt(p))
-		return out
-	return _pts(shape)
-
-
-## Corcho: el mapa impreso va un poco adentro del corcho.
-const CARD_INSET := 0.06
-
-
-func _card_pt(p: Vector2) -> Vector2:
-	var uv := _uv(p)
-	return _corner(CARD_INSET + uv.x * (1.0 - CARD_INSET * 2.0), CARD_INSET + uv.y * (1.0 - CARD_INSET * 2.0))
-
-
-func _build_cork() -> void:
-	var m := CARD_INSET
-	_deco.card = PackedVector2Array([_corner(m, m), _corner(1.0 - m, m), _corner(1.0 - m, 1.0 - m), _corner(m, 1.0 - m)])
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var dots := []
-	for i in 160:
-		dots.append([_corner(rng.randf(), rng.randf()), 0.6 + rng.randf() * 1.1, rng.randf() > 0.5])
-	_deco.dots = dots
-	_plate_lines.clear()
-
-
-func _build_island() -> void:
-	var sand := PackedVector2Array()
-	var water := PackedVector2Array()
-	for i in 48:
-		var t := i / 48.0 * TAU
-		var n := 1.0 + 0.035 * sin(t * 5.0) + 0.025 * cos(t * 9.0)
-		sand.append(_corner(0.5 + cos(t) * 0.54 * n, 0.5 + sin(t) * 0.56 * n))
-		water.append(_corner(0.5 + cos(t) * 0.54 * n * 0.91, 0.5 + sin(t) * 0.56 * n * 0.91))
-	_deco.sand = sand
-	_deco.water = water
-	var lo := sand[0]
-	var hi := sand[0]
-	for p in sand:
-		if p.x < lo.x:
-			lo = p
-		if p.x > hi.x:
-			hi = p
-	# La roca que cuelga abajo: de la punta izquierda a la derecha de la
-	# playa (la playa tapa lo de arriba), con la punta más baja al medio.
-	var b: float = _p.b
-	var k: float = (_p.below - 4.0 * _px) / 60.0
-	var cx := (lo.x + hi.x) * 0.5
-	var under: Array[Vector2] = []
-	for p in sand:
-		if p.y > (_p.t + b) * 0.5:
-			under.append(p)
-	under.sort_custom(func(a: Vector2, c: Vector2) -> bool: return a.x < c.x)
-	_deco.rock = PackedVector2Array([
-		under[0], Vector2(lo.x + 30.0 * _px, b + 20.0 * k), Vector2(cx - 30.0 * _px, b + 36.0 * k),
-		Vector2(cx - 8.0 * _px, b + 60.0 * k), Vector2(cx + 14.0 * _px, b + 40.0 * k),
-		Vector2(cx + 46.0 * _px, b + 26.0 * k), Vector2(hi.x - 22.0 * _px, b + 14.0 * k), under[under.size() - 1],
-	])
-	_deco.rock_line = PackedVector2Array([Vector2(lo.x + 40.0 * _px, b + 16.0 * k), Vector2(cx - 20.0 * _px, b + 28.0 * k), Vector2(cx + 30.0 * _px, b + 22.0 * k)])
+func _make_boxes(radius: float, fill: Color, edge: Color) -> void:
+	_fill_box = StyleBoxFlat.new()
+	_fill_box.bg_color = fill
+	_fill_box.set_corner_radius_all(int(radius * _px))
+	_edge_box = StyleBoxFlat.new()
+	_edge_box.bg_color = Color(0, 0, 0, 0)
+	_edge_box.set_corner_radius_all(int(radius * _px))
+	_edge_box.set_border_width_all(maxi(2, int(2.0 * _px)))
+	_edge_box.border_color = edge
 
 
 # ------------------------------------------------------------ dibujo
@@ -497,310 +351,240 @@ func _me() -> Rider:
 	return me if me and is_instance_valid(me) else null
 
 
-## El agua a esa altura de la pantalla (lo lejano más claro).
-func _water_at(y: float) -> Color:
-	return (_water.far as Color).lerp(_water.near, clampf((y - _water_top) / _water_depth, 0.0, 1.0))
-
-
-func _gradient(poly: PackedVector2Array, tint: Color = Color.WHITE) -> PackedColorArray:
-	var cols := PackedColorArray()
-	for p in poly:
-		cols.append(_water_at(p.y) * tint)
-	return cols
-
-
 func _draw() -> void:
-	if _lines.is_empty() or _built_style < 0:
+	if _lines.is_empty() or _built_style < 0 or not _rot_ready:
 		return
-	if style == Style.FOLLOW:
-		_update_follow()
 	match style:
-		Style.DIAMOND:
-			_draw_diamond_base()
-		Style.PLATE:
-			_draw_disc_base()
-		Style.TRACK_ONLY:
-			pass
-		Style.TANK:
-			_draw_tank_base()
-		Style.CORK:
-			_draw_cork_base()
-		Style.ISLAND:
-			_draw_island_base()
-		_:
-			_draw_trap_base()
-	_draw_lands()
+		Style.GLASS, Style.STRIP:
+			draw_style_box(_fill_box, Rect2(Vector2.ZERO, custom_minimum_size))
+		Style.RING:
+			draw_circle(_clip_center(), 86.0 * _px, Color(_water.far, 0.22), true, -1.0, true)
+		Style.RADAR:
+			var c := _clip_center()
+			draw_circle(c, 84.0 * _px, Color(0.03, 0.09, 0.13, 0.62), true, -1.0, true)
+			for rr in [0.45, 0.78]:
+				draw_arc(c, 84.0 * rr * _px, 0.0, TAU, 48, Color(_water.far, 0.25), 1.0 * _px, true)
+		Style.MODEL:
+			draw_style_box(_model_bar_box(), Rect2(Vector2(0, 126) * _px, Vector2(180, 12) * _px))
+			_draw_gradient_poly(_clip)
+		Style.DROP:
+			var low := PackedVector2Array()
+			for p in _blob:
+				low.append(p + Vector2(0, 5.0 * _px))
+			draw_colored_polygon(low, Color(INK, 0.25))
+			_draw_gradient_poly(_blob, 0.92)
+	# La pista, los controles, la meta y los corredores.
 	match style:
-		Style.TRACK_ONLY:
-			_draw_raised_track()
-		Style.CORK:
-			_draw_printed_track()
+		Style.STRIP:
+			_draw_stretch_lines(45.0, 260.0, 4.4, false)
+		Style.STRETCH:
+			_draw_stretch_lines(50.0, 230.0, 7.0, true)
+		Style.ROAD:
+			_draw_road()
+		Style.THREADS:
+			_draw_threads()
+		Style.RADAR:
+			_draw_radar_track()
 		_:
-			_draw_track()
-	if style == Style.TANK:
-		_draw_glass()
+			for line in _lines:
+				_draw_ribbon(_pts(line), 8.0)
+			_draw_finish()
 	_draw_gates()
 	_draw_racers()
+	# Los bordes del panel, por encima.
+	match style:
+		Style.GLASS, Style.STRIP:
+			draw_style_box(_edge_box, Rect2(Vector2.ZERO, custom_minimum_size))
+		Style.RING:
+			var c := _clip_center()
+			draw_arc(c, 86.0 * _px, 0.0, TAU, 64, Color(INK, 0.5), 4.0 * _px, true)
+			draw_arc(c, 86.0 * _px, 0.0, TAU, 64, Color.WHITE, 2.0 * _px, true)
+		Style.RADAR:
+			draw_arc(_clip_center(), 84.0 * _px, 0.0, TAU, 64, Color(_water.far, 0.7), 1.6 * _px, true)
+		Style.MODEL:
+			var edge := _clip.duplicate()
+			edge.append(edge[0])
+			draw_polyline(edge, INK, 2.6 * _px, true)
+		Style.DROP:
+			var edge := _blob.duplicate()
+			edge.append(edge[0])
+			draw_polyline(edge, SAND, 3.4 * _px, true)
+			draw_polyline(edge, Color(INK, 0.5), 1.6 * _px, true)
 
 
-func _draw_trap_base() -> void:
-	var b: float = _p.b
-	var th: float = _p.below
-	var side := PackedVector2Array([Vector2(_p.l1, b), Vector2(_p.r1, b), Vector2(_p.r1, b + th), Vector2(_p.l1, b + th)])
-	_shadowed([side, _plate])
-	draw_colored_polygon(side, _water.side)
-	_outline(side)
-	draw_polygon(_plate, _gradient(_plate))
-	_outline(_plate)
+func _clip_center() -> Vector2:
+	return custom_minimum_size * 0.5
 
 
-func _draw_diamond_base() -> void:
-	var c := _plate
-	var th: float = _p.th
-	var left := PackedVector2Array([c[3], c[2], c[2] + Vector2(0, th), c[3] + Vector2(0, th)])
-	var right := PackedVector2Array([c[2], c[1], c[1] + Vector2(0, th), c[2] + Vector2(0, th)])
-	_shadowed([left, right, c])
-	draw_colored_polygon(left, (_water.side as Color).darkened(0.12))
-	_outline(left)
-	draw_colored_polygon(right, _water.side)
-	_outline(right)
-	draw_polygon(c, _gradient(c))
-	_outline(c)
+func _model_bar_box() -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = _water.near
+	sb.set_corner_radius_all(int(4.0 * _px))
+	sb.set_border_width_all(maxi(2, int(2.0 * _px)))
+	sb.border_color = INK
+	return sb
 
 
-func _draw_disc_base() -> void:
-	var th: float = _p.th
-	var top := _plate
-	var band := PackedVector2Array()
-	for p in top:
-		if p.y >= _p.cy - 0.01:
-			band.append(p)
-	band.reverse()
-	var lower := PackedVector2Array()
-	for p in band:
-		lower.append(p + Vector2(0, th))
-	var side := PackedVector2Array()
-	side.append_array(band)
-	lower.reverse()
-	side.append_array(lower)
-	_shadowed([side, top])
-	draw_colored_polygon(side, _water.side)
-	_outline(side)
-	draw_polygon(top, _gradient(top))
-	_outline(top)
-	draw_polyline(_ellipse(Vector2(_p.cx, _p.cy), _p.rx - 5.0 * _px, _p.ry - 4.0 * _px, 64, true), Color(1, 1, 1, 0.45), 2.0 * _px, true)
-
-
-func _draw_tank_base() -> void:
-	var b: float = _p.b
-	var d: float = _p.below - 2.0 * _px
-	var front := PackedVector2Array([Vector2(_p.l1, b), Vector2(_p.r1, b), Vector2(_p.r1, b + d), Vector2(_p.l1, b + d)])
-	var side := PackedVector2Array([Vector2(_p.r0, _p.t), Vector2(_p.r1, b), Vector2(_p.r1, b + d), Vector2(_p.r0, _p.t + d * 0.7)])
-	_shadowed([front, side, _plate])
-	var near: Color = _water.near
-	var deep: Color = _water.side
-	draw_colored_polygon(side, Color(deep, 0.75))
-	draw_polygon(front, PackedColorArray([Color(near, 0.8), Color(near, 0.8), Color(deep, 0.9), Color(deep, 0.9)]))
-	var sand_h := 7.0 * _px
-	draw_rect(Rect2(_p.l1, b + d - sand_h, _p.r1 - _p.l1, sand_h), SAND)
-	for i in 9:
-		var x: float = _p.l1 + (14.0 + i * 25.0 + (i % 3) * 4.0) * _px * (_p.r1 - _p.l1) / (236.0 * _px)
-		draw_arc(Vector2(x, b + (9.0 + (i * 7) % 18) * _px), (1.6 + i % 3) * _px, 0.0, TAU, 12, Color(1, 1, 1, 0.7), 1.1 * _px, true)
-	draw_polygon(_plate, _gradient(_plate))
-
-
-func _draw_glass() -> void:
-	var b: float = _p.b
-	var d: float = _p.below - 2.0 * _px
-	var glass := Color(1, 1, 1, 0.85)
-	var w := 1.6 * _px
-	var plate := _plate.duplicate()
-	plate.append(plate[0])
-	draw_polyline(plate, glass, w, true)
-	draw_rect(Rect2(_p.l1, b, _p.r1 - _p.l1, d), glass, false, w)
-	draw_polyline(PackedVector2Array([Vector2(_p.r0, _p.t), Vector2(_p.r0, _p.t + d * 0.7), Vector2(_p.r1, b + d)]), glass, w, true)
-	draw_line(Vector2(_p.l0, _p.t), Vector2(_p.l0, _p.t + d * 0.5), Color(1, 1, 1, 0.45), w, true)
-	draw_line(Vector2(_p.l1 + 8.0 * _px, b + 6.0 * _px), Vector2(_p.l1 + 22.0 * _px, b + d - 10.0 * _px), Color(1, 1, 1, 0.5), 3.0 * _px, true)
-
-
-func _draw_cork_base() -> void:
-	var b: float = _p.b
-	var th: float = _p.below
-	var side := PackedVector2Array([Vector2(_p.l1, b), Vector2(_p.r1, b), Vector2(_p.r1, b + th), Vector2(_p.l1, b + th)])
-	_shadowed([side, _plate])
-	draw_colored_polygon(side, CORK_SIDE)
-	_outline(side)
-	draw_colored_polygon(_plate, CORK)
-	_outline(_plate)
-	for dot in _deco.dots:
-		draw_circle(dot[0], float(dot[1]) * _px, CORK.darkened(0.18) if dot[2] else CORK.lightened(0.2), true, -1.0, true)
-	var card: PackedVector2Array = _deco.card
-	draw_colored_polygon(card, _water.card)
-	var edge := card.duplicate()
-	edge.append(edge[0])
-	draw_polyline(edge, Color.WHITE, 3.0 * _px, true)
-
-
-func _draw_island_base() -> void:
-	var rock: PackedVector2Array = _deco.rock
-	var sand: PackedVector2Array = _deco.sand
-	_shadowed([rock, sand])
-	if not Geometry2D.triangulate_polygon(rock).is_empty():
-		draw_colored_polygon(rock, ROCK)
-		_outline(rock)
-	draw_polyline(_deco.rock_line, ROCK_LINE, 2.0 * _px, true)
-	draw_colored_polygon(sand, SAND)
-	_outline(sand)
-	var water: PackedVector2Array = _deco.water
-	draw_polygon(water, _gradient(water))
-	var edge := water.duplicate()
-	edge.append(edge[0])
-	draw_polyline(edge, SAND.darkened(0.15), 1.5 * _px, true)
-
-
-## Las islas: en relieve (un borde más oscuro abajo); los agujeros, de agua.
-func _draw_lands() -> void:
-	var lands := _plate_lands
-	if style == Style.FOLLOW:
-		lands = _clip_lands(_plate)
-	if style == Style.TRACK_ONLY:
-		return
-	var flat := style == Style.CORK
-	var dy := 0.0 if flat else 3.0 * _px
-	for land in lands:
-		var poly: PackedVector2Array = land[0]
-		if land[1]:
-			draw_polygon(poly, _flat_colors(poly, _water.card) if flat else _gradient(poly))
-			continue
-		if dy > 0.0:
-			var low := PackedVector2Array()
-			for p in poly:
-				low.append(p + Vector2(0, dy))
-			draw_colored_polygon(low, SAND_SIDE)
-		draw_colored_polygon(poly, SAND)
-		var edge := poly.duplicate()
-		edge.append(edge[0])
-		draw_polyline(edge, SAND_SIDE, 1.0 * _px, true)
-
-
-func _flat_colors(poly: PackedVector2Array, c: Color) -> PackedColorArray:
+## Un polígono relleno con el agua de lejos arriba y la de cerca abajo.
+func _draw_gradient_poly(poly: PackedVector2Array, alpha: float = 1.0) -> void:
+	var lo := INF
+	var hi := -INF
+	for p in poly:
+		lo = minf(lo, p.y)
+		hi = maxf(hi, p.y)
 	var cols := PackedColorArray()
-	cols.resize(poly.size())
-	cols.fill(c)
-	return cols
+	for p in poly:
+		cols.append(Color((_water.far as Color).lerp(_water.near, (p.y - lo) / maxf(hi - lo, 1.0)), alpha))
+	draw_polygon(poly, cols)
 
 
-## Las líneas de la pista ya proyectadas (en Gira con vos, recortadas a la maqueta).
-func _screen_lines() -> Array[PackedVector2Array]:
-	if style != Style.FOLLOW:
-		return _plate_lines
+## La cinta de la pista: oscura abajo, el carril de agua y la espuma al medio.
+## Con recorte se corta en el panel; con desvanecido se apaga en los bordes.
+func _draw_ribbon(pts: PackedVector2Array, wide: float, lane: Color = Color(0, 0, 0, 0)) -> void:
+	if lane.a == 0.0:
+		lane = _water.lane
+	for piece in _clipped(pts):
+		_draw_faded(piece, Color(INK, 0.4), (wide + 4.0) * _px)
+		_draw_faded(piece, lane, wide * _px)
+		_draw_faded(piece, _water.foam, 2.2 * _px)
+
+
+## Los pedazos de una línea que entran en el panel.
+func _clipped(pts: PackedVector2Array) -> Array[PackedVector2Array]:
+	if _clip.is_empty():
+		return [pts]
 	var out: Array[PackedVector2Array] = []
-	for line in _lines:
-		for piece in Geometry2D.intersect_polyline_with_polygon(_pts(line), _plate):
-			if piece.size() >= 2:
-				out.append(piece)
+	for piece in Geometry2D.intersect_polyline_with_polygon(pts, _clip):
+		if piece.size() >= 2:
+			out.append(piece)
 	return out
 
 
-## La pista: una franja clara (el agua de la pista) y una línea blanca al medio.
-func _draw_track() -> void:
-	var lines := _screen_lines()
-	var wide := (12.0 if style == Style.FOLLOW else 7.0) * _px
-	for line in lines:
-		var cols := PackedColorArray()
-		for p in line:
-			cols.append(_water_at(p.y).lerp(_water.foam, 0.55))
-		draw_polyline_colors(line, cols, wide, true)
-	for line in lines:
-		draw_polyline(line, _water.foam, (2.4 if style == Style.FOLLOW else 2.2) * _px, true)
-	_draw_finish(9.0 if style != Style.FOLLOW else 12.0)
+## Una línea con el desvanecido del estilo (si no hay, pareja).
+func _draw_faded(pts: PackedVector2Array, color: Color, width: float) -> void:
+	if pts.size() < 2:
+		return
+	if _fade_radius <= 0.0:
+		draw_polyline(pts, color, width, true)
+		return
+	var cols := PackedColorArray()
+	var any := false
+	for p in pts:
+		var a := _fade(p)
+		any = any or a > 0.01
+		cols.append(Color(color, color.a * a))
+	if any:
+		draw_polyline_colors(pts, cols, width, true)
 
 
-## Solo la pista: una cinta de agua con grosor y las corcheras rojas y blancas.
-func _draw_raised_track() -> void:
-	var w := 11.0 * _px
-	var th := 7.0 * _px
-	for line in _plate_lines:
-		var low := PackedVector2Array()
-		for p in line:
-			low.append(p + Vector2(0, th))
-		draw_polyline(low, SHADOW, w + 8.0 * _px, true)
-	for line in _plate_lines:
-		var steps := 5
-		for s in range(steps, -1, -1):
-			var off := th * s / steps
-			var shifted := PackedVector2Array()
-			for p in line:
-				shifted.append(p + Vector2(0, off))
-			draw_polyline(shifted, INK if s == steps else _water.side, (w + 4.0 * _px) if s == steps else w + 2.0 * _px, true)
-	for line in _plate_lines:
-		draw_polyline(line, INK, w + 4.0 * _px, true)
-	for line in _plate_lines:
-		draw_polyline(line, Color.WHITE, w + 1.0 * _px, true)
-		_draw_dashes(line, BUOY_RED, w + 1.0 * _px, 3.0 * _px)
-	for line in _plate_lines:
-		draw_polyline(line, _water.lane, w - 3.0 * _px, true)
-	_draw_finish(10.0)
+## Tira y Tramo: solo tu pedazo de pista (atrás y adelante tuyo, en metros).
+func _draw_stretch_lines(back: float, ahead: float, wide: float, fade_ends: bool) -> void:
+	var me := _me()
+	if me == null:
+		return
+	var track := _course.track
+	var a0 := track.angle_of(me.global_position)
+	var pts := PackedVector2Array()
+	var m := -back
+	while m <= ahead:
+		var q := track.position_at(a0 + m / maxf(track.length(), 1.0) * TAU)
+		pts.append(_pt(Vector2(q.x, q.z)))
+		m += 6.0
+	var pieces := _clipped(pts)
+	for piece in pieces:
+		_draw_stretch_piece(piece, Color(INK, 0.4), (wide + 4.5) * _px, fade_ends)
+	for piece in pieces:
+		_draw_stretch_piece(piece, _water.foam if fade_ends else Color.WHITE, wide * _px, fade_ends)
 
 
-## Corcho: la pista impresa (azul) con una línea de puntos blanca.
-func _draw_printed_track() -> void:
-	var lines: Array[PackedVector2Array] = []
+## Un pedazo del tramo; con fade_ends se apaga hacia las puntas.
+func _draw_stretch_piece(pts: PackedVector2Array, color: Color, width: float, fade_ends: bool) -> void:
+	if pts.size() < 2:
+		return
+	if not fade_ends:
+		draw_polyline(pts, color, width, true)
+		return
+	var cols := PackedColorArray()
+	for i in pts.size():
+		var t := i / float(pts.size() - 1)
+		var a := clampf(minf(t, 1.0 - t) / 0.18, 0.0, 1.0)
+		cols.append(Color(color, color.a * a * _fade(pts[i])))
+	draw_polyline_colors(pts, cols, width, true)
+
+
+## Camino: la pista con su ancho real y las corcheras punteadas en los bordes.
+func _draw_road() -> void:
+	var road := _half_width * 2.0 * _scale
 	for line in _lines:
-		var q := PackedVector2Array()
-		for p in line:
-			q.append(_card_pt(p))
-		lines.append(q)
-	for line in lines:
-		draw_polyline(line, _water.near, 5.0 * _px, true)
-	for line in lines:
-		_draw_dashes(line, Color.WHITE, 1.4 * _px, 3.0 * _px)
-	_draw_finish(8.0, true)
+		var pts := _pts(line)
+		_draw_faded(pts, Color(INK, 0.35), road + 4.0 * _px)
+		_draw_faded(pts, Color(_water.lane, 0.9), road)
+	for edge in _edges:
+		_draw_dashes(_pts(edge), Color(1, 1, 1, 0.95), 2.0 * _px, 5.0 * _px, 6.0 * _px)
+	_draw_finish()
 
 
-## Rayitas alternadas a lo largo de una línea (cada `dash` px).
-func _draw_dashes(line: PackedVector2Array, color: Color, width: float, dash: float) -> void:
-	var segs := PackedVector2Array()
+## Dos hilos: los dos bordes reales de la pista, finitos y sin relleno.
+func _draw_threads() -> void:
+	for edge in _edges:
+		var pts := _pts(edge)
+		_draw_faded(pts, Color(INK, 0.45), 4.6 * _px)
+		_draw_faded(pts, Color.WHITE, 2.2 * _px)
+	for i in range(1, _lines.size()):
+		_draw_faded(_pts(_lines[i]), Color(1, 1, 1, 0.8), 2.0 * _px)
+	_draw_finish()
+
+
+## Radar: la pista brillante con un halo, sobre el disco oscuro.
+func _draw_radar_track() -> void:
+	var glow := _gain(_water.far, 1.15)
+	for line in _lines:
+		for piece in _clipped(_pts(line)):
+			draw_polyline(piece, Color(glow, 0.18), 9.0 * _px, true)
+			draw_polyline(piece, Color(glow, 0.32), 5.0 * _px, true)
+			draw_polyline(piece, _gain(_water.foam, 1.05), 2.6 * _px, true)
+	_draw_finish()
+
+
+## Rayitas a lo largo de una línea, con el desvanecido del estilo.
+func _draw_dashes(pts: PackedVector2Array, color: Color, width: float, dash: float, gap: float) -> void:
 	var acc := 0.0
-	for i in range(1, line.size()):
-		var a := line[i - 1]
-		var b := line[i]
+	for i in range(1, pts.size()):
+		var a := pts[i - 1]
+		var b := pts[i]
 		var seg := a.distance_to(b)
 		var start := 0.0
 		while start < seg:
-			var phase := fmod(acc + start, dash * 2.0)
-			var run := minf(dash - phase if phase < dash else dash * 2.0 - phase, seg - start)
+			var phase := fmod(acc + start, dash + gap)
+			var run := minf((dash - phase) if phase < dash else (dash + gap - phase), seg - start)
 			if phase < dash:
-				segs.append(a.lerp(b, start / seg))
-				segs.append(a.lerp(b, (start + run) / seg))
+				var p0 := a.lerp(b, start / seg)
+				var p1 := a.lerp(b, (start + run) / seg)
+				var al := _fade((p0 + p1) * 0.5)
+				if al > 0.03 and (_clip.is_empty() or Geometry2D.is_point_in_polygon(p0, _clip)):
+					draw_line(p0, p1, Color(color, color.a * al), width, true)
 			start += maxf(run, 0.01)
 		acc += seg
-	if not segs.is_empty():
-		draw_multiline(segs, color, width, true)
 
 
 ## La meta: una franja a cuadros que cruza la pista.
-func _draw_finish(length: float, printed: bool = false) -> void:
-	var a: Vector2
-	var b: Vector2
-	if printed:
-		a = _card_pt(_finish)
-		b = _card_pt(_finish + _finish_dir * 10.0)
-	else:
-		var q := _project(_finish)
-		if style == Style.FOLLOW and not Geometry2D.is_point_in_polygon(Vector2(q.x, q.y), _plate):
-			return
-		a = Vector2(q.x, q.y)
-		b = _pt(_finish + _finish_dir * 10.0)
-	var cw := length * _px / 4.0
+func _draw_finish() -> void:
+	var across := Vector2(-_finish_dir.y, _finish_dir.x) * _half_width
+	var a := _pt(_finish - across)
+	var b := _pt(_finish + across)
+	var mid := (a + b) * 0.5
+	if _fade(mid) < 0.4 or (not _clip.is_empty() and not Geometry2D.is_point_in_polygon(mid, _clip)):
+		return
+	var length := a.distance_to(b)
+	var cw := length / 4.0
 	draw_set_transform(a, (b - a).angle())
 	for i in 4:
 		for j in 2:
-			draw_rect(Rect2(-cw + j * cw, -length * _px * 0.5 + i * cw, cw, cw), Color.WHITE if (i + j) % 2 else Color(0.07, 0.07, 0.07))
+			draw_rect(Rect2(Vector2(i * cw, -cw + j * cw), Vector2(cw, cw)), Color.WHITE if (i + j) % 2 else Color(0.07, 0.07, 0.07))
 	draw_set_transform(Vector2.ZERO)
 
 
-## Puntos de control: el próximo, grande; el que le sigue, tenue.
+## Los próximos controles: el que viene, fuerte; el que le sigue, tenue.
 func _draw_gates() -> void:
 	var race := hud.session as RaceManager if hud else null
 	var me := _me()
@@ -811,180 +595,91 @@ func _draw_gates() -> void:
 		var gate := gates[i]
 		var c := gate.gate_center()
 		var across := Vector2(gate.gate_direction().y, -gate.gate_direction().x) * _half_width
-		var a := _pt(c - across) if style != Style.CORK else _card_pt(c - across)
-		var b := _pt(c + across) if style != Style.CORK else _card_pt(c + across)
-		if style == Style.FOLLOW and not Geometry2D.is_point_in_polygon((a + b) * 0.5, _plate):
+		var seg := PackedVector2Array([_pt(c - across), _pt(c + across)])
+		var alpha := (1.0 if i == 0 else GATE_AFTER_ALPHA) * _fade((seg[0] + seg[1]) * 0.5)
+		if alpha < 0.03:
 			continue
-		var alpha := 1.0 if i == 0 else GATE_AFTER_ALPHA
 		var w := GATE_WIDTH * _px * (1.0 if i == 0 else 0.7)
-		draw_line(a, b, Color(INK, 0.6 * alpha), w + 2.5 * _px, true)
-		draw_line(a, b, Color(gate.color(), alpha), w, true)
+		for piece in _clipped(seg):
+			draw_polyline(piece, Color(INK, 0.55 * alpha), w + 2.4 * _px, true)
+			draw_polyline(piece, Color(gate.color(), alpha), w, true)
 
 
-## Los corredores: de lejos a cerca (los de adelante tapan a los de atrás).
+## Los corredores: vos sos la flecha (en Maqueta mini, el alfiler grande);
+## los demás, puntos de su color.
 func _draw_racers() -> void:
 	var session := hud.session if hud else null
-	if session == null:
-		return
 	var me := _me()
-	var race := session as RaceManager
-	var ranking: Array[Rider] = race.ranking() if race else []
-	var items := []
+	if session == null or me == null:
+		return
 	for i in session.racers.size():
 		var r: Rider = session.racers[i]
-		if not is_instance_valid(r):
+		if not is_instance_valid(r) or r == me:
 			continue
-		var w := Vector2(r.global_position.x, r.global_position.z)
-		var q := _project(w) if style != Style.CORK else Vector3(_card_pt(w).x, _card_pt(w).y, _trap(_uv(w)).z)
-		if style == Style.FOLLOW and not Geometry2D.is_point_in_polygon(Vector2(q.x, q.y), _plate):
+		var p := _pt(Vector2(r.global_position.x, r.global_position.z))
+		var col: Color = RaceReplay.COLORS[i % RaceReplay.COLORS.size()]
+		var alpha := _fade(p)
+		var inside := _clip.is_empty() or Geometry2D.is_point_in_polygon(p, _clip)
+		if style == Style.RING and not inside:
+			# Afuera de la lente: un puntito en el borde, hacia donde está.
+			var c := _clip_center()
+			var d := p - c
+			if d.length() > 1.0:
+				var rim := c + d.normalized() * (86.0 - 7.0) * _px
+				draw_circle(rim, 3.4 * _px, Color(col, 0.8), true, -1.0, true)
+				draw_arc(rim, 3.4 * _px, 0.0, TAU, 16, Color(INK, 0.8), 1.6 * _px, true)
 			continue
-		var col: Color = RaceReplay.ME if r == me else RaceReplay.COLORS[i % RaceReplay.COLORS.size()]
-		items.append([q, col, r == me, ranking.find(r) + 1])
-	items.sort_custom(func(a: Array, b: Array) -> bool: return (a[0] as Vector3).y < (b[0] as Vector3).y)
-	for it in items:
-		var q: Vector3 = it[0]
-		var p := Vector2(q.x, q.y)
-		var sc := (0.8 + 0.35 * q.z) * _px
-		if style == Style.FOLLOW:
-			sc = (0.65 + 0.6 * q.z) * _px
-		match style:
-			Style.CORK:
-				_draw_tack(p, it[1], it[2])
-			Style.FLAGS:
-				_draw_flag(p, sc, it[1], it[2], it[3])
-			Style.BOARDS:
-				_draw_board(p, sc, it[1], it[2])
-			_:
-				_draw_pin(p, (24.0 if it[2] else 16.0) * sc, (6.5 if it[2] else 4.6) * sc, it[1])
+		if not inside or alpha < 0.05:
+			continue
+		if style == Style.MODEL:
+			draw_line(p, p + Vector2(0, -11.0 * _px), INK, 2.4 * _px, true)
+			draw_circle(p + Vector2(0, -13.0 * _px), 4.4 * _px, Color(col, alpha), true, -1.0, true)
+			draw_arc(p + Vector2(0, -13.0 * _px), 4.4 * _px, 0.0, TAU, 20, Color(INK, alpha), 2.0 * _px, true)
+		elif style == Style.RADAR:
+			draw_circle(p, 5.5 * _px, Color(col, 0.4 * alpha), true, -1.0, true)
+			draw_circle(p, 3.2 * _px, Color(col, alpha), true, -1.0, true)
+		else:
+			draw_circle(p, 4.6 * _px, Color(col, alpha), true, -1.0, true)
+			draw_arc(p, 4.6 * _px, 0.0, TAU, 20, Color(INK, alpha), 2.0 * _px, true)
+	if style == Style.MODEL:
+		draw_line(_anchor, _anchor + Vector2(0, -15.0 * _px), INK, 2.6 * _px, true)
+		draw_circle(_anchor + Vector2(0, -17.0 * _px), 6.0 * _px, RaceReplay.ME, true, -1.0, true)
+		draw_arc(_anchor + Vector2(0, -17.0 * _px), 6.0 * _px, 0.0, TAU, 24, INK, 2.2 * _px, true)
+	else:
+		_draw_chevron()
 
 
-## Alfiler: sombra en el agua, aguja y cabeza con brillo.
-func _draw_pin(p: Vector2, h: float, r: float, col: Color) -> void:
-	_draw_ellipse(p, r * 0.9, r * 0.35, SHADOW)
-	var head := p - Vector2(0, h)
-	draw_line(p, head, INK, 3.0 * _px, true)
-	draw_line(p, head, STEEL, 1.2 * _px, true)
-	draw_circle(head, r + 2.0 * _px, INK, true, -1.0, true)
-	draw_circle(head, r, col, true, -1.0, true)
-	draw_circle(head + Vector2(-0.35, -0.4) * r, r * 0.38, Color(1, 1, 1, 0.75), true, -1.0, true)
-
-
-## Banderita con el puesto.
-func _draw_flag(p: Vector2, sc: float, col: Color, mine: bool, place: int) -> void:
-	var h := (34.0 if mine else 26.0) * sc
-	var fw := (22.0 if mine else 17.0) * _px
-	var fh := (16.0 if mine else 13.0) * _px
-	_draw_ellipse(p, 4.0 * _px, 1.6 * _px, SHADOW)
-	var top := p - Vector2(0, h)
-	draw_line(p, top, INK, 3.0 * _px, true)
-	draw_line(p, top, STEEL, 1.2 * _px, true)
-	var flag := PackedVector2Array([
-		top + Vector2(1, 0), top + Vector2(fw, 1), top + Vector2(fw - 3.0 * _px, fh * 0.5),
-		top + Vector2(fw, fh), top + Vector2(1, fh),
-	])
-	draw_colored_polygon(flag, col)
-	_outline(flag, 1.8)
-	if place > 0:
-		var font := get_theme_default_font()
-		var fs := int(round((11.0 if mine else 9.0) * _px))
-		draw_string(font, top + Vector2(0.0, fh * 0.5 + font.get_ascent(fs) * 0.36), str(place),
-			HORIZONTAL_ALIGNMENT_CENTER, fw - 2.0 * _px, fs, INK)
-	draw_circle(top - Vector2(0, 1), (3.4 if mine else 2.6) * _px, INK, true, -1.0, true)
-
-
-## Tablita de surf clavada en el agua.
-func _draw_board(p: Vector2, sc: float, col: Color, mine: bool) -> void:
-	var h := (30.0 if mine else 21.0) * sc
-	var w := (10.0 if mine else 7.4) * sc
-	_draw_ellipse(p, w * 0.95, w * 0.35, Color(1, 1, 1, 0.85))
+## La flecha amarilla: vos, siempre quieta y apuntando para arriba.
+func _draw_chevron() -> void:
+	var sc := _px * (0.85 if style == Style.STRIP else 1.0)
 	var shape := PackedVector2Array()
-	var left := [p + Vector2(-w * 0.5, 0), p + Vector2(-w * 0.5, -h * 0.6), p + Vector2(-w * 0.3, -h), p + Vector2(0, -h)]
-	var right := [p + Vector2(0, -h), p + Vector2(w * 0.3, -h), p + Vector2(w * 0.5, -h * 0.6), p + Vector2(w * 0.5, 0)]
-	for seg in [left, right]:
-		for i in 12:
-			var t := i / 12.0
-			shape.append(_bezier(seg[0], seg[1], seg[2], seg[3], t))
-	shape.append(p + Vector2(w * 0.5, 0))
-	draw_colored_polygon(shape, col)
-	_outline(shape, 2.0)
-	draw_line(p - Vector2(0, 1), p - Vector2(0, h - 3.0 * _px), Color(1, 1, 1, 0.8), 1.2 * _px, true)
+	for v in [Vector2(0, -10), Vector2(8, 8), Vector2(0, 3.5), Vector2(-8, 8)]:
+		shape.append(_anchor + v * sc)
+	draw_colored_polygon(shape, RaceReplay.ME)
+	var edge := shape.duplicate()
+	edge.append(edge[0])
+	draw_polyline(edge, INK, 2.6 * sc, true)
 
 
-## Chinche: cabeza redonda y chata, de costado se ve su grosor.
-func _draw_tack(p: Vector2, col: Color, mine: bool) -> void:
-	var rx := (8.5 if mine else 6.2) * _px
-	var ry := rx * 0.55
-	var hh := (6.0 if mine else 4.5) * _px
-	var top := p - Vector2(0, hh + 2.0 * _px)
-	_draw_ellipse(p + Vector2(3.0 * _px, 1.0 * _px), rx, ry * 0.8, Color(0, 0, 0, 0.3))
-	var body := PackedVector2Array([top + Vector2(-rx, 0)])
-	for i in 13:
-		var a := PI - PI * i / 12.0
-		body.append(top + Vector2(0, hh) + Vector2(cos(a) * rx, sin(a) * ry))
-	body.append(top + Vector2(rx, 0))
-	draw_colored_polygon(body, col.darkened(0.22))
-	_outline(body, 1.8)
-	var cap := _ellipse(top, rx, ry, 24)
-	draw_colored_polygon(cap, col)
-	_outline(cap, 1.8)
-	_draw_ellipse(top + Vector2(-rx * 0.3, -ry * 0.25), rx * 0.35, ry * 0.3, Color(1, 1, 1, 0.7))
+# ------------------------------------------------------------ formas
 
-
-# ------------------------------------------------------------ Gira con vos
-
-## Gira la maqueta (suave) para mirar hacia donde va la pista un poco más
-## adelante del jugador.
-func _update_follow() -> void:
-	var me := _me()
-	if me == null:
-		return
-	var track := _course.track
-	var at := track.angle_of(me.global_position)
-	var ahead := track.position_at(at + FOLLOW_LOOK / maxf(track.length(), 1.0) * TAU)
-	var d := Vector2(ahead.x - me.global_position.x, ahead.z - me.global_position.z)
-	if d.length() < 1.0:
-		return
-	# Que esa dirección quede para arriba (-y).
-	var target := -PI * 0.5 - d.angle()
-	if not _follow_ready:
-		_follow_rot = target
-		_follow_ready = true
-	_follow_rot = lerp_angle(_follow_rot, target, minf(get_process_delta_time() * 3.0, 1.0))
-
-
-# ------------------------------------------------------------ ayudas
-
-func _bezier(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: float) -> Vector2:
-	var u := 1.0 - t
-	return a * u * u * u + b * 3.0 * u * u * t + c * 3.0 * u * t * t + d * t * t * t
-
-
-func _ellipse(c: Vector2, rx: float, ry: float, n: int, closed: bool = false) -> PackedVector2Array:
+func _circle_poly(c: Vector2, r: float, n: int = 48) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for i in n:
 		var a := TAU * i / n
-		out.append(c + Vector2(cos(a) * rx, sin(a) * ry))
-	if closed:
-		out.append(out[0])
+		out.append(c + Vector2(cos(a), sin(a)) * r)
 	return out
 
 
-func _draw_ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
-	draw_colored_polygon(_ellipse(c, rx, ry, 20), col)
-
-
-## Borde oscuro de una figura cerrada.
-func _outline(poly: PackedVector2Array, width: float = 2.5) -> void:
-	var edge := poly.duplicate()
-	edge.append(edge[0])
-	draw_polyline(edge, INK, width * _px, true)
-
-
-## Sombra suave abajo de la maqueta.
-func _shadowed(polys: Array) -> void:
-	for poly in polys:
-		var low := PackedVector2Array()
-		for p in poly as PackedVector2Array:
-			low.append(p + Vector2(0, 4.0 * _px))
-		if not Geometry2D.triangulate_polygon(low).is_empty():
-			draw_colored_polygon(low, SHADOW)
+func _round_rect_poly(rect: Rect2, radius: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var r := minf(radius, minf(rect.size.x, rect.size.y) * 0.5)
+	var centers := [
+		rect.position + Vector2(r, r), Vector2(rect.end.x - r, rect.position.y + r),
+		rect.end - Vector2(r, r), Vector2(rect.position.x + r, rect.end.y - r),
+	]
+	for k in 4:
+		var start := PI + k * PI * 0.5
+		for i in 7:
+			out.append((centers[k] as Vector2) + Vector2(cos(start + i / 6.0 * PI * 0.5), sin(start + i / 6.0 * PI * 0.5)) * r)
+	return out
