@@ -9,7 +9,7 @@ extends "res://tests/test_base.gd"
 func run() -> void:
 	print("HUD de carrera (cuenta regresiva, puesto y minimapa):")
 	GameSettings.time_of_day = GameSettings.TimeOfDay.DAY
-	TrackMinimap.style = TrackMinimap.Style.CLASSIC
+	TrackMinimap.style = TrackMinimap.Style.GLASS
 	_check_water_colors()
 
 	var config := RaceConfig.create(1, 3, 1)
@@ -64,18 +64,12 @@ func run() -> void:
 	if minimap == null:
 		await _end()
 		return
-	var grounds := _course.registered("ground").size()
-	var reach := _course.half_width + TrackMinimap.LAND_NEAR
-	var far := 0
-	for land in minimap._lands:
-		var near := false
-		for p in land[0] as PackedVector2Array:
-			if absf(_course.track.lateral_of(Vector3(p.x, 0.0, p.y))) <= reach:
-				near = true
-				break
-		if not near and not land[1]:
-			far += 1
-	_check(far == 0, "el minimapa no dibuja islas lejanas (%d islas en el mapa, %d dibujadas)" % [grounds, minimap._lands.size()])
+	# Gira con vos: tu rumbo real queda para arriba.
+	await _wait(1.0)
+	var fwd := Vector2(-sin(_rider.heading), -cos(_rider.heading))
+	var want := -PI * 0.5 - fwd.angle()
+	_check(absf(angle_difference(minimap._rot, want)) < 0.2,
+		"el minimapa gira con el rumbo real (%.2f y %.2f)" % [minimap._rot, want])
 
 	# La J pasa al estilo siguiente (y vuelve al primero después del último).
 	var shown := []
@@ -86,7 +80,7 @@ func run() -> void:
 		_check(minimap._built_style == TrackMinimap.style and minimap.custom_minimum_size.y > 50.0
 			and minimap.custom_minimum_size.x <= TrackMinimap.MAX_SIZE.x,
 			"el minimapa '%s' se arma (%s)" % [TrackMinimap.STYLES[minimap._built_style], minimap.custom_minimum_size])
-	_check(shown == range(TrackMinimap.STYLES.size()) and TrackMinimap.style == TrackMinimap.Style.CLASSIC,
+	_check(shown == range(TrackMinimap.STYLES.size()) and TrackMinimap.style == TrackMinimap.Style.GLASS,
 		"con la J pasan los 10 minimapas y vuelve al primero (%s)" % str(shown))
 	_check(hud._message.visible and hud._message.text.begins_with("Minimapa 1/10"),
 		"al cambiar dice cuál es (%s)" % hud._message.text)
@@ -141,6 +135,6 @@ func _all_labels(node: Node) -> Array:
 
 
 func _end() -> void:
-	TrackMinimap.style = TrackMinimap.Style.CLASSIC
+	TrackMinimap.style = TrackMinimap.Style.GLASS
 	_main.queue_free()
 	await process_frame
