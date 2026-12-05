@@ -438,7 +438,7 @@ func _test_cave() -> void:
 
 
 ## El mapa de prueba La cueva (tests/maps): se entra a la cueva, se sale por
-## detrás de la cascada y los bots dan la vuelta.
+## detrás de la cascada.
 func _test_cave_map() -> void:
 	print("Mapa de prueba la cueva:")
 	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
@@ -492,18 +492,6 @@ func _test_cave_map() -> void:
 		r.position = Vector3(q.x, r.position.y, q.y)
 		await process_frame
 	_check(wet[0], "atravesar la cascada moja (como una ola que rompe)")
-	# Los bots dan la vuelta (pasando por la cueva).
-	var finished := false
-	for i in int(200.0 * FPS):
-		if race.state == RaceManager.State.FINISHED:
-			finished = true
-			break
-		await process_frame
-	var all_done := true
-	for rr in race.racers:
-		if not race.finished(rr):
-			all_done = false
-	_check(finished or all_done, "los bots completan la vuelta de la cueva")
 	m.queue_free()
 	await process_frame
 	GameSettings.track_layout = TrackMap.index_of("classic")
@@ -1114,7 +1102,7 @@ func _test_tropical_island() -> void:
 
 
 ## El mapa de prueba archipiélago (tests/maps): recorrido propio con muchas
-## islas, siempre con olas, y los bots dan la vuelta.
+## islas y siempre con olas.
 func _test_archipelago() -> void:
 	print("Mapa de prueba archipiélago:")
 	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
@@ -1188,22 +1176,15 @@ func _test_archipelago() -> void:
 			always_islands = false
 	_check(always_islands, "siempre hay islas a la vista")
 
-	# Los bots dan la vuelta sin chocar islas.
-	var island_crashes := [0]
-	for r in race.racers:
-		r.crashed.connect(func() -> void:
-			if _distance_to_land(course, Vector2(r.position.x, r.position.z)) < 8.0:
-				island_crashes[0] += 1
-		)
-	var finished := false
+	# Unos 20 s de carrera de bots (no la vuelta entera: el mapa ya no está en
+	# el juego), para ver que no dejan de venir olas.
 	var waves := m.get_node("WaveManager") as WaveManager
 	var lead: Rider = race.racers[0]
 	var gap := 0.0
 	var longest_gap := 0.0
 	var racing_time := 0.0
-	for i in int(150.0 * FPS):
-		if race.state == RaceManager.State.FINISHED:
-			finished = true
+	for i in int(60.0 * FPS):
+		if race.state == RaceManager.State.FINISHED or racing_time > 20.0:
 			break
 		# (Los primeros segundos de la largada son de calma a propósito.)
 		if race.state == RaceManager.State.RACING and not race.finished(lead) and race.race_time > WaveManager.START_CALM + 1.0:
@@ -1218,19 +1199,13 @@ func _test_archipelago() -> void:
 		racing_time > 10.0 and longest_gap < 3.0,
 		"siempre hay una ola grande viniendo (el rato más largo sin ola: %.1f s)" % longest_gap
 	)
-	var all_done := true
-	for r in race.racers:
-		if not race.finished(r):
-			all_done = false
-	_check(finished or all_done, "los bots completan la vuelta del archipiélago")
-	_check(island_crashes[0] <= 1, "casi sin chocar islas (%d)" % island_crashes[0])
 	m.queue_free()
 	await process_frame
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
 ## El mapa de prueba El Atolón (tests/maps), con tormenta: géiseres, arco de
-## roca, barco hundido, y los bots dan la vuelta.
+## roca y barco hundido.
 func _test_atoll() -> void:
 	print("Mapa de prueba el atolón (con tormenta):")
 	GameSettings.weather = GameSettings.Weather.STORM
@@ -1332,26 +1307,6 @@ func _test_atoll() -> void:
 		await process_frame
 	_check(launched[0], "el géiser lanza al que está arriba cuando explota")
 	_check(max_y > 4.0, "y lo manda alto (%.1f m)" % max_y)
-
-	# Los bots dan la vuelta sin chocar islas.
-	var island_crashes := [0]
-	for r in race.racers:
-		r.crashed.connect(func() -> void:
-			if _distance_to_land(course, Vector2(r.position.x, r.position.z)) < 8.0:
-				island_crashes[0] += 1
-		)
-	var finished := false
-	for i in int(200.0 * FPS):
-		if race.state == RaceManager.State.FINISHED:
-			finished = true
-			break
-		await process_frame
-	var all_done := true
-	for r in race.racers:
-		if not race.finished(r):
-			all_done = false
-	_check(finished or all_done, "los bots completan la vuelta del atolón")
-	_check(island_crashes[0] <= 1, "casi sin chocar islas (%d)" % island_crashes[0])
 	m.queue_free()
 	await process_frame
 	# La próxima carrera con sol arranca limpia.

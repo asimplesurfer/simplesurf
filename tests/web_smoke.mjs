@@ -48,6 +48,26 @@ async function shot(name) {
   }
 }
 
+// Cada captura en carrera tarda unos 35 s en el CI: se saca una por momento
+// (menú, creador, largada, parado, andando, golpe de ola, pausa y demo). En
+// los demás momentos (caída, turbo, derrape, truco, gotas) alcanza con
+// esperar a que el juego dibuje un par de cuadros: así sus shaders se
+// compilan igual y un error se ve en la consola.
+async function frames(name, count = 2) {
+  const t0 = Date.now();
+  await page.evaluate(
+    (count) =>
+      new Promise((resolve) => {
+        let left = count;
+        const tick = () => (--left <= 0 ? resolve() : requestAnimationFrame(tick));
+        requestAnimationFrame(tick);
+        setTimeout(resolve, 60000);
+      }),
+    count
+  );
+  console.log(`dibujado: ${name} (${count} cuadros en ${Date.now() - t0} ms)`);
+}
+
 async function mash(times, intervalMs) {
   for (let i = 0; i < times; i++) {
     await page.keyboard.down('Space');
@@ -91,12 +111,12 @@ await shot('0b_creador_pelo');
 await tap('Space');
 await tap('ArrowRight');
 await sleep(800);
-await shot('0c_creador_elegido');
+await frames('0c_creador_elegido');
 // ENTER: listo -> armar la partida; ENTER: ¡a surfear!
 await tap('Escape');
 await tap('Enter');
 await sleep(800);
-await shot('0d_partida');
+await frames('0d_partida');
 await tap('Enter');
 // Carga de la carrera y cuenta regresiva.
 await sleep(6000);
@@ -105,11 +125,11 @@ await shot('1_largada');
 // Caerse a propósito (F) para ver el agua y la barra de levantarse.
 await tap('KeyF');
 await sleep(1200);
-await shot('1b_caido');
+await frames('1b_caido');
 
 await mash(5, 100);
 await sleep(300);
-await shot('2_acostado');
+await frames('2_acostado');
 
 await mash(12, 100);
 await sleep(600);
@@ -120,31 +140,31 @@ await sleep(3000);
 await shot('4_andando');
 await page.keyboard.down('KeyE');
 await sleep(800);
-await shot('4b_turbo');
+await frames('4b_turbo');
 await page.keyboard.up('KeyE');
 
 await page.keyboard.down('KeyD');
 await sleep(500);
-await shot('5_estela');
+await frames('5_estela');
 await page.keyboard.down('ShiftLeft');
 await sleep(450);
-await shot('6_derrape');
+await frames('6_derrape');
 await page.keyboard.up('ShiftLeft');
 await page.keyboard.up('KeyD');
 await sleep(1500);
 
 await page.keyboard.down('Space');
 await sleep(350);
-await shot('7_truco');
+await frames('7_truco');
 await page.keyboard.up('Space');
 await sleep(2000);
 
 await sleep(3000);
-await shot('8_olas');
+await frames('8_olas');
 await sleep(1500);
-await shot('8b_olas');
+await frames('8b_olas');
 await sleep(1500);
-await shot('8c_olas');
+await frames('8c_olas');
 
 // Efecto de atravesar una ola (F8 lo dispara), en cámara lenta (F7) para verlo.
 await tap('F7');
@@ -152,11 +172,11 @@ await sleep(1500);
 await tap('F8');
 await shot('8d_golpe_ola');
 await sleep(2500);
-await shot('8e_golpe_ola_2');
+await frames('8e_golpe_ola_2');
 await sleep(4000);
-await shot('8f_gotas');
+await frames('8f_gotas');
 await sleep(5000);
-await shot('8g_gotas_tarde');
+await frames('8g_gotas_tarde');
 await tap('F7');
 
 
@@ -169,7 +189,7 @@ await shot('8h_pausa');
 await sleep(24500);
 await shot('9_demo');
 await sleep(8000);
-await shot('9b_demo');
+await frames('9b_demo');
 
 await browser.close();
 

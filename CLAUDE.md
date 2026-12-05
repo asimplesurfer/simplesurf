@@ -21,11 +21,18 @@ https://asimplesurfer.github.io/simplesurf/ por GitHub Actions ("Web build").
 
 ## Antes de commitear
 
-- Tests: `godot --headless --path . --fixed-fps 60 --script res://tests/run_tests.gd`.
-  Commiteá solo si termina en `TESTS OK`.
-- Si fallan "por defecto el mapa..." o "por defecto el salto...", es un
-  `settings.cfg` viejo en `~/.local/share/godot/app_userdata/SimpleSurf/`: borralo y
-  volvé a correr (en el CI no pasa).
+- Tests: `python3 tests/run.py`. Corre solo los grupos que tocan lo que cambió
+  (la tabla de carpeta a grupos está en ese archivo) y en tres partes a la vez.
+  Commiteá solo si termina en `TESTS OK`. El CI en `main` corre siempre todos.
+  - Todos: `python3 tests/run.py todo`. Algunos: `python3 tests/run.py hud menu`.
+    Ver qué correría: `python3 tests/run.py --lista`.
+  - Si agregás una carpeta de código nueva, sumala a `RULES` en `tests/run.py`
+    (mientras no esté, sus cambios corren todos los grupos).
+  - A mano, sin el script:
+    `godot --headless --path . --fixed-fps 60 --script res://tests/run_tests.gd`.
+    Ahí, si fallan "por defecto el mapa..." o "por defecto el salto...", es un
+    `settings.cfg` viejo en `~/.local/share/godot/app_userdata/SimpleSurf/`: borralo
+    y volvé a correr (con `tests/run.py` y en el CI no pasa).
 - Si agregás un `class_name` nuevo, corré `godot --headless --path . --import` antes
   de los tests.
 - Nada de force-push: si la rama quedó atrás, mergeá `origin/main`.
