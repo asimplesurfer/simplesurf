@@ -10,7 +10,8 @@ extends RiderState
 ## Equilibrio (como en el tubo de carrera): la ola lo empuja hacia un lado o el
 ## otro y él corrige con el stick. Muy hacia la pared, lo tapa el labio; muy
 ## hacia afuera, lo escupe la espuma. En los dos casos se cae (se queda con lo
-## que juntó). Si aguanta hasta que el tubo llega a la punta de la ola, sale
+## que juntó) y aparece atrás de la ola, afuera del tubo: la ola sigue de largo
+## y a ese tubo ya no vuelve a entrar. Si aguanta hasta que el tubo llega a la punta de la ola, sale
 ## disparado por adelante (bonus y motivación).
 
 ## Dónde va, respecto del punto de rotura (m, negativo = detrás).
@@ -38,9 +39,11 @@ const EXIT_REL := 11.0
 const EXIT_TURN := 0.15
 const EXIT_AWAY := 4.0
 const EXIT_MAX_SIN := 0.65
-## Al caerse, la ola lo escupe hasta esta distancia (m) más allá de la punta
-## del labio.
-const SPIT_MARGIN := 3.0
+## Al caerse sale a flote atrás de la ola, a esta distancia de la cresta
+## (veces el ancho de la ola): la ola ya le pasó por arriba.
+const WIPE_BEHIND := 1.8
+## Si igual llega a donde una isla dejó menos que esto de la ola, sale.
+const LAND_OUT := 0.5
 ## Al entrar, un ratito sin empujones (para acomodarse).
 const SETTLE_TIME := 1.0
 ## Al entrar, de dónde venía (por la cara de adelante) pasa a su línea adentro
@@ -137,6 +140,7 @@ func enter(_previous: StringName) -> void:
 	rider.reset_steer()
 	rider.tube_balance = balance
 	rider.tube_danger = 0.0
+	rider.last_barrel_wave = wave
 	rider.start_exotic(ExoticTrick.Kind.TUBE)
 	rider.tube_entered.emit()
 
@@ -170,7 +174,9 @@ func update(delta: float, input: RiderInput) -> void:
 	if absf(balance) >= 1.0:
 		_wipe_out()
 		return
-	if along() >= _end():
+	# Llegó a la punta, o a donde una isla apaga la ola (no tendría que pasar:
+	# TrickAttack no arranca tubos en olas que van hacia una isla).
+	if along() >= _end() or rider.water.land_fade(Vector2(rider.position.x, rider.position.z)) < LAND_OUT:
 		_complete()
 
 
@@ -298,21 +304,22 @@ func _place(delta: float) -> void:
 
 
 ## Se cayó: el labio lo tapó (hacia la pared) o lo escupió la espuma (hacia
-## afuera). En los dos casos la ola lo escupe al agua de adelante, afuera del
-## tubo (no queda nadando debajo del labio). Se queda con lo que juntó.
+## afuera). En los dos casos la ola le pasa por arriba y sale a flote atrás de
+## ella, afuera del tubo (antes quedaba adelante: la ola lo alcanzaba y, al
+## levantarse, estaba otra vez adentro del tubo jugando el minijuego). Se queda
+## con lo que juntó.
 func _wipe_out() -> void:
 	var lip := balance > 0.0
-	var a := wave.max_amplitude
 	var uw := wave.local_coords(Vector2(rider.position.x, rider.position.z))
-	# Más allá de la punta del labio.
-	var u := (1.35 + Swell.TUBE_RX) * a + SPIT_MARGIN
-	var p := wave.center + wave.direction * u + Vector2(-wave.direction.y, wave.direction.x) * uw.y
+	var perp := Vector2(-wave.direction.y, wave.direction.x)
+	var u := wave.crest_u() - wave.width * WIPE_BEHIND
+	var p := wave.center + wave.direction * u + perp * uw.y
 	var tries := 0
 	while rider.water.under_roof(p.x, p.y, rider.water.floor_height_at(p.x, p.y)) and tries < 8:
-		p += wave.direction * 2.0
+		p -= wave.direction * 2.0
 		tries += 1
 	rider.position = Vector3(p.x, rider.water.height_at(p.x, p.y), p.y)
-	rider.speed = minf(rider.speed, 4.0)
+	rider.speed = minf(rider.speed, 3.0)
 	rider.finish_exotic(false)
 	rider.tube_exited.emit(false)
 	rider.tube_wiped_out.emit(lip)

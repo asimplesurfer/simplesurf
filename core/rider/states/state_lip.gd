@@ -9,8 +9,13 @@ extends RiderState
 ## corrige con el stick (izquierda / derecha). Cada vez empuja más fuerte y
 ## más seguido. Si el equilibrio llega a un extremo, se cae (atrás de la ola).
 ## Dura lo que le queda de cresta por recorrer (o lo que le falta a la ola
-## para disolverse, si es menos): si aguanta hasta el final, sale disparado con
-## motivación (y queda en el aire: puede seguir con trucos).
+## para disolverse, si es menos; o hasta donde una isla apaga la ola): si
+## aguanta hasta el final, sale disparado con motivación (y queda en el aire:
+## puede seguir con trucos).
+##
+## Se puede salir antes saltando (A): sale por el aire igual, listo para
+## trucos, y el combo sigue; el bonus es menor (JUMP_QUALITY) y, como depende
+## de lo juntado, mientras más aguantó antes de saltar, más vale.
 ## Al engancharse, un ratito sin empujones (para acomodarse).
 const SETTLE_TIME := 1.0
 ## Cuánto más arriba del agua va la tabla (m): la cresta se dibuja con espuma
@@ -33,6 +38,19 @@ const PUSH_TIME_START := Vector2(0.9, 1.5)
 const PUSH_TIME_END := Vector2(0.3, 0.6)
 ## Al salir disparado: velocidad hacia arriba (m/s).
 const EXIT_UP := 7.0
+## Saltar del borde (A): recién después de JUMP_AFTER s de engancharse (el
+## botón que venía apretando no lo saca enseguida), sale con JUMP_UP m/s hacia
+## arriba y esta parte del bonus de completarlo.
+const JUMP_AFTER := 0.45
+const JUMP_UP := 9.5
+const JUMP_QUALITY := 0.5
+## Cerca de una isla el agua apaga las olas grandes (Water.land_fade): el
+## borde termina donde la ola baja de LAND_CLEAR de su altura (se mira el
+## camino cada LAND_STEP s). Y si igual llega a donde queda menos de LAND_OUT
+## (no debería), sale ahí.
+const LAND_CLEAR := 0.9
+const LAND_STEP := 0.25
+const LAND_OUT := 0.7
 
 var wave: Swell
 ## Lado hacia el que avanza por la cresta (+1 / -1, sobre la perpendicular a
@@ -68,7 +86,7 @@ func enter(_previous: StringName) -> void:
 		# Sigue para el lado al que iba (si iba derecho hacia la ola, hacia
 		# donde le queda más cresta).
 		side = choose_side(wave, w, rider.forward())
-		total = maxf(ride_time_for(wave, w, side), 0.5)
+		total = maxf(ride_time_for(wave, w, side, rider.water), 0.5)
 	rider.set_recovery_stage(Rider.RecoveryStage.STANDING)
 	rider.grounded = true
 	rider.vertical_speed = 0.0
@@ -108,12 +126,29 @@ static func choose_side(s: Swell, w_now: float, fwd: Vector3) -> float:
 
 
 ## Lo que tarda en recorrer lo que le queda de cresta hacia `side_now`, o lo
-## que le falta a la ola para empezar a disolverse, lo que sea menos (s).
-static func ride_time_for(s: Swell, w_now: float, side_now: float) -> float:
+## que le falta a la ola para empezar a disolverse, lo que sea menos (s). Con
+## `water`, también lo que falta para llegar a donde una isla apaga la ola.
+static func ride_time_for(s: Swell, w_now: float, side_now: float, water: Water = null) -> float:
 	var limit := maxf(s.half_length - s.edge - 2.0, 0.0)
 	var crest_left := maxf(limit - w_now * side_now, 0.0)
 	var life_left := maxf(s.lifetime - s.age - s.fade_time, 0.0)
-	return minf(crest_left / SPEED, life_left)
+	var t := minf(crest_left / SPEED, life_left)
+	if water != null:
+		t = minf(t, time_to_land(s, w_now, side_now, t, water))
+	return t
+
+
+## Yendo por la cresta de `s` hacia `side_now` mientras la ola avanza: cuánto
+## falta (s, como mucho `max_t`) para llegar a donde una isla ya apaga la ola.
+static func time_to_land(s: Swell, w_now: float, side_now: float, max_t: float, water: Water) -> float:
+	var perp := Vector2(-s.direction.y, s.direction.x)
+	var t := 0.0
+	while t <= max_t:
+		var p := s.center + s.direction * (s.crest_u() + s.speed * t) + perp * (w_now + side_now * SPEED * t)
+		if water.land_fade(p) < LAND_CLEAR:
+			return maxf(t - LAND_STEP, 0.0)
+		t += LAND_STEP
+	return max_t
 
 
 func update(delta: float, input: RiderInput) -> void:
@@ -136,6 +171,14 @@ func update(delta: float, input: RiderInput) -> void:
 		return
 	if ride_time >= total or absf(w) >= limit:
 		_complete()
+		return
+	# Llegó a donde una isla apaga la ola (no tendría que pasar: `total` ya
+	# lo cuenta): sale ahí, antes de quedar surfeando una ola que no está.
+	if rider.water.land_fade(Vector2(rider.position.x, rider.position.z)) < LAND_OUT:
+		_complete()
+		return
+	if input.jump_pressed and ride_time >= JUMP_AFTER:
+		_jump_out()
 
 
 ## Perpendicular a la dirección de la ola (a lo largo de la cresta).
@@ -201,6 +244,23 @@ func _wipe_out() -> void:
 	rider.finish_exotic(false)
 	rider.lip_exited.emit(false)
 	rider.fall()
+
+
+## Saltó del borde (A): sale por el aire hacia donde iba, listo para trucos.
+## Cuenta como completado, con menos bonus (JUMP_QUALITY).
+func _jump_out() -> void:
+	wave.keep = false
+	rider.exotic_quality = JUMP_QUALITY
+	rider.finish_exotic(true)
+	rider.speed = maxf(rider.speed, rider.stats.max_speed)
+	rider.vertical_speed = JUMP_UP
+	rider.grounded = false
+	rider.can_trick = true
+	rider.did_pop = true
+	rider.wave_air_time = -1.0
+	rider.jumped.emit()
+	rider.lip_exited.emit(true)
+	state_machine.transition_to(&"airborne")
 
 
 ## Aguantó hasta el final (la punta de la cresta, o la ola que se disuelve):

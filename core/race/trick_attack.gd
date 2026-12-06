@@ -17,6 +17,16 @@ extends GameSession
 ##   (ver el estado `lip`). Es un truco exótico (ver ExoticTrick: puntos
 ##   mientras se hace, música que sube, bonus y motivación al completarlo; si te
 ##   caés, te quedás con lo juntado). Dura hasta el final de la cresta.
+## - Combos (ver TrickCombo): los trucos hechos uno atrás del otro (en el aire,
+##   exóticos, trucazos) se encadenan y cada uno sube el multiplicador de todo
+##   lo que se suma. Mientras el combo vive, el surfista sigue motivado. Con
+##   trucos en el aire y todos los exóticos de siempre en la misma cadena:
+##   COMBO MAXIMO.
+## - Tiempo extra: al llegar el reloj a cero, el que está en medio de algo que
+##   suma (en el aire, en un borde, en un tubo) lo termina; los demás quedan
+##   quietos enseguida (ver `in_action` y State.OVERTIME).
+## - Cada tanto pasa algo grande (ver TrickEvents): un crucero para saltar,
+##   una ballena para surfear.
 ##
 ## Por ahora se juega solo (J1). Pensado para después: bots y otros jugadores
 ## (un puntaje por surfista: `scores` ya va por surfista), el clima que cambia
@@ -30,8 +40,21 @@ signal scored(rider: Rider, gained: int, total: int, clean: bool)
 signal lip_wave_spawned(wave: Swell)
 ## Se terminó el tiempo. rank: puesto entre los mejores (-1 = no entró).
 signal finished(score: int, rank: int)
+## El combo de `rider` sumó un truco (ver TrickCombo; el HUD lo muestra).
+signal combo_changed(rider: Rider, combo: TrickCombo)
+## Se cortó el combo (se cayó o se le pasó el tiempo): lo que había sumado.
+signal combo_ended(rider: Rider, points: int, mult: float, links: int)
+## COMBO MAXIMO: todos los trucos en la misma cadena.
+signal combo_maximo(rider: Rider, bonus: int)
+## Un trucazo de los eventos (saltar el crucero, etc.): `text` es el cartel.
+signal trucazo(rider: Rider, kind: StringName, text: String, gained: int)
+## El reloj llegó a cero pero alguien sigue en medio de un truco.
+signal overtime_started
 
-enum State { COUNTDOWN, PLAYING, FINISHED }
+## OVERTIME: tiempo extra (el reloj en cero; juegan solo los que estaban en
+## medio de un truco, hasta que lo terminan). Va al final para no cambiar los
+## números de los otros estados (el registro los guarda).
+enum State { COUNTDOWN, PLAYING, FINISHED, OVERTIME }
 
 ## Puntos por cada tiempo de truco (×1). Ver `points_for`.
 const BASE_POINTS := 100
@@ -76,6 +99,7 @@ const TUBE_ROOM := 18.0
 const PEEL_SPEED := 10.0
 ## El estado del tubo (dónde va el bolsillo y dónde termina).
 const BarrelState := preload("res://core/rider/states/state_barrel.gd")
+const LipState := preload("res://core/rider/states/state_lip.gd")
 const BARREL_LEN := 28.0
 ## Cuánto tarda en formarse el tubo (s): primero la ola se para (la cara sube
 ## hasta hacerse pared) y después el labio se tira hacia adelante y cae. La
@@ -96,9 +120,8 @@ const TUBE_RIDE := 4.0
 const EXTEND_SPEED := 18.0
 const EXTEND_MARGIN := 2.0
 const MAX_HALF_LENGTH := 150.0
-## Concentración: yendo hacia una ola más o menos en línea recta (a menos de
-## FOCUS_RANGE m; hacia algún punto de su cresta, sin desviarse más de
-## FOCUS_ANGLE rad), se va cargando: al segundo (FOCUS_DELAY) la velocidad
+## Concentración: yendo derecho, sin girar (para cualquier lado: no hace falta
+## tener una ola adelante), se va cargando: al segundo (FOCUS_DELAY) la velocidad
 ## empieza a subir y en FOCUS_RAMP segundos llega al doble (Rider.focus y
 ## FOCUS_SPEED_MULT); con ella aparecen las rayas de velocidad y la cámara se
 ## aleja. Hasta FOCUS_STRICT_AT (×1,5) hay tolerancia: moverse apenas para
@@ -106,21 +129,33 @@ const MAX_HALF_LENGTH := 150.0
 ## se mantiene yendo totalmente recto (girar más de FOCUS_STEER_STRICT la
 ## corta). Al cortarse se descarga de a poco (FOCUS_DRAIN veces más rápido de
 ## lo que carga), no de golpe.
-const FOCUS_RANGE := 220.0
-const FOCUS_ANGLE := 0.6
 const FOCUS_STEER := 0.85
 const FOCUS_STEER_STRICT := 0.06
 const FOCUS_STRICT_AT := 0.5
 const FOCUS_DELAY := 1.0
 const FOCUS_RAMP := 4.0
 const FOCUS_DRAIN := 2.5
-## Para engancharse: en la parte de atrás de la ola, cerca de la cresta (esta
-## parte de la altura, o más) y a no más de LIP_CATCH_HEIGHT m del agua.
-const LIP_CATCH_UP := 0.7
-## Hasta dónde de la cara de adelante engancha (veces el ancho de la ola):
-## llegando de costado por la cara, al tocar la espuma de arriba.
-const LIP_CATCH_FRONT := 0.35
-const LIP_CATCH_HEIGHT := 2.0
+## Para engancharse al borde hay que querer (antes pasaba sin querer, al
+## cruzar cualquier ola): arriba de todo (LIP_CATCH_UP de la altura o más),
+## tocando la espuma de la cresta (de LIP_CATCH_BACK veces el ancho por detrás
+## a LIP_CATCH_FRONT por delante) y andando A LO LARGO de la cresta: a lo sumo
+## LIP_CATCH_ANGLE rad con ella (más cruzado, la ola lo lanza por arriba como
+## siempre). O cayendo de un salto justo sobre la cresta, con el truco ya
+## soltado (a menos de LIP_CATCH_HEIGHT m del agua): ahí engancha venga como
+## venga (menos de frente contra la ola).
+const LIP_CATCH_UP := 0.82
+const LIP_CATCH_FRONT := 0.3
+const LIP_CATCH_BACK := 0.45
+const LIP_CATCH_ANGLE := 0.6
+const LIP_CATCH_HEIGHT := 1.6
+## Un tubo o un borde no empiezan si la ola va a llegar cerca de una isla
+## (donde el agua la apaga) antes de este tiempo (s).
+const LAND_LOOK_AHEAD := 14.0
+## Tiempo extra: como mucho esto (s), por si algo no termina nunca.
+const OVERTIME_MAX := 45.0
+## La salida: mientras dura la cuenta regresiva, los surfistas van remando
+## acostados desde la playa (ver Rider.paddle_out); con el "¡Ya!" se paran.
+const PADDLE_OUT := 0.75
 ## Récords: los mejores TOP puntajes de cada mapa y duración.
 const SAVE_PATH := "user://trucos.cfg"
 const TOP := 3
@@ -154,8 +189,25 @@ var barrel_wave: Swell = null
 var _barrel_form: float = 0.0
 ## Cuánto le queda al tubo armado antes del tramo final (s; ver TUBE_RIDE).
 var _ride_left: float = 0.0
-## Concentración: cuánto hace que va derecho hacia una ola (por surfista).
+## Concentración: cuánto hace que va derecho (por surfista).
 var _focus_time: Dictionary = {}
+## Velocidad mínima para concentrarse (m/s).
+const FOCUS_MIN_SPEED := 4.0
+## El combo de cada surfista (ver TrickCombo).
+var combos: Dictionary = {}
+## El mejor combo de cada surfista en la partida: {mult, points, links}.
+var best_combos: Dictionary = {}
+## Trucos exóticos: lo que lleva juntado en el que está haciendo (sin
+## multiplicar) y cuánto hace que lo empezó (s), por surfista: de eso sale el
+## bonus al completarlo (ver ExoticTrick.bonus_for).
+var _exotic_earned: Dictionary = {}
+var _exotic_time: Dictionary = {}
+## Tiempo extra: los que siguen jugando (estaban en medio de un truco) y
+## cuánto lleva (s).
+var _overtime: Array[Rider] = []
+var _overtime_time: float = 0.0
+## Los eventos de la partida (el crucero, la ballena; ver TrickEvents).
+var events: TrickEvents
 ## Empezó la concentración (el HUD avisa).
 signal focus_started(rider: Rider)
 ## Registro (ver TrickRecorder): se marcó un momento (Tab: número y qué pasa
@@ -183,12 +235,20 @@ func _ready() -> void:
 	var n := config.slots.size()
 	for i in n:
 		var spot: Array = tw.spawn_point(i, n) if tw else [Vector3(i * 6.0, 0.0, 0.0), 0.0]
-		var r := spawn_rider(config.slots[i], spot[0], spot[1], &"riding")
+		# Salen acostados sobre la tabla, remando desde la playa (PADDLE_OUT);
+		# con el "¡Ya!" se paran.
+		var r := spawn_rider(config.slots[i], spot[0], spot[1], &"paddling")
 		scores[r] = 0
+		combos[r] = TrickCombo.new()
 		r.controls_locked = true
+		r.paddle_out = PADDLE_OUT
+		r.intro_view = 1.0
 		r.trick_landed.connect(_on_trick_landed.bind(r))
+		r.exotic_started.connect(_on_exotic_started.bind(r))
 		r.exotic_finished.connect(_on_exotic_finished.bind(r))
 		r.lip_exited.connect(_on_lip_exited.bind(r))
+		r.fell.connect(_on_fell.bind(r))
+		r.landed.connect(_on_landed.bind(r))
 	water = get_parent().get_node_or_null("Water") as Water
 	waves = get_parent().get_node_or_null("WaveManager") as WaveManager
 	if waves:
@@ -201,10 +261,15 @@ func _ready() -> void:
 	recorder.name = "Recorder"
 	recorder.session = self
 	add_child(recorder)
+	events = TrickEvents.new()
+	events.name = "Events"
+	events.session = self
+	add_child(events)
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio:
 		audio.race_started()
 		audio.connect_race(self)
+		audio.connect_events(events)
 
 
 ## Tab: marca este momento en el registro (para contar después qué pasó: "en
@@ -255,15 +320,145 @@ func score_of(rider: Rider) -> int:
 	return int(scores.get(rider, 0))
 
 
+## El combo de `rider` (ver TrickCombo).
+func combo_of(rider: Rider) -> TrickCombo:
+	if not combos.has(rider):
+		combos[rider] = TrickCombo.new()
+	return combos[rider]
+
+
+## true si lo que hace `rider` ahora suma puntos: se está jugando, o es tiempo
+## extra y él es de los que siguen.
+func can_score(rider: Rider) -> bool:
+	return state == State.PLAYING or (state == State.OVERTIME and _overtime.has(rider))
+
+
+## true si `r` está en medio de algo que suma puntos: un truco exótico (un
+## borde, un tubo...) o en el aire en un salto de los que dejan hacer trucos
+## (no el saltito). Mientras tanto el combo no se le vence y, si se termina el
+## tiempo, lo puede terminar (tiempo extra).
+func in_action(r: Rider) -> bool:
+	if r.is_fallen():
+		return false
+	if r.exotic != ExoticTrick.Kind.NONE:
+		return true
+	return not r.grounded and r.can_trick and r.state_machine.current_name == &"airborne"
+
+
+## Suma `base` puntos a `rider`, multiplicados por su combo. Devuelve lo que sumó.
+func _add_points(rider: Rider, base: float) -> int:
+	var c := combo_of(rider)
+	var gained := roundi(base * c.mult)
+	scores[rider] = score_of(rider) + gained
+	c.points += gained
+	return gained
+
+
+## Suma un truco al combo de `rider` (sube el multiplicador).
+func _add_link(rider: Rider, kind: StringName) -> TrickCombo:
+	var c := combo_of(rider)
+	c.add(kind)
+	combo_changed.emit(rider, c)
+	return c
+
+
 func _on_trick_landed(spins: int, rider: Rider) -> void:
-	if state != State.PLAYING:
+	if not can_score(rider):
 		return
 	var clean := rider.last_landing_clean
 	# Completar un truco (sin caerse) da motivación: un rato más rápido.
 	rider.trigger_motivation()
-	var gained := points_for(spins, clean)
-	scores[rider] = score_of(rider) + gained
+	var c := _add_link(rider, TrickCombo.AIR)
+	c.complete(TrickCombo.AIR)
+	var gained := _add_points(rider, points_for(spins, clean))
 	scored.emit(rider, gained, score_of(rider), clean)
+	_check_maximo(rider)
+
+
+## Un trucazo de los eventos (saltar el crucero, el salto de la ballena...):
+## `base` puntos por el combo, y un eslabón más. Devuelve lo que sumó.
+func award_trucazo(rider: Rider, kind: StringName, text: String, base: int) -> int:
+	if not can_score(rider):
+		return 0
+	rider.trigger_motivation()
+	var c := _add_link(rider, kind)
+	c.complete(kind)
+	var gained := _add_points(rider, base)
+	trucazo.emit(rider, kind, text, gained)
+	scored.emit(rider, gained, score_of(rider), true)
+	_check_maximo(rider)
+	return gained
+
+
+## COMBO MAXIMO: la cadena ya tiene trucos en el aire y todos los exóticos de
+## siempre (ver TrickCombo.maximo_ready). Una vez por combo.
+func _check_maximo(rider: Rider) -> void:
+	var c := combo_of(rider)
+	if not c.maximo_ready():
+		return
+	c.maximo = true
+	scores[rider] = score_of(rider) + TrickCombo.MAXIMO_BONUS
+	c.points += TrickCombo.MAXIMO_BONUS
+	combo_maximo.emit(rider, TrickCombo.MAXIMO_BONUS)
+	scored.emit(rider, TrickCombo.MAXIMO_BONUS, score_of(rider), true)
+
+
+## El combo sigue mientras hace algo que suma; entre un truco y otro corre el
+## tiempo (TrickCombo.WINDOW). Mientras vive, sigue motivado.
+func _update_combo(r: Rider, delta: float) -> void:
+	var c := combo_of(r)
+	if not c.active():
+		return
+	if in_action(r):
+		# En un truco exótico el tiempo se renueva; en el aire, espera.
+		if r.exotic != ExoticTrick.Kind.NONE:
+			c.time_left = TrickCombo.WINDOW
+		return
+	c.time_left -= delta
+	if c.time_left <= 0.0:
+		_end_combo(r)
+		return
+	r.motivation_timer = maxf(r.motivation_timer, c.time_left)
+
+
+## Se cortó el combo de `r` (se cayó, se le pasó el tiempo, terminó la partida).
+func _end_combo(r: Rider) -> void:
+	var c := combo_of(r)
+	if not c.active():
+		return
+	var best: Dictionary = best_combos.get(r, {})
+	if c.chained() and c.points > int(best.get("points", 0)):
+		best_combos[r] = {"points": c.points, "mult": c.mult, "links": c.links.size(), "chain": c.chain_text(8), "maximo": c.maximo}
+	var points := c.points
+	var mult := c.mult
+	var links := c.links.size()
+	c.clear()
+	combo_ended.emit(r, points, mult, links)
+
+
+## El mejor combo de `rider` en la partida: {points, mult, links, chain,
+## maximo} (vacío si no encadenó ninguno).
+func best_combo_of(rider: Rider) -> Dictionary:
+	return best_combos.get(rider, {})
+
+
+func _on_fell(rider: Rider) -> void:
+	_end_combo(rider)
+	# El combo era lo que lo tenía motivado.
+	rider.motivation_timer = 0.0
+
+
+## Cuándo tocó el agua por última vez al caer de un salto de los que dejan
+## hacer trucos (s de partida; para enganchar el borde al caer sobre la cresta).
+var _landed_at: Dictionary = {}
+var _clock: float = 0.0
+## Recién caído de un salto, engancha el borde venga como venga durante esto (s).
+const LIP_LAND_TIME := 0.25
+
+
+func _on_landed(rider: Rider) -> void:
+	if rider.can_trick:
+		_landed_at[rider] = _clock
 
 
 ## En pasos fijos: la cuenta regresiva y el reloj, igual con cualquier FPS.
@@ -275,17 +470,70 @@ func _physics_process(delta: float) -> void:
 			if tick != _last_tick and tick > 0:
 				_last_tick = tick
 				countdown_tick.emit(tick)
+			# La cámara arranca mirando la isla y termina detrás del surfista.
+			for r in racers:
+				r.intro_view = clampf(_countdown / COUNTDOWN_TIME, 0.0, 1.0)
 			if _countdown <= 0.0:
 				start()
 		State.PLAYING:
 			time_left = maxf(time_left - delta, 0.0)
-			_update_exotic(delta)
-			_update_lip(delta)
-			_update_tubes(delta)
-			for r in racers:
-				_update_focus(r, delta)
+			_play(delta)
 			if time_left <= 0.0:
-				finish()
+				_time_up()
+		State.OVERTIME:
+			_overtime_time += delta
+			_play(delta)
+			_update_overtime()
+
+
+## Un paso de la partida (jugando o en tiempo extra).
+func _play(delta: float) -> void:
+	_clock += delta
+	_update_exotic(delta)
+	_update_lip(delta)
+	_update_tubes(delta)
+	for r in racers:
+		_update_focus(r, delta)
+		_update_combo(r, delta)
+
+
+## El reloj llegó a cero: los que están en medio de algo que suma lo terminan
+## (tiempo extra); los demás quedan quietos ya. Si no hay nadie, se terminó.
+func _time_up() -> void:
+	_overtime.clear()
+	for r in racers:
+		if in_action(r):
+			_overtime.append(r)
+		else:
+			_stop(r)
+	if _overtime.is_empty():
+		finish()
+		return
+	state = State.OVERTIME
+	_overtime_time = 0.0
+	overtime_started.emit()
+
+
+## Tiempo extra: cada uno juega hasta que termina lo que estaba haciendo.
+func _update_overtime() -> void:
+	for r in _overtime.duplicate():
+		if not in_action(r):
+			_stop(r)
+			_overtime.erase(r)
+	if _overtime.is_empty() or _overtime_time >= OVERTIME_MAX:
+		finish()
+
+
+## true si `r` sigue jugando en el tiempo extra.
+func in_overtime(r: Rider) -> bool:
+	return state == State.OVERTIME and _overtime.has(r)
+
+
+## Se le terminó el tiempo: queda quieto.
+func _stop(r: Rider) -> void:
+	r.controls_locked = true
+	r.focus = 0.0
+	_focus_time[r] = 0.0
 
 
 ## Ola de borde: sale cada LIP_EVERY segundos (si no hay otra), engancha a
@@ -397,6 +645,10 @@ func try_enter_barrel(r: Rider) -> bool:
 		return false
 	if r.is_fallen() or not r.grounded or r.controls_locked:
 		return false
+	# El que ya estuvo en este tubo (salió o se cayó) no vuelve a entrar: al
+	# levantarse jugaba el mismo tubo otra vez.
+	if r.last_barrel_wave == s or r.recovery_stage != Rider.RecoveryStage.STANDING:
+		return false
 	var uw := s.local_coords(Vector2(r.position.x, r.position.z))
 	var rel := (uw.y - s.peel_w) * s.peel_dir
 	if rel < -s.barrel_len + 2.0 or rel > 1.0:
@@ -429,7 +681,28 @@ func tube_wave_problem(s: Swell) -> String:
 		return "todavía no rompió"
 	if s.lifetime - s.age <= s.fade_time + 1.0:
 		return "se está por ir"
+	if s.no_tricks:
+		return "no es una ola para tubos"
+	if heads_to_land(s, LAND_LOOK_AHEAD):
+		return "va hacia una isla (ahí la ola se apaga)"
 	return ""
+
+
+## true si la cresta de `s`, avanzando como avanza, llega en `seconds` s a
+## donde una isla apaga las olas.
+func heads_to_land(s: Swell, seconds: float) -> bool:
+	if water == null:
+		return false
+	var perp := Vector2(-s.direction.y, s.direction.x)
+	var t := 0.0
+	while t <= seconds:
+		for k in 5:
+			var w := lerpf(-s.half_length, s.half_length, k / 4.0)
+			var p := s.center + s.direction * (s.crest_u() + s.speed * t) + perp * w
+			if water.land_fade(p) < 0.999:
+				return true
+		t += 2.0
+	return false
 
 
 ## Hacia dónde rompería la ola si `r` pasara por ahí (+1 / -1 a lo ancho: hacia
@@ -467,6 +740,10 @@ func tube_check(r: Rider, s: Swell) -> Dictionary:
 		problem = "en el aire"
 	elif r.controls_locked:
 		problem = "sin control"
+	elif r.recovery_stage != Rider.RecoveryStage.STANDING:
+		problem = "no está parado"
+	elif r.last_barrel_wave == s:
+		problem = "ya estuvo en este tubo"
 	elif r.trick_angle > 0.0:
 		problem = "haciendo un truco"
 	elif from_crest < 0.0:
@@ -531,10 +808,10 @@ func start_barrel(s: Swell, r: Rider, side: float) -> void:
 	barrel_started.emit(s)
 
 
-## Concentración: si va derecho hacia una ola, la velocidad sube de a poco.
+## Concentración: si va derecho (sin girar), la velocidad sube de a poco.
 func _update_focus(r: Rider, delta: float) -> void:
 	var t: float = _focus_time.get(r, 0.0)
-	if heading_to_wave(r):
+	if going_straight(r):
 		var was := t
 		t = minf(t + delta, FOCUS_DELAY + FOCUS_RAMP)
 		if was < FOCUS_DELAY and t >= FOCUS_DELAY:
@@ -551,61 +828,90 @@ func focus_charge(r: Rider) -> float:
 	return clampf(float(_focus_time.get(r, 0.0)) / (FOCUS_DELAY + FOCUS_RAMP), 0.0, 1.0)
 
 
-## true si va andando (parado en la tabla, sin girar mucho) derecho hacia la
-## cresta de una ola cercana.
-func heading_to_wave(r: Rider) -> bool:
-	if water == null or not r.grounded or r.is_fallen() or r.on_lip() or r.in_tube() or r.controls_locked:
+## true si va andando derecho: parado en la tabla, en el agua, sin girar (o
+## girando apenas, ver FOCUS_STEER). No importa hacia dónde.
+func going_straight(r: Rider) -> bool:
+	if not r.grounded or r.is_fallen() or r.on_lip() or r.in_tube() or r.controls_locked:
+		return false
+	if r.recovery_stage != Rider.RecoveryStage.STANDING or r.exotic != ExoticTrick.Kind.NONE:
 		return false
 	var max_steer := FOCUS_STEER_STRICT if r.focus >= FOCUS_STRICT_AT else FOCUS_STEER
-	if absf(r.steer_amount) > max_steer or r.speed < 4.0:
-		return false
-	var p := Vector2(r.position.x, r.position.z)
-	var f := Vector2(r.forward().x, r.forward().z)
-	for s in water.swells:
-		if s.amplitude < s.max_amplitude * 0.6:
-			continue
-		# El punto de la cresta más cerca.
-		var perp := Vector2(-s.direction.y, s.direction.x)
-		var crest := s.center + s.direction * s.crest_u()
-		var along := clampf((p - crest).dot(perp), -s.half_length + s.edge, s.half_length - s.edge)
-		var to := crest + perp * along - p
-		var d := to.length()
-		if d < 6.0 or d > FOCUS_RANGE:
-			continue
-		if f.dot(to / d) > cos(FOCUS_ANGLE):
-			return true
-	return false
+	return absf(r.steer_amount) <= max_steer and r.speed >= FOCUS_MIN_SPEED
 
 
-## Si `r` llegó a la cresta de la ola de borde desde atrás, la ola lo engancha.
+## Si `r` anda por la cresta de la ola (a lo largo), o cae de un salto justo
+## sobre ella, la ola lo engancha y lo lleva por el borde (ver LIP_CATCH_UP).
 func try_catch_lip(r: Rider, s: Swell) -> bool:
-	if s.lip_used or r.is_fallen() or r.in_tube() or r.on_lip() or r.trick_angle > 0.0 or water == null:
-		return false
+	return lip_check(r, s) == "" and _catch_lip(r, s)
+
+
+## Por qué la ola `s` no engancha a `r` en el borde ("" si lo engancha).
+func lip_check(r: Rider, s: Swell) -> String:
+	if water == null:
+		return "sin agua"
+	if s.lip_used or s.no_tricks:
+		return "la ola ya se usó"
+	if r.controls_locked or r.is_fallen() or r.in_tube() or r.on_lip() or r.exotic != ExoticTrick.Kind.NONE:
+		return "no está andando"
+	if r.recovery_stage != Rider.RecoveryStage.STANDING:
+		return "no está parado"
+	if r.trick_angle > 0.0:
+		return "haciendo un truco"
 	if s.amplitude < s.max_amplitude * 0.8:
-		return false
+		return "la ola todavía crece"
 	# Las chicas no (esas lanzan); la ola de borde especial, siempre.
 	if not s.lip and s.max_amplitude < LIP_MIN_HEIGHT:
-		return false
+		return "ola chica"
 	var p := Vector2(r.position.x, r.position.z)
 	var uw := s.local_coords(p)
 	# Tocando la espuma de la cresta: un poco atrás o un poco adelante de lo
 	# más alto (la ola avanza hacia +u), y no en las puntas.
 	var from_crest := uw.x - s.crest_u()
-	if from_crest > s.width * LIP_CATCH_FRONT or from_crest < -s.width * 0.8 or absf(uw.y) > s.half_length - s.edge - 4.0:
-		return false
-	# Desde atrás o de costado (no de frente contra la ola: ahí quiere saltar).
+	if from_crest > s.width * LIP_CATCH_FRONT or from_crest < -s.width * LIP_CATCH_BACK:
+		return "lejos de la cresta"
+	if absf(uw.y) > s.half_length - s.edge - 4.0:
+		return "en la punta de la ola"
 	var f := r.forward()
-	if Vector2(f.x, f.z).dot(s.direction) < -0.3:
-		return false
-	# Que se pueda recorrer un rato.
-	var lip_state := preload("res://core/rider/states/state_lip.gd")
-	var side: float = lip_state.choose_side(s, uw.y, f)
-	if lip_state.ride_time_for(s, uw.y, side) < LIP_MIN_TIME:
-		return false
+	var across := Vector2(f.x, f.z).dot(s.direction)
+	# De frente contra la ola nunca: ahí quiere saltarla.
+	if across < -0.3:
+		return "de frente contra la ola"
+	# Cayendo de un salto sobre la cresta (o recién caído): engancha venga
+	# como venga. Andando: solo si va a lo largo de la cresta (cruzándola, la
+	# ola lo lanza por arriba).
+	var falling := not r.grounded and r.can_trick and r.vertical_speed <= 0.0
+	var just_landed := r.grounded and _clock - float(_landed_at.get(r, -1e9)) <= LIP_LAND_TIME
+	if not r.grounded and not falling:
+		return "subiendo en el aire"
+	if r.grounded and not just_landed and absf(across) > sin(LIP_CATCH_ANGLE):
+		return "cruzando la ola (no va a lo largo de la cresta)"
 	if s.height_at(p) < s.amplitude * LIP_CATCH_UP:
-		return false
+		return "muy abajo de la cresta"
 	if r.position.y - water.height_at(p.x, p.y) > LIP_CATCH_HEIGHT:
-		return false
+		return "muy arriba en el aire"
+	# Que se pueda recorrer un rato (lo que queda de cresta, de ola y de mar:
+	# cerca de una isla la ola se apaga).
+	var side: float = LipState.choose_side(s, uw.y, f)
+	if LipState.ride_time_for(s, uw.y, side, water) < LIP_MIN_TIME:
+		return "no queda ola para recorrer"
+	return ""
+
+
+## Venía de un salto con trucos ya soltados y cayó sobre algo que sigue el
+## combo (el borde de una ola, el lomo de la ballena): los trucos cuentan (cayó
+## bien).
+func credit_air_tricks(r: Rider) -> void:
+	if r.grounded:
+		return
+	var spins := r.trick_scored if Rider.release_tricks() else r.trick_units_done
+	if spins > 0:
+		r.last_landing_clean = true
+		r.best_combo = maxi(r.best_combo, spins)
+		r.trick_landed.emit(spins)
+
+
+func _catch_lip(r: Rider, s: Swell) -> bool:
+	credit_air_tricks(r)
 	s.lip_used = true
 	s.keep = true
 	r.lip_wave = s
@@ -619,26 +925,61 @@ func _on_lip_exited(_success: bool, rider: Rider) -> void:
 		lip_wave = null
 
 
-## Trucos exóticos (ver ExoticTrick): mientras se hacen, se juntan puntos.
+## Trucos exóticos (ver ExoticTrick): mientras se hacen, se juntan puntos
+## (por el multiplicador del combo).
 func _update_exotic(delta: float) -> void:
 	for r in racers:
-		if r.exotic == ExoticTrick.Kind.NONE:
+		if r.exotic == ExoticTrick.Kind.NONE or not can_score(r):
 			continue
-		var acc: float = float(_exotic_points.get(r, 0.0)) + ExoticTrick.points_per_sec(r.exotic) * delta
+		var base := ExoticTrick.points_per_sec(r.exotic) * delta
+		_exotic_earned[r] = float(_exotic_earned.get(r, 0.0)) + base
+		_exotic_time[r] = float(_exotic_time.get(r, 0.0)) + delta
+		var c := combo_of(r)
+		var acc: float = float(_exotic_points.get(r, 0.0)) + base * c.mult
 		var whole := int(acc)
 		_exotic_points[r] = acc - whole
 		scores[r] = score_of(r) + whole
+		c.points += whole
 
 
-## Terminó un truco exótico: si lo completó, el bonus (si se cayó, se queda
-## con lo que juntó). La motivación la da el surfista (Rider.finish_exotic).
-func _on_exotic_finished(kind: ExoticTrick.Kind, success: bool, rider: Rider) -> void:
+## Empezó un truco exótico: un eslabón más del combo.
+func _on_exotic_started(kind: ExoticTrick.Kind, rider: Rider) -> void:
 	_exotic_points[rider] = 0.0
-	if not success or state != State.PLAYING:
+	_exotic_earned[rider] = 0.0
+	_exotic_time[rider] = 0.0
+	if can_score(rider):
+		_add_link(rider, ExoticTrick.link(kind))
+
+
+## Lo que lleva juntado `rider` en el truco exótico que está haciendo (sin
+## multiplicar) y el bonus que le daría completarlo ahora.
+func exotic_earned(rider: Rider) -> float:
+	return float(_exotic_earned.get(rider, 0.0))
+
+
+func exotic_bonus_now(rider: Rider) -> int:
+	if rider.exotic == ExoticTrick.Kind.NONE:
+		return 0
+	return ExoticTrick.bonus_for(rider.exotic, exotic_earned(rider), float(_exotic_time.get(rider, 0.0)))
+
+
+## Terminó un truco exótico: si lo completó, el bonus, que depende de cómo le
+## fue (lo que juntó y cuánto duró: ver ExoticTrick.bonus_for; si se cayó, se
+## queda con lo que juntó). La motivación la da el surfista (Rider.finish_exotic).
+func _on_exotic_finished(kind: ExoticTrick.Kind, success: bool, rider: Rider) -> void:
+	var earned := exotic_earned(rider)
+	var seconds := float(_exotic_time.get(rider, 0.0))
+	_exotic_points[rider] = 0.0
+	_exotic_earned[rider] = 0.0
+	_exotic_time[rider] = 0.0
+	if not success or not can_score(rider):
 		return
-	var b := ExoticTrick.bonus(kind)
-	scores[rider] = score_of(rider) + b
-	scored.emit(rider, b, score_of(rider), true)
+	var c := combo_of(rider)
+	c.complete(ExoticTrick.link(kind))
+	var b := _add_points(rider, ExoticTrick.bonus_for(kind, earned, seconds, rider.exotic_quality))
+	if b > 0:
+		scored.emit(rider, b, score_of(rider), true)
+	_check_maximo(rider)
 
 
 ## Arranca (termina la cuenta regresiva).
@@ -648,6 +989,8 @@ func start() -> void:
 	state = State.PLAYING
 	for r in racers:
 		r.controls_locked = false
+		r.paddle_out = 0.0
+		r.intro_view = 0.0
 	countdown_tick.emit(0)
 	started.emit()
 
@@ -658,8 +1001,10 @@ func finish() -> void:
 		return
 	state = State.FINISHED
 	time_left = 0.0
+	_overtime.clear()
 	for r in racers:
-		r.controls_locked = true
+		_end_combo(r)
+		_stop(r)
 	var people := humans()
 	var score := score_of(people[0]) if not people.is_empty() else 0
 	var rank := save_score(map_id(), config.trick_seconds, score)

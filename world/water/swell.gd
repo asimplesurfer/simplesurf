@@ -28,6 +28,12 @@ var lip: bool = false
 var lip_used: bool = false
 ## No sacarla para hacer lugar (alguien la está usando).
 var keep: bool = false
+## Modo trucos: ola de un evento (la estela del crucero, la de la ballena): no
+## se engancha en el borde ni rompe en tubo; es para saltar.
+var no_tricks: bool = false
+## Modo trucos: cuántas veces más alto lanza que una ola de su tamaño (ver
+## Rider._launch_speed_for).
+var launch_mult: float = 1.0
 ## Modo trucos: la física usa la ola TAL COMO SE DIBUJA, con la cresta corrida
 ## hacia adelante (el labio; ver `lean`). Sin esto (como en carrera) la física
 ## usa la loma sin corrimiento: con olas chicas casi no se nota, pero con las

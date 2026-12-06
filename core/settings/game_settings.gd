@@ -54,7 +54,7 @@ static var sfx_volume: float = 1.0
 ## como en una carrera). Se recuerda mientras el juego está abierto.
 const SANDBOX_WAVE_LEVELS := 5
 static var sandbox_wave_level: int = 3
-## Modo trucos: el mapa elegido (su lugar en TrickWorld.MAPS) y cuánto dura la
+## Modo trucos: el mapa elegido (su lugar en TrickMaps.MAPS) y cuánto dura la
 ## partida (su lugar en TRICK_TIMES).
 const TRICK_TIMES: Array[int] = [60, 120, 180, 300]
 const TRICK_TIME_NAMES := ["1 minuto", "2 minutos", "3 minutos", "5 minutos"]
@@ -90,7 +90,7 @@ static func load_settings() -> void:
 		wave_mode = clampi(int(cfg.get_value("gameplay", "wave_mode", WaveMode.SURGES)), 0, 1) as WaveMode
 		bot_count = clampi(int(cfg.get_value("gameplay", "bot_count", 1)), 0, 3)
 		bot_level = clampi(int(cfg.get_value("gameplay", "bot_level", 1)), 0, AIDifficulty.NAMES.size() - 1)
-		trick_map = clampi(int(cfg.get_value("tricks", "map", 0)), 0, TrickWorld.MAPS.size() - 1)
+		trick_map = clampi(int(cfg.get_value("tricks", "map", 0)), 0, TrickMaps.MAPS.size() - 1)
 		trick_time = clampi(int(cfg.get_value("tricks", "time", 1)), 0, TRICK_TIMES.size() - 1)
 		music_choice = clampi(int(cfg.get_value("audio", "music", MUSIC_SHUFFLE)), 0, MUSIC_SHUFFLE)
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 1.0)), 0.0, 1.0)

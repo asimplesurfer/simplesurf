@@ -169,6 +169,16 @@ func _process(delta: float) -> void:
 		looking_back = back
 		desired = _desired_position()
 		global_position = desired
+	# La salida del modo trucos: arranca de frente y da la vuelta hasta quedar
+	# detrás (ver _intro_orbit).
+	if target.intro_view > 0.0 and not back:
+		desired = _intro_orbit(desired)
+		if not _intro_on:
+			# Arranca ya de frente (sin venir volando desde atrás).
+			_intro_on = true
+			global_position = desired
+	else:
+		_intro_on = false
 	global_position = global_position.lerp(desired, w)
 	# La altura, sin retraso (el mismo ángulo siempre; las olitas ya vienen
 	# suavizadas en _ride_y).
@@ -179,6 +189,10 @@ func _process(delta: float) -> void:
 		var k := smoothstep(0.0, 1.0, _tube_blend)
 		global_position = global_position.lerp(_tube_frame[0], k)
 	var look := _look_point()
+	if _intro_on:
+		# De frente mira un poco por encima del surfista: se ve más isla y la
+		# cuenta regresiva no lo tapa.
+		look.y += INTRO_LOOK_UP * _intro_k()
 	# Nunca debajo del agua ni con agua entre la cámara y el personaje (con
 	# olas grandes y tubos): se acerca por la misma línea (mismo ángulo), suave.
 	_has_free = false
@@ -359,6 +373,35 @@ const LIP_ORBIT_HEIGHT := 2.0
 const LIP_ORBIT_RISE := 2.5
 
 
+## La salida del modo trucos (Rider.intro_view, de 1 a 0 durante la cuenta
+## regresiva): la cámara arranca adelante del surfista, mirándolo de frente
+## (con la isla y el público detrás), se queda un momento y después da media
+## vuelta hasta quedar detrás, como siempre. `behind`: dónde iría la cámara de
+## siempre. INTRO_HOLD: qué parte de la cuenta se queda de frente.
+const INTRO_DISTANCE := 10.5
+const INTRO_HEIGHT := 3.6
+const INTRO_HOLD := 0.3
+const INTRO_LOOK_UP := 1.7
+var _intro_on: bool = false
+
+
+## 1 de frente, 0 ya detrás.
+func _intro_k() -> float:
+	return smoothstep(0.0, 1.0 - INTRO_HOLD, clampf(target.intro_view, 0.0, 1.0))
+
+
+func _intro_orbit(behind: Vector3) -> Vector3:
+	var k := _intro_k()
+	var at := target.render_transform().origin
+	var off := behind - at
+	var flat := Vector3(off.x, 0.0, off.z)
+	var dist := lerpf(flat.length(), INTRO_DISTANCE, k)
+	var dir := Basis(Vector3.UP, PI * k) * (flat.normalized() if flat.length() > 0.01 else target.render_transform().basis.z)
+	# A mitad de la vuelta pasa un poco más alta (se ve la playa entera).
+	var h := lerpf(off.y, INTRO_HEIGHT, k) + 1.2 * sin(PI * k) * (1.0 - k)
+	return at + dir * dist + Vector3.UP * h
+
+
 func _lip_orbit() -> Array:
 	var p := clampf(target.lip_progress, 0.0, 1.0)
 	var angle := TAU * smoothstep(0.0, 1.0, p)
@@ -370,9 +413,10 @@ func _lip_orbit() -> Array:
 	return [xf.origin + back_dir.normalized() * LIP_ORBIT_DISTANCE + Vector3.UP * h, use]
 
 
-## true con turbo o motivación (y adentro del tubo: se siente la velocidad).
+## true con turbo o motivación (y adentro del tubo: se siente la velocidad; y
+## sobre la ballena: de más lejos se la ve entera).
 func boosting() -> bool:
-	return target.turbo_active or target.motivation_timer > 0.0 or target.in_tube()
+	return target.turbo_active or target.motivation_timer > 0.0 or target.in_tube() or target.on_whale()
 
 
 ## Cuántos metros se aleja con turbo.

@@ -20,7 +20,7 @@ enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS }
 @export var time_of_day: GameSettings.TimeOfDay = GameSettings.TimeOfDay.DAY
 @export var laps: int = 5
 @export var slots: Array[RacerSlot] = []
-## Modo trucos: el mapa (su lugar en TrickWorld.MAPS) y cuánto dura (s).
+## Modo trucos: el mapa (su lugar en TrickMaps.MAPS) y cuánto dura (s).
 @export var trick_map: int = 0
 @export var trick_seconds: int = 120
 

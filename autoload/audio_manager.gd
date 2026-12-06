@@ -35,6 +35,7 @@ var _in_race: bool = false
 const SFX_NAMES := [
 	"splash", "wave_punch", "pop", "hop", "land", "turbo", "ring", "trick_ok", "trick_fail",
 	"crash", "bonk", "mash", "beep", "go", "lap", "finish", "thunder", "cheer",
+	"horn", "whale", "shutter",
 ]
 const SFX_VOICES := 16
 ## Más allá de esta distancia a un jugador, los sonidos de otros no se escuchan (m).
@@ -194,6 +195,41 @@ func connect_race(race: Node) -> void:
 			if r.is_human:
 				play("finish", -1.0)
 		)
+	# Modo trucos: cada truco que se suma al combo, una nota más aguda; el
+	# COMBO MAXIMO y los trucazos, fanfarria y festejo.
+	if race.has_signal("combo_changed"):
+		race.combo_changed.connect(func(r: Rider, combo: TrickCombo) -> void:
+			if r.is_human and combo.chained():
+				play("ring", -7.0, minf(0.7 + 0.1 * combo.links.size(), 1.9))
+		)
+	if race.has_signal("combo_maximo"):
+		race.combo_maximo.connect(func(r: Rider, _bonus: int) -> void:
+			if r.is_human:
+				play("finish", -1.0, 1.15)
+				play("cheer", -3.0)
+		)
+	if race.has_signal("trucazo"):
+		race.trucazo.connect(func(r: Rider, _kind: StringName, _text: String, _gained: int) -> void:
+			if r.is_human:
+				play("finish", -2.0)
+				play("cheer", -2.0)
+		)
+	if race.has_signal("overtime_started"):
+		race.overtime_started.connect(func() -> void: play("lap", -2.0, 0.8))
+
+
+## Los eventos del modo trucos (ver TrickEvents): cada uno se anuncia con su
+## sonido (la bocina del crucero, el canto de la ballena, el retumbe de la ola).
+func connect_events(events: Node) -> void:
+	events.event_started.connect(func(kind: StringName, _text: String) -> void:
+		match kind:
+			&"ship":
+				play("horn", -3.0)
+			&"whale":
+				play("whale", -2.0)
+			&"monster":
+				play("thunder", -3.0)
+	)
 
 
 ## Cambia la música: una canción en bucle o aleatoria (otra distinta cuando

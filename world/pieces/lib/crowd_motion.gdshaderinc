@@ -16,6 +16,9 @@ uniform int rider_count = 0;
 uniform vec2 hand_rest = vec2(0.15, 1.1);
 // La ola de la tribuna: xy = dirección a lo largo de la tribuna, z = fuerza.
 uniform vec3 ola = vec3(0.0);
+// Todo el público enloquecido, esté donde esté el surfista (modo trucos: un
+// combo grande o un trucazo): 0 nada, 1 alentando, 2 con todo.
+uniform float fever = 0.0;
 
 // 0 = tranquilo, 1 = alentando, más de 1 = con todo.
 float crowd_excite(vec3 origin) {
@@ -27,6 +30,7 @@ float crowd_excite(vec3 origin) {
 		float d = distance(origin.xz, riders[i].xz);
 		e = max(e, smoothstep(45.0, 14.0, d) * riders[i].w);
 	}
+	e = max(e, fever);
 	if (ola.z > 0.0) {
 		float along = dot(origin.xz, ola.xy);
 		e = max(e, ola.z * smoothstep(0.75, 1.0, sin(TIME * 1.4 - along * 0.35)));

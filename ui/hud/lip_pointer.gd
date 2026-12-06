@@ -15,6 +15,8 @@ var dir := Vector2.RIGHT
 var meters: float = 0.0
 ## Qué es (se escribe al lado de la distancia).
 var label: String = "Ola de borde"
+## Color de la flecha (la de los eventos va de otro color).
+var color: Color = COLOR
 
 
 ## Pone la flecha según dónde queda `target` para la cámara `cam`. Si se ve en
@@ -52,7 +54,7 @@ func _draw() -> void:
 	var outline := PackedVector2Array([tip + dir * (ARROW + 5.0), tip - dir * (ARROW * 0.6 + 4.0) + side * (ARROW + 6.0),
 		tip - dir * (ARROW * 0.6 + 4.0) - side * (ARROW + 6.0)])
 	draw_colored_polygon(outline, INK)
-	draw_colored_polygon(pts, COLOR)
+	draw_colored_polygon(pts, color)
 	var font := get_theme_default_font()
 	var text := "%s  %d m" % [label, roundi(meters)]
 	var fs := 22
@@ -61,4 +63,4 @@ func _draw() -> void:
 	at.x = clampf(at.x, 8.0, size_v.x - tw - 8.0)
 	at.y = clampf(at.y, 24.0, size_v.y - 8.0)
 	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, INK)
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, COLOR)
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)

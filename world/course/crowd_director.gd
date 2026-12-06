@@ -22,6 +22,10 @@ const CHEER_COOLDOWN := 5.0
 const BOATS := 3
 
 var course: Course
+## Todo el público enloquecido, esté donde esté el surfista (0 nada, 1
+## alentando, 2 con todo). Lo pone el modo trucos con los combos grandes y los
+## trucazos (ver TrickWorld); en las carreras queda en 0.
+var fever: float = 0.0
 ## Puntos de fiesta: posición (xz) y cuánto pesan (la tribuna, más).
 var _spots: Array[Vector3] = []
 var _cooldown: PackedFloat32Array = PackedFloat32Array()
@@ -86,6 +90,7 @@ func _update_shader(riders: Array[Rider]) -> void:
 	for mat in BeachCrowd.materials():
 		mat.set_shader_parameter("riders", list)
 		mat.set_shader_parameter("rider_count", n)
+		mat.set_shader_parameter("fever", fever)
 
 
 func _update_sound(riders: Array[Rider], delta: float) -> void:
@@ -105,6 +110,8 @@ func _update_sound(riders: Array[Rider], delta: float) -> void:
 		for s in _spots:
 			var d := Vector2(l.position.x, l.position.z).distance_to(Vector2(s.x, s.z))
 			loud = maxf(loud, smoothstep(HEAR_FROM, 18.0, d) * s.y)
+	# Con el público enloquecido se lo escucha desde cualquier lado.
+	loud = maxf(loud, fever * 0.8)
 	_murmur.volume_db = lerpf(-60.0, -11.0 + 4.0 * clampf(loud - 1.0, 0.0, 1.0), clampf(loud, 0.0, 1.0))
 	if loud > 0.01 and not _murmur.playing and _murmur.stream:
 		_murmur.play()
