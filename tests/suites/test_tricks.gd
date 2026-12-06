@@ -1412,6 +1412,27 @@ func _test_combos() -> void:
 	await process_frame
 	_check(hud._maximo_label.visible and hud._maximo_label.text.contains("COMBO MÁXIMO"), "con su cartel (%s)" % hud._maximo_label.text)
 	_check(hud._paparazzi.level >= 1.0, "y el público enloquecido")
+	# Los aficionados de la pantalla son la misma gente del público del juego
+	# (los modelos de BeachCrowd), no dibujos aparte.
+	var fans: Paparazzi = hud._paparazzi
+	var crowd := fans.models_used()
+	_check(crowd.size() >= 6 and crowd.all(func(k: String) -> bool: return BeachCrowd.is_person(k) and BeachCrowd.models().has(k)),
+		"los aficionados de la pantalla son la gente del público del juego (%s)" % str(crowd))
+	await _wait(1.6)
+	var up := fans.fans_up()
+	_check(up.size() >= 6 and fans.fans_up(true).size() >= 1 and fans.fans_up(true).size() < up.size(),
+		"asoman muchos, algunos con cámara de fotos (%d, %d fotógrafos)" % [up.size(), fans.fans_up(true).size()])
+	_check(fans.visible and fans._view.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "y se dibujan")
+	var free_m := fans.clear_left / fans.size.y * Paparazzi.SCREEN_M
+	_check(fans.clear_left > 0.0 and up.all(func(f: Dictionary) -> bool: return f.pos.x > free_m), "sin tapar el minimapa (%.1f m libres)" % free_m)
+	var s := fans.strip()
+	_check(up.all(func(f: Dictionary) -> bool:
+		var head: Vector2 = fans._on_screen(fans._fan_xf(f) * Vector3(0.0, 1.7, 0.0))
+		return s.has_point(head) and head.y > fans.size.y * 0.62),
+		"todos abajo de la pantalla, sin tapar al surfista")
+	_check(up.any(func(f: Dictionary) -> bool: return not f.photo and absf(float(f.yaw)) > PI * 0.5)
+		and fans.fans_up(true).all(func(f: Dictionary) -> bool: return fans.turned(f) == 0.0),
+		"miran al surfista (hacia adentro de la pantalla); los fotógrafos no se dan vuelta")
 	r.start_exotic(ExoticTrick.Kind.LIP)
 	r.finish_exotic(true)
 	_check(maximos.size() == 1, "una sola vez por combo")
