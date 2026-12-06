@@ -101,6 +101,9 @@ const HAIR_STYLES := [
 	"Pelado", "Rapado", "Melena surfer", "Rulos", "Cresta", "Pinchos", "Moño", "Peluquín",
 	"Pelo largo", "Colita", "Dos colitas", "Carré", "Afro", "Rodetes", "Rastas", "Despeinado",
 	"Colita alta", "Melena ondulada", "Científico",
+	# Modelados con Blender (ver HairModels): siempre al final y en ese orden.
+	"Lacio con raya", "Flequillo recto", "Ondulado largo", "Melena a los hombros", "Cola de caballo",
+	"Trenza al costado", "Raya al costado", "Rodete desarmado", "Media cola",
 ]
 const HAIR_COLORS := [
 	Color("#f0c13a"),
@@ -154,7 +157,7 @@ const LYCRA := 3
 const TOPS := ["Nada", "Bikini", "Musculosa", "Lycra de surf"]
 
 ## Estilos armados (el primero es el surfista original del modelo 3D).
-const PRESET_NAMES := ["Surfista rubio", "Rasta", "Despeinado", "Pelirroja", "Abuelo"]
+const PRESET_NAMES := ["Surfista rubio", "Rasta", "Despeinado", "Pelirroja", "Abuelo", "Morocha"]
 const PRESETS := [
 	{"weight": 0.0, "skin": 2, "head": 0, "hair": 2, "hair_color": 0,
 		"eyes": 0, "glasses": 1, "nose": 0, "mouth": 2, "extra": 0, "ears": 0, "neck": 1, "shorts": 0,
@@ -178,6 +181,11 @@ const PRESETS := [
 		"head": 4, "mouth": 15, "neck": 2, "nose": 2, "shorts": 3, "shorts_pattern": 10, "shorts_pattern_color": 9,
 		"shorts_pattern_color2": 2, "skin": 0, "top": 0, "top_color": 4, "top_color2": 2, "trim_color": 0,
 		"weight": 1.0},
+	{"board": 7, "board_design": 12, "board_design_color": 0, "board_design_color2": 9, "bottom": 0, "build": 1,
+		"ears": 0, "extra": 9, "eyes": 11, "glasses": 0, "hair": 25, "hair_color": 2, "hat": 0, "hat_color": 1,
+		"head": 6, "mouth": 13, "neck": 0, "nose": 5, "shorts": 5, "shorts_pattern": 11, "shorts_pattern_color": 0,
+		"shorts_pattern_color2": 2, "skin": 2, "top": 1, "top_color": 4, "top_color2": 2, "trim_color": 0,
+		"weight": 0.1},
 ]
 
 ## Barra de cuerpo (0..1): 0 = musculoso ... 0.5 = normal ... 1 = panzón.

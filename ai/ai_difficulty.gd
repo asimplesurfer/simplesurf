@@ -83,10 +83,55 @@ extends Resource
 ## no, todos se juntan en la misma línea, se chocan entre ellos y quedan en
 ## fila detrás de la persona (fácil de tirar a todos con un derrape).
 @export var keeps_start_lane: bool = true
+## Con bifurcaciones (ver RouteNetwork): elige una vuelta cualquiera entre las
+## que son hasta este tanto más largas que la mejor (0 = siempre la mejor).
+@export var route_tolerance: float = 0.1
+## Rebufo: probabilidad de ir a buscar la estela de un rival que tiene
+## adelante (se decide una vez por rival).
+@export_range(0.0, 1.0) var wake_seek: float = 0.2
+## Cuánto se sale de su línea (m) para ir por la estela.
+@export var wake_detour: float = 2.0
+## Rebufo que junta antes de abrirse para pasar al de adelante (en los
+## registros, con 0,6 o más lo pasaban 3 de cada 4 veces). Más cerca que el
+## alcance de su derrape se abre igual.
+@export_range(0.0, 1.0) var pass_amount: float = 0.6
+## En los cruces, cambia de camino para ir detrás de un rival (y tomar su
+## estela) si el camino de él es a lo sumo estos metros más largo que el suyo.
+## 0 = no lo hace.
+@export var wake_route_value: float = 0.0
+## Final de carrera: en la última vuelta, si va por la estela de un rival a
+## menos de FINAL_WAKE_FROM metros de la meta, se queda ahí (aunque ya tenga
+## rebufo para pasarlo) hasta estos metros de la meta, y recién ahí ataca.
+## 0 = no lo hace (pasa apenas junta rebufo).
+@export var final_wake_hold: float = 0.0
+## Segundos de margen para abrirse antes de entrar en el alcance del derrape
+## del de adelante, según lo rápido que se le acerca (en las simulaciones,
+## salir de la estela a menos de 8 m terminaba en derrape casi la mitad de
+## las veces).
+@export var pull_out_time: float = 0.0
 
 const MASH_SPREAD := 0.8
 
 const NAMES := ["Fácil", "Normal", "Difícil", "Profesional", "Imposible"]
+## Elegido en el menú después de los niveles: los bots con dificultades
+## repartidas (ver mixed_levels).
+const MIXED := 5
+const MIXED_NAME := "Mezclados"
+
+
+## Dificultades repartidas para `count` bots, para que haya de todo un poco:
+## de Fácil a Imposible, parejas (con 5 o más, salen todas), en orden al azar.
+static func mixed_levels(count: int, rng: RandomNumberGenerator) -> Array[int]:
+	var out: Array[int] = []
+	var top := NAMES.size() - 1
+	for i in count:
+		out.append(roundi(float(i) * top / maxf(count - 1, 1)) if count > 1 else 2)
+	for i in range(out.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t := out[i]
+		out[i] = out[j]
+		out[j] = t
+	return out
 
 
 static func preset(level: int) -> AIDifficulty:
@@ -110,6 +155,9 @@ static func preset(level: int) -> AIDifficulty:
 			d.pop_skill = 0.25
 			d.wave_seek = 0.3
 			d.mash_rate = 4.5
+			d.route_tolerance = 0.3
+			d.wake_seek = 0.0
+			d.wake_detour = 0.0
 		1:
 			d.display_name = "Normal"
 		2:
@@ -126,6 +174,9 @@ static func preset(level: int) -> AIDifficulty:
 			d.pop_skill = 0.9
 			d.wave_seek = 0.9
 			d.mash_rate = 7.5
+			d.route_tolerance = 0.05
+			d.wake_seek = 0.5
+			d.wake_detour = 5.0
 		3:
 			# Muy bueno, pero no perfecto: casi no se equivoca, va a los aros y a
 			# casi todas las olas, y a veces corta por adentro o esquiva el
@@ -154,6 +205,11 @@ static func preset(level: int) -> AIDifficulty:
 			d.evade_skill = 0.75
 			d.shadow_look = 6.0
 			d.rock_margin = 0.6
+			d.route_tolerance = 0.015
+			d.wake_seek = 0.85
+			d.wake_detour = 12.0
+			d.wake_route_value = 15.0
+			d.pull_out_time = 1.0
 		4:
 			# Lo mejor que se puede jugar, sin ninguna ventaja: la línea más corta
 			# siempre, trucos al límite, turbo guardado para salir volando de
@@ -186,4 +242,11 @@ static func preset(level: int) -> AIDifficulty:
 			d.reads_landing = true
 			d.holds_to_trick_end = true
 			d.reads_waves = true
+			# Siempre la mejor vuelta; la estela, siempre que la tenga a mano
+			# (aunque se aparte bastante de su línea: casi siempre conviene).
+			d.route_tolerance = 0.0
+			d.wake_seek = 1.0
+			d.wake_detour = 20.0
+			d.wake_route_value = 25.0
+			d.pull_out_time = 1.0
 	return d

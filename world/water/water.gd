@@ -665,38 +665,68 @@ func _island_fade(p: Vector2) -> float:
 	return _land_at(p) if _land_w > 0 else 1.0
 
 
-## Cuánto quedan las olas grandes en p (1 mar abierto, 0 sobre la tierra; baja
-## de 28 a 4 m de la orilla). Lo usan también las olas para no salir en la playa.
+## Cuánto quedan las olas grandes en p (1 mar abierto, 0 sobre la tierra; cerca
+## de la orilla va bajando: ver set_land). Lo usan también las olas para no
+## salir en la playa.
 func land_fade(p: Vector2) -> float:
 	return _island_fade(p)
 
 
 ## La tierra (las figuras de las islas): una máscara de cuánto quedan las olas
-## grandes en cada punto (1 mar abierto, 0 sobre la isla, y en el medio va
-## bajando de 28 a 4 m de la orilla). La usan la física (_land_at) y el shader
-## (land_mask), con el mismo filtro.
+## grandes en cada punto (1 mar abierto, 0 sobre la isla, y cerca de la orilla
+## va bajando). La usan la física (_land_at) y el shader (land_mask), con el
+## mismo filtro.
+##
+## Cuánto antes de la orilla se apagan depende del agua que hay: frente al mar
+## abierto, de FADE_FAR m a FADE_FAR / 7 de la orilla (las olas no se meten en
+## la playa). Donde el agua es angosta (un río, un paso entre islas) la franja
+## se achica en proporción: ROOM_SHARE del "ancho" del agua en ese punto (qué
+## tan lejos de la orilla queda el medio del agua: en un río, la mitad del
+## río; frente al mar, mucho; ver _water_room). Así en el medio del río las olas tienen
+## toda su fuerza y se apagan en los últimos metros antes de la orilla. Sin
+## esto, un río más angosto que 2 x FADE_FAR m se quedaba sin olas.
 const LAND_TEXEL := 2.5
 const LAND_MAX := 512
+const FADE_FAR := 28.0
+const ROOM_SHARE := 0.45
+## La franja más angosta (m), y desde qué ancho de agua ya es mar abierto (m).
+const FADE_MIN := 3.0
+const ROOM_OPEN := FADE_FAR / ROOM_SHARE
+## Buscando el medio del agua: se sigue mientras cada paso aleje de la orilla
+## al menos esto (por metro que se avanza; de frente a la orilla es 1).
+const ROOM_CLIMB := 0.7
 var _land := PackedByteArray()
 var _land_w: int = 0
 var _land_h: int = 0
 var _land_lo := Vector2.ZERO
 var _land_texel: float = LAND_TEXEL
+## La tierra que se pasó a set_land (para rehacer la máscara si hace falta).
+var _land_polys: Array[PackedVector2Array] = []
+## Construcciones en el agua (la tribuna, los arcos de los aros de nitro):
+## cada una [figura, franja en m]. Ver add_calm.
+var _calm: Array = []
 
 
 ## Pone la tierra (figuras cerradas, vistas desde arriba). Vacío = sin tierra.
 func set_land(polys: Array[PackedVector2Array]) -> void:
 	_land_w = 0
-	if polys.is_empty():
+	_land_polys = polys
+	if polys.is_empty() and _calm.is_empty():
 		_material.set_shader_parameter("land_rect", Vector4.ZERO)
 		return
-	var lo := polys[0][0]
-	var hi := polys[0][0]
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
 	for poly in polys:
 		for q in poly:
 			lo = lo.min(q)
 			hi = hi.max(q)
-	var margin := 32.0
+	for c in _calm:
+		for q in c[0] as PackedVector2Array:
+			lo = lo.min(q - Vector2.ONE * float(c[1]))
+			hi = hi.max(q + Vector2.ONE * float(c[1]))
+	# Alrededor, mar: lo bastante para que frente a cualquier orilla se llegue
+	# a mar abierto (ROOM_OPEN) sin salir de la grilla.
+	var margin := ROOM_OPEN + 4.0
 	lo -= Vector2(margin, margin)
 	hi += Vector2(margin, margin)
 	var size := hi - lo
@@ -754,19 +784,145 @@ func set_land(polys: Array[PackedVector2Array]) -> void:
 				if i > 0:
 					v = minf(v, dist[(j + 1) * w + i - 1] + diag)
 			dist[j * w + i] = v
+	# Metros hasta la orilla (el borde de la celda de tierra está a media celda).
+	var meters := PackedFloat32Array()
+	meters.resize(w * h)
+	for k in w * h:
+		meters[k] = maxf(dist[k] - 0.5, 0.0) * texel if dist[k] > 0.0 else 0.0
+	# Cuánta agua hay en cada punto (ver arriba).
+	var room := _water_room(meters, w, h, texel)
 	_land = PackedByteArray()
 	_land.resize(w * h)
 	for k in w * h:
-		# El borde de la celda de tierra está a media celda.
-		var meters := maxf(dist[k] - 0.5, 0.0) * texel if dist[k] > 0.0 else 0.0
-		_land[k] = roundi(smoothstep(4.0, 28.0, meters) * 255.0)
+		if meters[k] <= 0.0:
+			_land[k] = 0
+			continue
+		var band := clampf(room[k] * ROOM_SHARE, FADE_MIN, FADE_FAR)
+		_land[k] = roundi(smoothstep(band / 7.0, band, meters[k]) * 255.0)
 	_land_w = w
 	_land_h = h
 	_land_lo = lo
 	_land_texel = texel
-	var img := Image.create_from_data(w, h, false, Image.FORMAT_L8, _land)
+	for c in _calm:
+		_stamp_calm(c[0], c[1])
+	_upload_land()
+
+
+func _upload_land() -> void:
+	var img := Image.create_from_data(_land_w, _land_h, false, Image.FORMAT_L8, _land)
 	_material.set_shader_parameter("land_mask", ImageTexture.create_from_image(img))
-	_material.set_shader_parameter("land_rect", Vector4(lo.x, lo.y, w * texel, h * texel))
+	_material.set_shader_parameter("land_rect", Vector4(_land_lo.x, _land_lo.y, _land_w * _land_texel,
+		_land_h * _land_texel))
+
+
+## Una construcción en el agua (la tribuna, vista desde arriba): las olas
+## grandes se apagan antes de llegar, de `band` metros a nada contra la figura
+## (como en la orilla, pero en una franja angosta: así no se meten entre los
+## pilotes ni atraviesan las gradas, y la pista de al lado no pierde sus olas).
+## Se suma a la tierra de set_land, en la misma máscara (la física y el dibujo
+## ven lo mismo).
+## Con `apply` false solo se anota: entra en la próxima set_land (así varias
+## se arman de una vez, sin rehacer la máscara por cada una).
+func add_calm(poly: PackedVector2Array, band: float, apply: bool = true) -> void:
+	if poly.size() < 3:
+		return
+	_calm.append([poly, band])
+	if not apply:
+		return
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q in poly:
+		lo = lo.min(q - Vector2.ONE * band)
+		hi = hi.max(q + Vector2.ONE * band)
+	var grid_hi := _land_lo + Vector2(_land_w, _land_h) * _land_texel
+	if _land_w == 0 or lo.x < _land_lo.x or lo.y < _land_lo.y or hi.x > grid_hi.x or hi.y > grid_hi.y:
+		# La máscara no llega hasta ahí: se rehace (con la tierra y las
+		# construcciones adentro).
+		set_land(_land_polys)
+		return
+	_stamp_calm(poly, band)
+	_upload_land()
+
+
+## Cuántas construcciones apagan las olas (ver add_calm).
+func calm_count() -> int:
+	return _calm.size()
+
+
+func _stamp_calm(poly: PackedVector2Array, band: float) -> void:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for q in poly:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	lo -= Vector2.ONE * (band + _land_texel)
+	hi += Vector2.ONE * (band + _land_texel)
+	var i0 := clampi(int(floor((lo.x - _land_lo.x) / _land_texel)), 0, _land_w - 1)
+	var i1 := clampi(int(ceil((hi.x - _land_lo.x) / _land_texel)), 0, _land_w - 1)
+	var j0 := clampi(int(floor((lo.y - _land_lo.y) / _land_texel)), 0, _land_h - 1)
+	var j1 := clampi(int(ceil((hi.y - _land_lo.y) / _land_texel)), 0, _land_h - 1)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var p := _land_lo + (Vector2(i, j) + Vector2(0.5, 0.5)) * _land_texel
+			var d := 0.0 if Geometry2D.is_point_in_polygon(p, poly) else BezierShape.distance_to_edge(poly, p)
+			var k := j * _land_w + i
+			_land[k] = mini(_land[k], roundi(smoothstep(band * 0.2, band, d) * 255.0))
+
+
+## El "ancho" del agua en cada celda (m, hasta ROOM_OPEN): qué tan lejos de la
+## orilla queda el medio del agua de ahí. `meters` es la distancia de cada
+## celda a la orilla (0 en tierra). Desde cada celda se camina alejándose de
+## la orilla de frente (por la vecina que más se aleja, mientras se aleje casi
+## tanto como se avanza) hasta llegar al medio del agua: en un río, el medio
+## del río (ahí ya no se aleja: se avanzaría por el medio); frente al mar,
+## hasta mar abierto. Nunca cruza tierra. Cada camino se recorre una vez.
+static func _water_room(meters: PackedFloat32Array, w: int, h: int, texel: float) -> PackedFloat32Array:
+	var n := w * h
+	var room := PackedFloat32Array()
+	room.resize(n)
+	room.fill(-1.0)
+	var next := PackedInt32Array()
+	next.resize(n)
+	# Las 8 vecinas (corrimiento en la grilla y cuánto se avanza).
+	var offs := PackedInt32Array([-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1])
+	var diag := texel * 1.4142
+	var steps := PackedFloat32Array([diag, texel, diag, texel, texel, diag, texel, diag])
+	next.fill(-1)
+	for k in n:
+		var m := meters[k]
+		if m <= 0.0:
+			room[k] = 0.0
+		elif m >= ROOM_OPEN:
+			room[k] = ROOM_OPEN
+	# El borde de la grilla es mar abierto (ver set_land): solo las de adentro.
+	for j in range(1, h - 1):
+		for i in range(1, w - 1):
+			var k := j * w + i
+			if room[k] >= 0.0:
+				continue
+			var m := meters[k]
+			var best_gain := ROOM_CLIMB
+			for o in 8:
+				var nk := k + offs[o]
+				var gain := (meters[nk] - m) / steps[o]
+				if gain > best_gain:
+					best_gain = gain
+					next[k] = nk
+	var path := PackedInt32Array()
+	for k in n:
+		if room[k] >= 0.0:
+			continue
+		path.clear()
+		var c := k
+		while room[c] < 0.0 and next[c] >= 0:
+			path.append(c)
+			c = next[c]
+		if room[c] < 0.0:
+			room[c] = minf(meters[c], ROOM_OPEN)
+		var v := room[c]
+		for q in path:
+			room[q] = v
+	return room
 
 
 ## La máscara de tierra en p, con el mismo filtro lineal que la GPU.

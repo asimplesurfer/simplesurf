@@ -39,6 +39,7 @@ Ojo: ese zip no funciona con doble clic en `index.html`, necesita un servidor we
 | Girar | A / D (o flechas) | Stick o cruceta |
 | Saltar · truco (en el aire, mantener) | Espacio | Botón de abajo (A / ✕) |
 | Derrapar (mantener) | S | Botón izquierdo (X / □) o RB |
+| Caer rápido (en el aire, mantener abajo) | S (o flecha abajo) | Stick o cruceta hacia abajo (el botón de derrape no) |
 | Turbo (tocar: una ráfaga) | E | Botón derecho (B / ○) |
 | Levantarse (spamear) | Espacio | Botón de abajo |
 | Mirar atrás (mantener) | Q | Gatillo izquierdo (LT / L2) |
@@ -61,11 +62,23 @@ Si el teclado no responde, haz clic dentro del juego.
 
 ## Cómo se juega una carrera
 
-1. **Menú de personaje** (pantalla inicial): cada jugador arma su surfista y aprieta
-   ESPACIO / A para marcar "listo". J1 también elige cuántos bots (0 a 3) y su dificultad.
-   - Arriba / abajo: elegir fila · Izquierda / derecha: cambiar · E / B: volver a editar.
-   - Peso: de Musculoso a Cervecero (6 etapas). Piel: incluye alien verde y azul.
-   - Teclas 1 / 2 (o Select): 1 o 2 jugadores (pantalla dividida).
+1. **Elegí tu surfista** (después de JUGAR y de decir cuántos juegan): cada jugador se
+   une con ESPACIO / A, elige un surfista de la grilla con las flechas y marca ¡LISTO!
+   (ENTER / Start). Cuando todos están listos se pasa a **Armá la partida** (bots,
+   dificultad, mapa, clima...).
+   - PERSONALIZAR abre el creador. Q / E (LB / RB): cambiar de pestaña (Cuerpo, Cara,
+     Pelo, Ropa, Accesorios, Tabla) · Arriba / abajo: elegir fila · Izquierda / derecha:
+     cambiar · ESC / B: volver.
+   - Lo que se personaliza queda guardado como "Tu surfista": elegir otro de la grilla
+     no lo borra.
+   - Físico: de Musculoso a Panzón. Piel: incluye alien verde y azul.
+   - Con 3 y 4 jugadores los paneles son angostos y todo va más grande: las opciones
+     se ven de a tres (la elegida, grande, al medio; la lista da la vuelta), los
+     colores van en dos renglones y Q / E (LB / RB) aparecen al lado del nombre de la
+     pestaña.
+   - Tiene que responder al instante: el cursor se mueve apenas tocás y el surfista
+     grande cambia enseguida. Las fotos de las opciones aparecen cuando dejás de
+     moverte (la primera vez; después ya están guardadas).
 2. **Carrera**: cuenta regresiva, 5 vueltas alrededor de la isla.
 3. **Resultados**: R o Start para otra carrera; C o Esc para volver al menú.
 
@@ -86,7 +99,22 @@ Si el teclado no responde, haz clic dentro del juego.
   saltito; apretando A al subir una ola (o justo al salir) hacés el **pop** y salís mucho
   más alto. Con O se cambia al salto libre (A salta alto en cualquier lado).
 - **Truco:** en el aire, mantener gira la tabla y carga nitro. Si toca el agua girando: se cae y pierde el nitro.
+  Cada x del contador (×1, ×2...) suena un **"cling"** que sube de tono: soltar en el cling
+  (hasta ~70 ms antes o ~100 ms después) es **limpio**. Soltar en otro momento te deja
+  desequilibrado un ratito (0,2 a 0,45 s): si caés así, es **justo** (perdés velocidad y
+  parte del nitro).
+- **Caer rápido:** en el aire, abajo te lleva hacia el agua mucho más rápido (si ibas subiendo,
+  frena la subida enseguida): para pasar abajo del techo de un arco o no quedar en el derrape
+  de otro. Menos tiempo en el aire, menos trucos. Si venías con abajo apretado desde antes de
+  saltar (derrapando con S), hay que soltarlo y volver a apretarlo en el aire.
 - **Derrape:** tabla de costado, frena y tira una cortina de agua hacia atrás que hace caer a quien esté detrás.
+- **Rebufo:** yendo por la estela de otro (el recorrido que dejó sobre el agua, con sus
+  curvas, mientras no se disolvió: unos 2,6 s, y se va abriendo), la velocidad sube de a
+  poco hasta **×1,5** (en 3 s). No hace falta ir justo detrás: vale aunque el otro ya esté
+  lejos. Multiplica la velocidad que llevás, también con turbo. Hay que ir para el mismo
+  lado que la estela (cruzarla no cuenta). Al salir el bonus dura **2 s** más, para pasarlo
+  por el costado antes de que te tire con el derrape; después se apaga. El HUD muestra
+  "Rebufo ×1.3" arriba del nitro (fuera de la estela, titila). Solo en carrera.
 - **Nitro y turbo:** los círculos de velocidad y los trucos cargan nitro. La barra tiene
   **3 cargas**: cada toque de turbo dispara una ráfaga de 1,5 s y gasta una (mantener apretado
   no hace nada; dos toques seguidos encadenan dos ráfagas). En las rectas el turbo acelera

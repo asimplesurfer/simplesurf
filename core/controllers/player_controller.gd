@@ -15,6 +15,8 @@ var using_joypad: bool = false
 
 var _prefix: String = ""
 var _pending_mash: int = 0
+## Pulsaciones para levantarse (cualquier botón de la derecha).
+var _pending_recover: int = 0
 var _pending_turbo: bool = false
 ## Distribución elegida a mano (-1 = automática).
 var _manual_layout: int = -1
@@ -71,6 +73,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Las pulsaciones se cuentan por evento para no perder ninguna al spamear rápido.
 	if event.is_action_pressed(_prefix + "a"):
 		_pending_mash += 1
+	# (A también está en "mash"; un mismo evento cuenta una sola vez.)
+	if event.is_action_pressed(_prefix + "mash") or event.is_action_pressed(_prefix + "a"):
+		_pending_recover += 1
 	if event.is_action_pressed(_prefix + "b"):
 		_pending_turbo = true
 
@@ -99,13 +104,17 @@ func get_input(delta: float) -> RiderInput:
 	# los de atrás. Más lento que el derrape, frena (ver StateRiding).
 	var back := Input.get_action_strength(_prefix + "down") > 0.5
 	input.drift = (Input.is_action_pressed(_prefix + "drift") or back) and not free
+	# En el aire, abajo (no el botón de derrape) lo hace caer más rápido.
+	input.dive = back
 	input.turbo = Input.is_action_pressed(_prefix + "b")
 	input.look_back = Input.is_action_pressed(_prefix + "look_back")
 	input.jump_pressed = _pending_mash > 0
-	input.mash_presses = _pending_mash
+	input.mash_presses = _pending_recover
+	input.paddle = Input.get_axis(_prefix + "down", _prefix + "up")
 	input.turbo_pressed = _pending_turbo
 	_pending_turbo = false
 	_pending_mash = 0
+	_pending_recover = 0
 	return input
 
 

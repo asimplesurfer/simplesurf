@@ -76,6 +76,16 @@ var _approach_smooth: float = 0.0
 var _tube_frame: Array = []
 ## 0..1: cuánto se alejó (se acerca y aleja suave).
 var _boost: float = 0.0
+## Llegó a la meta: la cámara da la vuelta (por un costado) hasta quedar
+## adelante, mirándolo festejar mientras desfila. 0 detrás .. 1 adelante.
+var _celebrate: float = 0.0
+## Cuánto tarda en dar la vuelta (s), a qué distancia y altura queda adelante
+## (viene hacia la cámara desfilando: con el retraso de la cámara queda unos
+## 2 m más cerca) y a qué altura del cuerpo mira.
+const CELEBRATE_TIME := 1.6
+const CELEBRATE_DISTANCE := 6.8
+const CELEBRATE_HEIGHT := 1.8
+const CELEBRATE_LOOK := 1.1
 
 
 func _ready() -> void:
@@ -123,6 +133,9 @@ func _process(delta: float) -> void:
 	var boost_target := 1.0 if boosting_now else target.focus
 	_boost = move_toward(_boost, boost_target, delta * (2.5 if boost_target > _boost else 1.5))
 	var back := target.input != null and target.input.look_back and not target.is_fallen()
+	_celebrate = move_toward(_celebrate, 1.0 if target.race_finished else 0.0, delta / CELEBRATE_TIME)
+	if _celebrate > 0.0:
+		back = false
 	# Adentro del tubo (y llegando a la boca): la cámara va baja y en el medio
 	# del tubo. Llegando se mezcla de a poco según lo cerca de la boca; al salir
 	# vuelve de una a la cámara de siempre (que ya está justo detrás).
@@ -447,6 +460,14 @@ func _desired_position() -> Vector3:
 	var base := xf.origin
 	var fwd := -xf.basis.z
 	base.y = lerpf(_ride_y, base.y, _air_k)
+	if _celebrate > 0.0:
+		# Da la vuelta por un costado (no atraviesa al personaje) hasta quedar
+		# adelante, más cerca y más baja.
+		var k := smoothstep(0.0, 1.0, _celebrate)
+		var a := k * PI
+		var side := xf.basis.x
+		var dir := -fwd * cos(a) + side * sin(a)
+		return base + dir * lerpf(dist, CELEBRATE_DISTANCE, k) + Vector3.UP * lerpf(h, CELEBRATE_HEIGHT, k)
 	if looking_back:
 		# Adelante del Rider, mirando hacia atrás (un poco más alta para ver a los de atrás).
 		return base + fwd * maxf(dist, LOOK_BACK_DISTANCE) + Vector3.UP * (h + 0.4)
@@ -457,6 +478,9 @@ func _look_point() -> Vector3:
 	var xf := target.render_transform()
 	var p := xf.origin
 	p.y = lerpf(_ride_y, p.y, _air_k) + look_height
+	if _celebrate > 0.0:
+		p.y += (CELEBRATE_LOOK - look_height) * smoothstep(0.0, 1.0, _celebrate)
+		return p
 	if looking_back:
 		# Mirando hacia atrás: hacia el horizonte (lejos, detrás del personaje),
 		# así se ve bien quiénes vienen; el personaje queda abajo en la imagen.

@@ -11,9 +11,13 @@ extends BaseController
 ##   5. Ir al próximo círculo de velocidad (según dificultad).
 ##   6. Si no, seguir su "camino" (hay 5 distintos; cambia en cada vuelta).
 ## Llegando a la meta va derecho al punto de la línea que tiene más cerca.
-## Con bifurcaciones, en cada vuelta elige un camino en cada tramo (según su
-## estilo: los más agresivos y los que mejor juegan van más por el más corto)
-## y ve la pista como esa vuelta (ver PathTrack.variant).
+## Con bifurcaciones, en cada vuelta elige una vuelta entera por la red de
+## caminos y cruces (ver RouteNetwork): los mejores, la más corta; los demás,
+## una que no sea mucho más larga (según la dificultad). Ve la pista como esa
+## vuelta. Los mejores cambian de camino en un cruce para ir detrás de un
+## rival y tomar su estela.
+## Rebufo: según la dificultad, va por la estela del de adelante (lejos de su
+## derrape) y se abre para pasarlo cuando ya juntó rebufo.
 ## En el aire hace trucos: mantiene mientras le da el tiempo para completar el
 ## giro antes de tocar el agua (a veces se equivoca, según la dificultad).
 
@@ -38,6 +42,11 @@ var course: Course
 var race: RaceManager
 ## La pista como la ve: la vuelta por los caminos que eligió (sin
 ## bifurcaciones, la pista de siempre).
+## Con puntos de control (ver _locate_me): cuánto de más busca en cada punta
+## del tramo hasta el próximo (m) y desde cuánto más allá de las corcheras se
+## considera perdido (m).
+const SPAN_MARGIN := 20.0
+const SPAN_LOST := 12.0
 var _track: TrackSpace:
 	get:
 		return _view if _view else (course.track if course else null)
@@ -48,6 +57,21 @@ var _view: TrackSpace
 ## PathTrack.variant). Vacío: toda la vuelta por la principal.
 var route_choices: Array = []
 var _routes_picked: bool = false
+## La vuelta que eligió en la red (tramos, ver RouteNetwork) y su pista.
+var _plan_legs: Array = []
+var _plan_view: TrackSpace
+## route_choices cuando eligió la vuelta (si alguien lo cambia, va por esos ramales).
+var _plan_routes: Array = []
+var _replan_at: float = -1.0
+var _wake_route_at: float = -1.0
+## Rebufo: si decidió ir por la estela de cada rival (id -> bool) y de quién
+## es la estela que va siguiendo ahora (id, 0 si ninguna).
+var _wake_choice: Dictionary = {}
+var _wake_id: int = 0
+## Hasta cuántos metros adelante busca una estela (dura ~2,6 s) y a cuántos
+## metros de él apunta.
+const WAKE_FAR := 45.0
+const WAKE_AIM := 10.0
 
 var _rng := RandomNumberGenerator.new()
 var _think_timer: float = 0.0
@@ -66,6 +90,9 @@ var _was_airborne: bool = false
 var _ring_choice: Dictionary = {}
 ## Lado elegido para esquivar cada roca (-1 / 1), hasta pasarla.
 var _rock_side: Dictionary = {}
+## Arcos que se chocan: por dónde pasa cada uno (0 por el medio, -1/+1 por
+## afuera de ese lado), decidido una vez hasta pasarlo.
+var _arch_plan: Dictionary = {}
 ## Frenar un poco (hay una roca cerca).
 var _brake: bool = false
 var _path_phase: float = 0.0
@@ -103,6 +130,10 @@ var debug_reason: String = ""
 var _on_line: bool = false
 ## Para ir a un aro: metros de costado que puede moverse por metro de avance.
 const RING_REACH_SLOPE := 0.45
+## Arcos que se chocan: desde cuántos metros los tiene en cuenta y cuánto lugar
+## les deja de más al rodearlos (m).
+const ARCH_LOOK := 45.0
+const ARCH_MARGIN := 1.5
 ## Metros de más que vale la pena hacer para agarrar un aro (nitro y sprint).
 const RING_WORTH := 5.0
 const RING_LEG := 25.0
@@ -137,7 +168,7 @@ func get_input(delta: float) -> RiderInput:
 		return input
 	if not _routes_picked:
 		pick_routes()
-	_track = course.track.variant(route_choices)
+	_track = _plan_view if _plan_view and route_choices == _plan_routes else course.track.variant(route_choices)
 	var state := rider.state_machine.current_name
 	if state != &"tube":
 		_in_tube_before = false
@@ -166,7 +197,20 @@ func _mash(delta: float, input: RiderInput) -> RiderInput:
 	if _mash_timer <= 0.0:
 		_mash_timer = 1.0 / _mash_rate
 		input.mash_presses = 1
+	_paddle_on(input)
 	return input
+
+
+## Caído: se sube a la tabla y rema hacia donde va la carrera (así sale solo de
+## atrás de una roca o un arco en vez de quedarse pegado).
+func _paddle_on(input: RiderInput) -> void:
+	var go := course.aim_dir(course.aim_for(rider, rider.position))
+	var fwd := rider.forward()
+	var side := rider.right()
+	var ahead := fwd.x * go.x + fwd.z * go.y
+	var right := side.x * go.x + side.z * go.y
+	input.steer = clampf(right * 2.0, -1.0, 1.0) if ahead > 0.0 else (1.0 if right >= 0.0 else -1.0)
+	input.paddle = 1.0
 
 
 # --- Ola tubo ---------------------------------------------------------------
@@ -231,12 +275,33 @@ func _tube(delta: float, input: RiderInput) -> void:
 	input.throttle = 1.0
 
 
+# --- Dónde va ----------------------------------------------------------------
+
+## Dónde va en su camino: Vector2(ángulo, lateral). Con puntos de control,
+## busca su próximo control: se ubica en el tramo de la pista que va del último
+## que pasó al que le toca (en un cruce, la pasada de ese tramo, aunque la otra
+## quede más cerca), así sigue derecho hacia él. En una pista de ida y vuelta,
+## la pasada que va para donde mira (ver PathTrack.locate_between). Si se
+## perdió (quedó lejos de ese tramo), o sin controles, el lugar más cercano de
+## toda la pista.
+func _locate_me(track: TrackSpace) -> Vector2:
+	if race and course and track == course.track:
+		var span := race.route_span(rider)
+		if span.x >= 0.0:
+			var f := rider.forward()
+			var near := track.locate_between(rider.position, span.x, span.y, SPAN_MARGIN, Vector2(f.x, f.z))
+			if near.z <= track.half_width + SPAN_LOST:
+				return Vector2(near.x, near.y)
+	return track.locate(rider.position)
+
+
 # --- En el agua -------------------------------------------------------------
 
 func _drive(delta: float, input: RiderInput) -> void:
 	var track := _track
-	var angle := track.angle_of(rider.position)
-	var lateral := track.lateral_of(rider.position)
+	var here := _locate_me(track)
+	var angle := here.x
+	var lateral := here.y
 
 	_think_timer -= delta
 	if _think_timer <= 0.0:
@@ -317,37 +382,38 @@ func _pick_path() -> void:
 	_path_phase = _rng.randf_range(0.0, TAU)
 
 
-## Elige los caminos de la vuelta: recorre la pista desde la meta y en cada
-## punto donde salen caminos alternativos decide por dónde ir. Muchas veces el
-## más corto (más cuanto más agresivo y mejor juega); si no, uno cualquiera.
+## Elige la vuelta (ver RouteNetwork): una cualquiera entre las que son hasta
+## route_tolerance más largas que la mejor. Los que siguen la línea más corta
+## eligen entre las que ya la tienen calculada.
 func pick_routes() -> void:
 	_routes_picked = true
 	route_choices.clear()
+	_plan_legs = []
+	_plan_view = null
+	_plan_routes = []
 	var track := course.track as PathTrack
 	if track == null or track.branches.is_empty():
 		_track = course.track
 		return
-	var prefer := clampf(0.3 + 0.35 * difficulty.aggression + 0.35 * difficulty.line_skill, 0.0, 0.9)
-	var s := 0.0
-	for guard in 64:
-		var options := track.next_departures(s)
-		if options.is_empty():
-			break
-		var here := track.branches[options[0] - 1].s_from
-		# Opciones: seguir por la principal (0) o tomar uno de los que salen acá.
-		var all: Array[int] = [0]
-		all.append_array(options)
-		var shortest := 0
-		for r in options:
-			if track.route_extra(r) < (track.route_extra(shortest) if shortest > 0 else 0.0):
-				shortest = r
-		var pick: int = shortest if _rng.randf() < prefer else all[_rng.randi() % all.size()]
-		if pick == 0:
-			s = here + 1.0
-		else:
-			route_choices.append(pick)
-			s = track.branches[pick - 1].s_to
-	_track = track.variant(route_choices)
+	var net := RouteNetwork.for_track(track)
+	var lap := net.pick(difficulty.route_tolerance, _rng, difficulty.line_skill > 0.0)
+	if lap.is_empty():
+		_track = course.track
+		return
+	_set_plan(net, lap.legs)
+
+
+func _set_plan(net: RouteNetwork, legs: Array) -> void:
+	_plan_legs = legs
+	_plan_view = net.view(legs)
+	route_choices = RouteNetwork.branches_of(legs)
+	_plan_routes = route_choices.duplicate()
+	_track = _plan_view
+
+
+## true si va por la vuelta que eligió en la red.
+func _on_plan() -> bool:
+	return _plan_view != null and route_choices == _plan_routes
 
 
 ## Si terminó en otro camino (lo empujaron, no llegó a doblar), sigue por ese:
@@ -355,6 +421,20 @@ func pick_routes() -> void:
 func _stay_on_route(lateral: float) -> void:
 	var track := course.track as PathTrack
 	if track == null or track.branches.is_empty() or absf(lateral) < track.half_width + 2.0:
+		return
+	if _on_plan():
+		# La mejor vuelta que pasa por donde está.
+		var now := race.race_time if race else 0.0
+		if now < _replan_at:
+			return
+		_replan_at = now + 0.5
+		var net := RouteNetwork.for_track(track)
+		var here := net.locate(rider.position)
+		var lap := net.best_through([here], difficulty.line_skill > 0.0)
+		if lap.is_empty():
+			lap = net.best_through([here])
+		if not lap.is_empty() and lap.legs != _plan_legs:
+			_set_plan(net, lap.legs)
 		return
 	var loc := track.locate_route(rider.position)
 	var route := int(loc.z)
@@ -375,6 +455,93 @@ func _stay_on_route(lateral: float) -> void:
 	if keep != route_choices:
 		route_choices = keep
 		_track = track.variant(route_choices)
+
+
+## Los mejores: si un rival de adelante (a distancia de estela) se fue por
+## otro camino, van detrás de él si ese camino es a lo sumo wake_route_value
+## metros más largo que el suyo (el rebufo lo paga).
+func _wake_route() -> void:
+	if difficulty.wake_route_value <= 0.0 or race == null or not _on_plan() or not rider.slipstream_enabled:
+		return
+	# No hace falta pensarlo a cada rato (y busca entre muchas vueltas).
+	if race.race_time < _wake_route_at:
+		return
+	_wake_route_at = race.race_time + 0.4
+	var net := RouteNetwork.for_track(course.track as PathTrack)
+	var me := net.locate(rider.position)
+	if RouteNetwork.lap_pos(_plan_legs, int(me.x), me.y) < 0.0:
+		return
+	var close_range := rider.stats.drift_range + SHADOW_EXTRA
+	var refined := difficulty.line_skill > 0.0
+	for other in race.racers:
+		if other == rider or other.is_fallen() or race.finish_times.has(other):
+			continue
+		var gap := (race.progress_of(other) - race.progress_of(rider)) / TAU * course.track.length()
+		if gap < close_range or gap > WAKE_FAR:
+			continue
+		var them := net.locate(other.position)
+		if RouteNetwork.contains(_plan_legs, int(them.x), them.y):
+			continue
+		var cand := net.best_through([me, them], refined)
+		if cand.is_empty():
+			continue
+		if RouteNetwork.lap_pos(cand.legs, int(them.x), them.y) <= RouteNetwork.lap_pos(cand.legs, int(me.x), me.y):
+			continue
+		var now_cost := net.cost_from(_plan_legs, int(me.x), me.y)
+		var alt := net.cost_from(cand.legs, int(me.x), me.y)
+		if alt - difficulty.wake_route_value < now_cost:
+			_set_plan(net, cand.legs)
+			debug_reason = "camino_estela"
+			return
+
+
+## Desde cuántos metros de la meta (en la última vuelta) puede quedarse en la
+## estela para atacar al final (ver AIDifficulty.final_wake_hold).
+const FINAL_WAKE_FROM := 400.0
+
+
+## true si está en el tramo final en que se queda en la estela para atacar
+## recién cerca de la meta.
+func _final_hold() -> bool:
+	if difficulty.final_wake_hold <= 0.0 or race == null:
+		return false
+	var to_finish := (race.config.laps * TAU - race.progress_of(rider)) / TAU * course.track.length()
+	return to_finish < FINAL_WAKE_FROM and to_finish > difficulty.final_wake_hold
+
+
+## Desvío lateral de la estela a la que conviene ir (la del rival más cercano
+## de adelante que decidió seguir), o NAN si no hay.
+func _wake_target(angle: float, lateral: float) -> float:
+	_wake_id = 0
+	if race == null or not rider.slipstream_enabled:
+		return NAN
+	var track := _track
+	var me := Vector2(rider.position.x, rider.position.z)
+	var t3 := track.tangent_at(angle)
+	var along := Vector2(t3.x, t3.z)
+	var best := NAN
+	var best_ahead := INF
+	for other in race.racers:
+		if other == rider or other.slipstream == null or race.finish_times.has(other):
+			continue
+		var ahead := _arc_ahead(angle, track.angle_of(other.position), lateral)
+		if ahead < 2.0 or ahead > WAKE_FAR or ahead >= best_ahead:
+			continue
+		# En otro camino: no (ver _wake_route).
+		if absf(track.lateral_of(other.position)) > track.half_width + 2.0:
+			continue
+		var id := other.get_instance_id()
+		if not _wake_choice.has(id):
+			_wake_choice[id] = _rng.randf() < difficulty.wake_seek
+		if not _wake_choice[id]:
+			continue
+		var p := other.slipstream.aim_point(me, along, minf(WAKE_AIM, ahead))
+		if p.x == INF:
+			continue
+		best_ahead = ahead
+		best = track.lateral_of(Vector3(p.x, 0.0, p.y))
+		_wake_id = id
+	return best
 
 
 ## Desvío lateral del camino actual en ese ángulo.
@@ -401,6 +568,14 @@ func _think(angle: float, lateral: float) -> void:
 				_pick_path()
 				pick_routes()
 			_last_lap = lap
+	_wake_route()
+	if _track != track:
+		# Cambió de vuelta: se mide de nuevo en la pista nueva.
+		track = _track
+		lane = track.half_width - difficulty.edge_margin
+		var here := _locate_me(track)
+		angle = here.x
+		lateral = here.y
 
 	var target := _line_target(angle, lane) + _noise
 	var line_here := target
@@ -454,6 +629,17 @@ func _think(angle: float, lateral: float) -> void:
 		if not is_nan(ring_target):
 			target = ring_target
 
+	# Rebufo: en vez de su línea, por la estela del de adelante (lejos de su
+	# derrape: de eso se encarga la sombra, más abajo).
+	if debug_reason == "linea" and difficulty.wake_seek > 0.0:
+		var wake := _wake_target(angle, lateral)
+		if not is_nan(wake) and absf(wake - line_here) < difficulty.wake_detour:
+			target = wake
+			_on_line = false
+			debug_reason = "estela"
+	else:
+		_wake_id = 0
+
 	# Largada: por su carril, y de a poco hacia su línea.
 	if race and difficulty.keeps_start_lane and race.lap_of(rider) <= 1:
 		var t := race.race_time
@@ -478,6 +664,7 @@ func _think(angle: float, lateral: float) -> void:
 	# esquivan). Atrás y cerca: derraparle encima (a quien sea, bot o persona).
 	var close_range := rider.stats.drift_range + SHADOW_EXTRA
 	var tan_cone := tan(deg_to_rad(rider.stats.drift_cone_half_angle))
+	var in_wake_of := _wake_id if debug_reason == "estela" else 0
 	_watch_rivals()
 	for other in race.racers if race else []:
 		if other == rider or other.is_fallen():
@@ -497,7 +684,17 @@ func _think(angle: float, lateral: float) -> void:
 		# fuera del alcance del derrape, no tiene riesgo y es la mejor línea).
 		var closing := rider.speed - other.speed
 		var catching := ahead < close_range or (closing > 0.5 and ahead / closing < SHADOW_PLAN_TIME)
-		if ahead > passed and ahead < range_back and (catching or _shadow_side.has(id)):
+		# Yendo por su estela: se queda en ella (lejos del derrape) hasta juntar
+		# rebufo; recién ahí (o si se le acerca demasiado) se abre para pasarlo.
+		var keep_off := close_range + 1.0 + maxf(closing, 0.0) * difficulty.pull_out_time
+		var following := (
+			id == in_wake_of and ahead > keep_off
+			and (rider.slipstream.amount < difficulty.pass_amount or _final_hold())
+		)
+		if following:
+			_shadow_choice.erase(id)
+			_shadow_side.erase(id)
+		elif ahead > passed and ahead < range_back and (catching or _shadow_side.has(id)):
 			if not _shadow_choice.has(id):
 				_shadow_choice[id] = wary or _rng.randf() < difficulty.evade_skill
 			# El ancho del cono cuando lo alcance (no el de ahora, que de lejos
@@ -529,10 +726,19 @@ func _think(angle: float, lateral: float) -> void:
 		else:
 			_shadow_choice.erase(id)
 			_shadow_side.erase(id)
-		if ahead < 0.0 and ahead > -6.0 and absf(dlat) < 2.5:
+		# Derraparle encima si quedó adentro del cono (un poco más ancho: se
+		# mueve mientras tanto).
+		if ahead < 0.0 and ahead > -rider.stats.drift_range and absf(dlat) < 0.8 - ahead * tan_cone:
 			if rider.speed > rider.stats.drift_min_speed + 1.0 and _rng.randf() < difficulty.aggression:
 				_drift_timer = 0.6
 
+
+	# Arcos que se chocan: por el medio (o por afuera, si ya no llega al medio).
+	var arch := _arch_target(angle, lateral, target, lane)
+	if not is_nan(arch):
+		target = arch
+		_on_line = false
+		debug_reason = "arco"
 
 	# Rocas: la más cercana que quede en el camino (entre donde está y adonde
 	# va) se esquiva por el lado elegido, y se mantiene ese lado hasta pasarla.
@@ -724,6 +930,41 @@ func _arc_ahead(from_angle: float, to_angle: float, lateral: float) -> float:
 	return d * (_track.radius + lateral)
 
 
+## Adónde ir por un arco que se choca (un círculo con arco) que queda en el
+## camino: al medio (el único lugar por donde se pasa sin caerse, y además da
+## la velocidad) o, si ya no le da el giro para llegar, por afuera. NAN si no
+## hay ninguno en el camino. Se mantiene la decisión hasta pasarlo (de cerca el
+## aro ya no es "el próximo" y no tiene que volver a su línea a mitad de camino).
+func _arch_target(angle: float, lateral: float, target: float, lane: float) -> float:
+	var best := NAN
+	var best_ahead := INF
+	for ring in course.rings:
+		var id := ring.get_instance_id()
+		if not ring.visible or ring.solid_half_width() <= 0.0:
+			_arch_plan.erase(id)
+			continue
+		var ahead := _arc_ahead(angle, _track.angle_of(ring.position), lateral)
+		if ahead < -ring.solid_half_depth() - 1.0 or ahead > ARCH_LOOK:
+			_arch_plan.erase(id)
+			continue
+		var ring_lat := _track.lateral_of(ring.position)
+		var half := ring.solid_half_width() + ARCH_MARGIN
+		var in_path := maxf(lateral, target) > ring_lat - half and minf(lateral, target) < ring_lat + half
+		if (not in_path and not _arch_plan.has(id)) or ahead >= best_ahead:
+			continue
+		if not _arch_plan.has(id):
+			var plan := 0
+			if absf(ring_lat - lateral) > maxf(ahead, 0.0) * RING_REACH_SLOPE + 0.5:
+				plan = 1 if lateral > ring_lat else -1
+				if absf(ring_lat + plan * half) > lane:
+					plan = -plan
+			_arch_plan[id] = plan
+		var p: int = _arch_plan[id]
+		best = ring_lat if p == 0 else ring_lat + p * half
+		best_ahead = ahead
+	return best
+
+
 func _next_ring(angle: float) -> NitroRing:
 	var best: NitroRing = null
 	var best_d := 1e9
@@ -814,8 +1055,9 @@ func _steer_towards(angle: float, lateral: float, target_lateral: float) -> floa
 
 func _air(delta: float, input: RiderInput) -> void:
 	var track := _track
-	var angle := track.angle_of(rider.position)
-	var lateral := track.lateral_of(rider.position)
+	var here := _locate_me(track)
+	var angle := here.x
+	var lateral := here.y
 	# Los mejores siguen mirando en el aire (aros, rocas, rivales): casi la
 	# mitad de la carrera va volando.
 	if difficulty.reads_landing:
@@ -908,17 +1150,13 @@ func _air_trick_clean(input: RiderInput, t_land: float, full_turn: float) -> voi
 		input.trick = rider.trick_recover <= 0.0 \
 			and t_land > stats.trick_hold_delay + full_turn + difficulty.trick_margin
 		return
-	# Sigue si le da para completar otro tiempo y, soltando ahí, acomodarse
-	# antes de tocar el agua (con margen). Soltar justo al final de un truco
-	# no desequilibra.
+	# Sigue si le da para completar otro tiempo antes de tocar el agua (con
+	# margen). Soltar justo al completar un tiempo (el "cling") no
+	# desequilibra: suelta apenas lo completa.
 	var u := rider.trick_units_now()
 	var next: float = floorf(u + 0.0001) + 1.0
 	var to_next: float = (next - u) * full_turn
-	var t := rider.trick_at(next - 0.0001)
-	var recover := 0.0
-	if t[0] >= 0 and next < float(t[1] + t[2]) - 0.0001:
-		recover = lerpf(stats.trick_recover_min, stats.trick_recover_max, clampf(next - float(t[1]), 0.0, 1.0))
-	input.trick = t_land > to_next + recover + difficulty.trick_margin
+	input.trick = t_land > to_next + difficulty.trick_margin
 
 
 ## Trucos con el estilo TERMINAR: al soltar, el truco en curso se termina.

@@ -31,6 +31,9 @@ var bounds_enabled: bool = true
 
 var track: TrackSpace
 var rings: Array[NitroRing] = []
+## La carrera (RaceManager), para aim_for (se busca la primera vez).
+var _race: Node
+var _race_looked := -1
 var rocks: Array[Rock] = []
 ## Las piezas del mapa (armadas para esta carrera).
 var pieces: Array[MapPiece] = []
@@ -89,7 +92,18 @@ func _ready() -> void:
 	for piece in pieces:
 		piece.build(self)
 
+	# Los círculos (y las rocas) antes que el agua: los arcos suman sus zonas
+	# tranquilas a la tierra (ver calm_zones), y la máscara se arma una vez.
+	CourseObstacles.place(self, map.ring_count, map.rock_count)
 	if _water:
+		for zone in calm_zones():
+			var circle := PackedVector2Array()
+			for side in 20:
+				circle.append(Vector2(zone.x, zone.y) + Vector2.from_angle(TAU * side / 20.0) * zone.z)
+			_water.add_calm(circle, zone.w - zone.z, false)
+		# Las zonas sin olas que dibujó el mapa (ver CalmZonePiece).
+		for zone in registered("calm"):
+			_water.add_calm(zone.outline(), zone.fade, false)
 		# La tierra apaga las olas grandes cerca de la orilla.
 		_water.set_land(land_outlines())
 		if uses_path():
@@ -102,7 +116,6 @@ func _ready() -> void:
 	markers.name = "Markers"
 	add_child(markers)
 	markers.build(track, half_width, _water)
-	CourseObstacles.place(self, map.ring_count, map.rock_count)
 	for piece in pieces:
 		piece.finish(self)
 	# Público: la tribuna de la largada y los barcos con gente (las islas
@@ -141,13 +154,15 @@ func registered(kind: String) -> Array:
 
 
 ## Toda la tierra del mapa, vista desde arriba (las figuras de las piezas
-## anotadas como "ground"; ver MapPiece.prepare).
+## anotadas como "ground"; ver MapPiece.prepare). Una tierra que rodea agua
+## trae también los bordes de sus agujeros: se toman par-impar.
 func land_outlines() -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
 	for g in registered("ground"):
-		var o: PackedVector2Array = g.outline()
-		if o.size() >= 3:
-			out.append(o)
+		var loops: Array = g.outlines() if g.has_method("outlines") else [g.outline()]
+		for o in loops:
+			if (o as PackedVector2Array).size() >= 3:
+				out.append(o)
 	return out
 
 
@@ -185,8 +200,9 @@ func _physics_process(delta: float) -> void:
 
 
 func _apply_to_rider(rider: Rider) -> void:
-	# Adentro de un tubo lo lleva la ola: nada del mapa lo toca.
-	if rider.in_tube():
+	# Adentro de un tubo lo lleva la ola, y en el desfile (ya llegó) lo lleva
+	# la carrera por la pista: nada del mapa lo toca.
+	if rider.in_tube() or rider.parading:
 		return
 	# Lo que hacen las piezas del mapa (una isla que se choca, un géiser que
 	# lanza, una cueva...).
@@ -194,8 +210,10 @@ func _apply_to_rider(rider: Rider) -> void:
 		if piece.affect_rider(self, rider):
 			return
 
-	# Las corcheras no dejan salir de la pista (por ningún lado).
-	if bounds_enabled:
+	# Las corcheras no dejan salir de la pista (por ningún lado). En las puntas
+	# de una pista de ida y vuelta, la corchera es medio círculo (ver
+	# _shuttle_tip_edge).
+	if bounds_enabled and not _shuttle_tip_edge(rider):
 		# Sobre el camino más cercano (en una bifurcación, por el que va).
 		var loc := track.locate_route(rider.position)
 		var route := int(loc.z)
@@ -204,18 +222,38 @@ func _apply_to_rider(rider: Rider) -> void:
 			var p := edge_clamp(track, rider.position, loc, limit)
 			rider.position.x = p.x
 			rider.position.z = p.z
-			_slide_along_edge(rider, Vector2(loc.x, loc.y), signf(loc.y), route)
-			_unstick(rider, Vector2(loc.x, loc.y), route, limit)
+			_cancel_outward_shove(rider, Vector2(loc.x, loc.y), route)
+			# La corchera es la del camino donde está (loc); hacia dónde lo
+			# endereza, hacia donde tiene que ir (con puntos de control, por su
+			# tramo: en un cruce el camino más cercano puede ser la otra pasada).
+			var aim := aim_for(rider, rider.position)
+			_slide_along_edge(rider, Vector2(loc.x, loc.y), signf(loc.y), route, aim)
+			_unstick(rider, Vector2(loc.x, loc.y), route, limit, aim)
 		elif absf(loc.y) < limit - 1.5:
 			_leave_edge(rider)
 
 	if not hazards_enabled:
 		return
 
+	# En el agua (caído, subiéndose o acostado en la tabla) no se choca: las
+	# rocas y los arcos son sólidos, no se los atraviesa (resbala por el borde).
+	if _down_in_water(rider):
+		_keep_out_of_obstacles(rider)
+		return
+
 	for rock in rocks:
 		# Las que esconde un tubo no están.
 		if rock.visible and not rider.is_fallen() and rock.is_hitting(rider, _water):
-			_crash(rider, _safe_position_beside(rock, rider))
+			var at := aim_for(rider, rider.position)
+			_crash(rider, _safe_position_beside(rock, rider, at), at)
+			return
+
+	# Los círculos con arco se chocan: por el centro se pasa (y da la velocidad);
+	# cualquier otra parte tira de la tabla.
+	for ring in rings:
+		if ring.visible and not rider.is_fallen() and ring.is_hitting(rider):
+			var at := aim_for(rider, rider.position)
+			_crash(rider, _safe_position_past(ring, rider, at), at)
 			return
 
 	if not rider.is_fallen():
@@ -229,7 +267,7 @@ func _apply_to_rider(rider: Rider) -> void:
 ## resbalar pegado al borde. Frena solo un poco y una sola vez, al primer toque
 ## (seguir apretando contra la corchera no lo frena más). La cámara sigue sola
 ## el rumbo nuevo.
-func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0) -> void:
+func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0, aim: Variant = null) -> void:
 	var edge := track.position_on(route, loc.x, side * half_width)
 	var center := track.position_on(route, loc.x, 0.0)
 	var out := Vector2(edge.x - center.x, edge.z - center.z).normalized()
@@ -240,10 +278,10 @@ func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0) 
 	rider.set_meta("on_edge", true)
 	if into <= 0.0:
 		return
-	# Hacia donde avanza la carrera, apenas hacia adentro (así se despega).
-	var t := track.tangent_on(route, loc.x)
-	var race_dir := Vector2(t.x, t.z).normalized()
-	var dir := (race_dir - out * EDGE_INWARD).normalized()
+	# Hacia donde lo acerca más a su próximo control, apenas hacia adentro
+	# (así se despega).
+	var race_dir := aim_dir(aim if aim is Vector4 else Vector4(loc.x, loc.y, route, 1.0))
+	var dir := (_along_edge(rider, out, race_dir) - out * EDGE_INWARD).normalized()
 	rider.heading = atan2(-dir.x, -dir.y)
 	if first_touch:
 		# Pierde algo de velocidad según qué tan de frente pegó (de refilón, casi nada).
@@ -251,6 +289,35 @@ func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0) 
 		# Rebote hacia el centro de la pista.
 		var push := -out * rider.speed * into * EDGE_BOUNCE
 		rider.shove += Vector3(push.x, 0.0, push.y)
+
+
+## Contra las boyas: hacia dónde lo endereza (antes de meterlo apenas hacia
+## adentro). Con puntos de control, a lo largo de la línea de boyas (`out`:
+## hacia afuera de la pista), para el lado que más lo acerca a su próximo
+## control por la pista, ponderado con hacia dónde mira (EDGE_FACING_WEIGHT):
+## si los dos lados lo acercan parecido, el que más se parece a hacia dónde
+## mira. Un roce no lo da vuelta (más de EDGE_MAX_TURN) si para el otro lado
+## también avanza por su tramo (en Ida y vuelta, yendo hacia la punta después
+## del control). Sin controles (o fuera de su tramo), `fallback`.
+func _along_edge(rider: Rider, out: Vector2, fallback: Vector2) -> Vector2:
+	var race := _race_manager()
+	if race == null or not race.has_method("edge_passes"):
+		return fallback
+	var info: Dictionary = race.edge_passes(rider, rider.position)
+	if info.is_empty():
+		return fallback
+	var best: Vector2 = info["best"]
+	var f := rider.forward()
+	var fwd := Vector2(f.x, f.z)
+	var along := Vector2(-out.y, out.x)
+	var plus := along.dot(best) + EDGE_FACING_WEIGHT * along.dot(fwd)
+	var go := along if plus >= 0.0 else -along
+	if go.dot(fwd) < cos(EDGE_MAX_TURN):
+		var other := -go
+		for t: Vector2 in info["passes"]:
+			if other.dot(t) > EDGE_OTHER_WAY:
+				return other
+	return go
 
 
 ## Al alejarse del borde se vuelve a poder "tocar" (el próximo toque frena).
@@ -261,8 +328,93 @@ func _leave_edge(rider: Rider) -> void:
 		rider.remove_meta("edge_stuck")
 
 
+## Contra la corchera, un empujón (de otro surfista) no lo puede sacar: se
+## anula la parte del empujón que va hacia afuera de la pista.
+func _cancel_outward_shove(rider: Rider, loc: Vector2, route: int) -> void:
+	if rider.shove == Vector3.ZERO:
+		return
+	var edge := track.position_on(route, loc.x, signf(loc.y) * half_width)
+	var center := track.position_on(route, loc.x, 0.0)
+	var out := Vector2(edge.x - center.x, edge.z - center.z)
+	if out.length_squared() < 0.0001:
+		return
+	out = out.normalized()
+	var push := Vector2(rider.shove.x, rider.shove.z).dot(out)
+	if push > 0.0:
+		rider.shove -= Vector3(out.x, 0.0, out.y) * push
+
+
 ## Distancia de la corchera a la que choca el surfista (m, adentro del borde).
 const EDGE_MARGIN := 0.6
+## En una pista de ida y vuelta, desde cuántos metros antes de cada punta el
+## borde es el medio círculo de la punta (ver _shuttle_tip_edge).
+const SHUTTLE_TIP_ZONE := 4.0
+## Contra las boyas (ver _along_edge): cuánto pesa hacia dónde mira frente a
+## cuánto lo acerca a su próximo control (1 = lo mismo), el giro más grande que
+## le da un roce si para el otro lado también avanza, y cuánto tiene que ir el
+## otro lado a favor de una pasada de su tramo para contar como avanzar.
+const EDGE_FACING_WEIGHT := 0.5
+const EDGE_MAX_TURN := 2.0944  # 120°
+const EDGE_OTHER_WAY := 0.5
+
+
+## Las puntas de una pista de ida y vuelta (ver PathTrack._build_shuttle): la
+## corchera da la vuelta en medio círculo alrededor de la punta, a medio ancho
+## de pista (las corcheras son un óvalo). Ahí la línea del medio se da vuelta
+## de golpe y el borde de los costados no sirve: no deja seguir de largo y, al
+## tocar la curva, lo hace resbalar alrededor de ella para el lado al que ya
+## iba (así da la vuelta). Devuelve true si está en una punta (ya está
+## resuelto); false en el resto de la pista (y en las demás pistas).
+func _shuttle_tip_edge(rider: Rider) -> bool:
+	if not track.is_shuttle():
+		return false
+	var tips := (track as PathTrack).shuttle_tips
+	var front := tips[0]
+	var back := tips[1]
+	var length := front.distance_to(back)
+	if length < 0.001:
+		return false
+	var axis := (front - back) / length
+	var p := Vector2(rider.position.x, rider.position.z)
+	var u := (p - back).dot(axis)
+	if u > SHUTTLE_TIP_ZONE and u < length - SHUTTLE_TIP_ZONE:
+		return false
+	# Lo más cerca del carril (de punta a punta) y cuánto se pasó de ahí.
+	var near := back + axis * clampf(u, 0.0, length)
+	var off := p - near
+	var d := off.length()
+	var limit := half_width - EDGE_MARGIN
+	if d <= limit:
+		if d < limit - 1.5:
+			_leave_edge(rider)
+		return true
+	var out := off / d
+	var q := near + out * limit
+	rider.position.x = q.x
+	rider.position.z = q.y
+	# Un empujón no lo saca para afuera.
+	var push := Vector2(rider.shove.x, rider.shove.z).dot(out)
+	if push > 0.0:
+		rider.shove -= Vector3(out.x, 0.0, out.y) * push
+	var f := rider.forward()
+	var fwd := Vector2(f.x, f.z)
+	var into := fwd.dot(out)
+	var first_touch := not rider.has_meta("on_edge")
+	rider.set_meta("on_edge", true)
+	if into <= 0.0:
+		return true
+	# A lo largo de la corchera, para el lado que más lo acerca a su próximo
+	# control (si da parecido, para el lado al que iba), apenas hacia adentro.
+	var along := Vector2(-out.y, out.x)
+	if along.dot(fwd) < 0.0:
+		along = -along
+	var dir := (_along_edge(rider, out, along) - out * EDGE_INWARD).normalized()
+	rider.heading = atan2(-dir.x, -dir.y)
+	if first_touch:
+		rider.speed *= 1.0 - EDGE_SPEED_LOSS * into
+		var bounce := -out * rider.speed * into * EDGE_BOUNCE
+		rider.shove += Vector3(bounce.x, 0.0, bounce.y)
+	return true
 
 
 ## Devuelve `p` metido adentro del borde: le saca SOLO lo que se pasó hacia
@@ -279,11 +431,17 @@ static func edge_clamp(t: TrackSpace, p: Vector3, loc: Vector3, limit: float) ->
 	var out := Vector2(edge.x - center.x, edge.z - center.z)
 	if out.length_squared() < 0.0001:
 		return Vector3(edge.x, p.y, edge.z)
-	out = out.normalized() * signf(lat)
+	# edge - center ya apunta hacia afuera de ese lado (el lateral tiene signo).
+	out = out.normalized()
 	var past := Vector2(p.x - edge.x, p.z - edge.z).dot(out)
-	if past <= 0.0:
-		return p
-	return Vector3(p.x - out.x * past, p.y, p.z - out.y * past)
+	var q := p if past <= 0.0 else Vector3(p.x - out.x * past, p.y, p.z - out.y * past)
+	# Seguro: si en un quiebre del camino igual quedó afuera, al borde sí o sí.
+	# Nunca se atraviesan las boyas (si ahí se traba, lo destraba _unstick).
+	var again := t.locate_route(q)
+	if absf(again.y) > limit + 0.2:
+		var e := t.position_on(int(again.z), again.x, clampf(again.y, -limit, limit))
+		q = Vector3(e.x, p.y, e.z)
+	return q
 
 
 ## Seguro contra trabarse en la corchera: si pegado al borde casi no avanza en
@@ -293,7 +451,7 @@ const EDGE_STUCK_TIME := 0.2
 const EDGE_STUCK_MIN_SPEED := 2.0
 
 
-func _unstick(rider: Rider, loc: Vector2, route: int, limit: float) -> void:
+func _unstick(rider: Rider, loc: Vector2, route: int, limit: float, aim: Variant = null) -> void:
 	if rider.is_fallen() or rider.speed < EDGE_STUCK_MIN_SPEED:
 		return
 	var now := Vector2(rider.position.x, rider.position.z)
@@ -304,8 +462,8 @@ func _unstick(rider: Rider, loc: Vector2, route: int, limit: float) -> void:
 		info = [now, 0.0, frame - 1]
 	var last: Vector2 = info[0]
 	var stuck: float = info[1]
-	var t3 := track.tangent_on(route, loc.x)
-	var along := (now - last).dot(Vector2(t3.x, t3.z).normalized())
+	var go := aim_dir(aim if aim is Vector4 else Vector4(loc.x, loc.y, route, 1.0))
+	var along := (now - last).dot(go)
 	var dt := get_physics_process_delta_time()
 	# Casi no se mueve a lo largo de la pista (ni para adelante ni para atrás,
 	# así ir al revés pegado al borde no cuenta): está trabado.
@@ -314,12 +472,16 @@ func _unstick(rider: Rider, loc: Vector2, route: int, limit: float) -> void:
 	else:
 		stuck = 0.0
 	if stuck >= EDGE_STUCK_TIME:
+		# Adentro del camino donde está, un poco más allá hacia donde tiene
+		# que ir (ese camino puede ir al revés que su tramo), y mirando para ahí.
+		var t3 := track.tangent_on(route, loc.x)
+		var sense := 1.0 if Vector2(t3.x, t3.z).dot(go) >= 0.0 else -1.0
 		var inside := signf(loc.y) * (limit - 2.5)
 		var ahead := rider.speed * dt * 3.0 / maxf(track.length() / TAU, 1.0)
-		var p := track.position_on(route, loc.x + ahead, inside)
+		var p := track.position_on(route, loc.x + ahead * sense, inside)
 		rider.position.x = p.x
 		rider.position.z = p.z
-		rider.heading = track.heading_on(route, loc.x)
+		rider.heading = atan2(-go.x, -go.y)
 		stuck = 0.0
 		now = Vector2(p.x, p.z)
 	rider.set_meta("edge_stuck", [now, stuck, frame])
@@ -338,21 +500,55 @@ func crash(rider: Rider, safe_position: Vector3) -> void:
 const MAX_CRASH_SHIFT := 10.0
 
 
-func _crash(rider: Rider, safe_position: Vector3) -> void:
+## `at`: dónde iba (aim_for) antes del choque; si se da, queda mirando hacia
+## donde sigue ese camino (y no el más cercano al lugar nuevo). Si no, hacia
+## donde tiene que ir desde el lugar nuevo.
+func _crash(rider: Rider, safe_position: Vector3, at: Variant = null) -> void:
 	var shift := Vector2(safe_position.x - rider.position.x, safe_position.z - rider.position.z).length()
 	if shift > MAX_CRASH_SHIFT:
 		push_warning("choque ignorado: lo mandaba %.0f m lejos" % shift)
 		return
 	rider.crash(safe_position)
-	var loc := track.locate_route(rider.position)
-	rider.heading = track.heading_on(int(loc.z), loc.x)
+	var aim: Vector4 = at if at is Vector4 else aim_for(rider, rider.position)
+	var go := aim_dir(aim)
+	rider.heading = atan2(-go.x, -go.y)
+
+
+## La carrera (el RaceManager), buscada a lo sumo una vez por cuadro. null en
+## el modo de trucos (no hay).
+func _race_manager() -> Node:
+	if not is_instance_valid(_race) and _race_looked != Engine.get_physics_frames() and is_inside_tree():
+		_race_looked = Engine.get_physics_frames()
+		_race = get_tree().get_first_node_in_group("race_manager")
+	return _race if is_instance_valid(_race) else null
+
+
+## Hacia dónde tiene que ir `rider` estando en `p` (ver RaceManager.aim_for):
+## Vector4(ángulo, lateral, ruta, sentido). Sin carrera (o en la demo de
+## trucos), el camino más cercano hacia adelante.
+func aim_for(rider: Rider, p: Vector3) -> Vector4:
+	var race := _race_manager()
+	if race != null and race.has_method("aim_for"):
+		return race.aim_for(rider, p)
+	var g := track.locate_route(p)
+	return Vector4(g.x, g.y, g.z, 1.0)
+
+
+## La dirección (en el plano, normalizada) de un aim_for: la de la pista en ese
+## lugar, en ese sentido.
+func aim_dir(aim: Vector4) -> Vector2:
+	var t := track.tangent_on(int(aim.z), aim.x)
+	return Vector2(t.x, t.z).normalized() * aim.w
 
 
 ## Al lado de la roca, hacia adentro o afuera de la pista (del lado donde estaba
 ## el Rider). Así, al seguir en el sentido de la carrera, se aleja de la roca.
-func _safe_position_beside(rock: Rock, rider: Rider) -> Vector3:
-	# Dirección "de costado" de la pista donde está la roca.
-	var loc := track.locate_route(rock.position)
+## "De costado" según el camino por el que va (`at`, de locate_route): donde
+## dos caminos se cruzan, el costado de uno es el adelante del otro, y lo
+## dejaba justo detrás de la roca y mirándola. Al levantarse la volvía a
+## chocar, una y otra vez (un bot quedó así 8 s en el Amazonas).
+func _safe_position_beside(rock: Rock, rider: Rider, at: Vector4) -> Vector3:
+	var loc := at
 	var side_dir := track.position_on(int(loc.z), loc.x, 1.0) - track.position_on(int(loc.z), loc.x, 0.0)
 	var radial := Vector2(side_dir.x, side_dir.z).normalized()
 	var rel := Vector2(rider.position.x - rock.position.x, rider.position.z - rock.position.z)
@@ -363,6 +559,60 @@ func _safe_position_beside(rock: Rock, rider: Rider) -> Vector3:
 
 
 
+
+
+## Alrededor de cada arco que se choca, las olas grandes se apagan (y no nacen):
+## adentro del hueco del arco ninguna ola levanta al surfista contra el techo.
+## Cada zona: (x, z del centro, radio quieto, radio desde donde están enteras).
+## Quietas en el hueco (el centro por donde se pasa, más CALM_MARGIN m, y todo
+## el largo del arco) y enteras CALM_FADE m más allá; van al agua como una
+## construcción más (Water.add_calm, como la tribuna). Chicas a propósito: las
+## olas son lo que hace divertida la carrera.
+const CALM_MARGIN := 0.75
+const CALM_FADE := 4.0
+
+
+func calm_zones() -> Array[Vector4]:
+	var out: Array[Vector4] = []
+	for ring in rings:
+		if ring.solid_half_width() <= 0.0:
+			continue
+		var r0 := maxf(ring.catch_radius(), ring.solid_half_depth()) + CALM_MARGIN
+		out.append(Vector4(ring.position.x, ring.position.z, r0, r0 + CALM_FADE))
+	return out
+
+
+## Después de chocar un arco: pasando el arco hacia donde va el Rider en la
+## carrera (`at`, ver aim_for), en el mismo costado. Así, al levantarse, ya lo
+## dejó atrás y no lo vuelve a chocar. No sirve hacia donde mira el arco: en una
+## pista de ida y vuelta se lo pasa en los dos sentidos.
+func _safe_position_past(ring: NitroRing, rider: Rider, at: Vector4) -> Vector3:
+	var fwd := aim_dir(at)
+	var rel := Vector2(rider.position.x - ring.position.x, rider.position.z - ring.position.z)
+	var move := ring.solid_half_depth() + 2.0 - rel.dot(fwd)
+	return Vector3(rider.position.x + fwd.x * move, rider.position.y, rider.position.z + fwd.y * move)
+
+
+## Caído o acostado en la tabla (subiéndose, remando): no se choca, pero
+## tampoco atraviesa nada.
+static func _down_in_water(rider: Rider) -> bool:
+	return rider.is_fallen() or rider.state_machine.current_name == &"paddling"
+
+
+## Si quedó adentro de una roca o de lo sólido de un arco, lo saca al punto
+## libre más cercano: contra el borde. Como se mueve hacia adelante y lo saca
+## cada vez, resbala por el costado (puede rodearlo).
+func _keep_out_of_obstacles(rider: Rider) -> void:
+	for rock in rocks:
+		if rock.visible and rock.is_hitting(rider, _water):
+			var out := rock.edge_position_for(rider)
+			rider.position.x = out.x
+			rider.position.z = out.z
+	for ring in rings:
+		if ring.visible and ring.is_hitting(rider):
+			var out := ring.free_position_near(rider.position)
+			rider.position.x = out.x
+			rider.position.z = out.z
 
 
 ## Zona sin obstáculos alrededor de la salida.

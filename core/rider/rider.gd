@@ -16,9 +16,12 @@ signal jumped
 signal landed
 signal trick_landed(spins: int)
 signal trick_failed
-## Trucos LIMPIO_JUSTO: cortó el truco al soltar A; queda desequilibrado
-## `recover` segundos (0 si lo cortó justo al terminar uno).
+## Trucos LIMPIO_JUSTO: soltó A; queda desequilibrado `recover` segundos (0
+## si soltó justo al completar un tiempo: limpio).
 signal trick_cut(recover: float)
+## Completó un tiempo de truco (subió el contador a `spins`): el "cling". Con
+## LIMPIO_JUSTO, es el momento de soltar limpio.
+signal trick_tick(spins: int)
 ## Trucos LIMPIO_JUSTO: aterrizó todavía desequilibrado (no se cae, pero
 ## pierde velocidad y parte del nitro; tambalea).
 signal sloppy_landed
@@ -218,6 +221,9 @@ var trick_releasing: bool = false
 ## Trucos LIMPIO_JUSTO: segundos que le faltan para acomodarse después de
 ## cortar un truco a la mitad (mientras, no puede empezar otro).
 var trick_recover: float = 0.0
+## Apretando abajo en el aire: cae más rápido (ver update_air). Lo pone el
+## estado del aire.
+var diving: bool = false
 ## Lado del derrape: -1 izquierda, 1 derecha, 0 sin derrapar.
 var drift_side: int = 0
 ## Entrada del frame actual (la leen los estados al entrar).
@@ -233,6 +239,8 @@ var _bump_cooldown: Dictionary = {}
 ## Distancia entre dos surfistas para que se choquen (m).
 const BUMP_RADIUS := 1.1
 ## Del empujón: cuánto se lleva el chocado y cuánto el que choca (casi nada).
+## Contra uno del desfile, el que corre rebota con esto (ver _bump_riders).
+const PARADE_BOUNCE := 0.6
 const BUMP_VICTIM := 1.15
 const BUMP_HITTER := 0.12
 ## Tabla a menos de esto (m) del agua: todavía la está tocando (sin trucos).
@@ -252,6 +260,17 @@ const BUMP_STEER_WEIGHT := 0.35
 var turbo_active: bool = false
 ## true cuando ya cruzó la meta (festeja).
 var race_finished: bool = false
+## Desfile: ya llegó y lo lleva la carrera por la pista, en fila con los demás
+## que llegaron (RaceManager pone adónde va cada paso: parade_to, parade_heading
+## y parade_speed). Sin controles: no se cae, no salta, no derrapa, no tira a
+## nadie ni da rebufo. Los que siguen corriendo chocan contra él como contra
+## algo firme (no se lo atraviesa, pero tampoco los empuja).
+var parading: bool = false
+var parade_to := Vector3.ZERO
+var parade_heading: float = 0.0
+var parade_speed: float = 0.0
+## En el desfile, si quedó en el aire, baja al agua a esta velocidad (m/s).
+const PARADE_SETTLE_SPEED := 8.0
 ## Modo olas: tiempo que queda del A apretado subiendo la ola (para el pop).
 var pop_buffer: float = 0.0
 ## Tiempo desde que una ola lo lanzó (-1 si no fue una ola).
@@ -264,6 +283,10 @@ var did_pop: bool = false
 var can_trick: bool = true
 ## Handicap (0..1): cuánto ayuda el juego por ir atrás. Lo calcula RaceManager.
 var catchup: float = 0.0
+## Rebufo: en la estela de otro sube la velocidad máxima (ver Slipstream). Lo
+## prende RaceManager en las carreras (en el modo libre y en el de trucos, no).
+var slipstream_enabled: bool = false
+var slipstream: Slipstream
 var water: Water
 ## Modo libre: sin aceleración automática; quieto o lento, rema acostado.
 var free_ride: bool = false
@@ -316,6 +339,7 @@ func _ready() -> void:
 	add_to_group("riders")
 	if stats == null:
 		stats = RiderStats.new()
+	slipstream = Slipstream.new(self)
 	water = GameSession.find_in_scene(self, "water") as Water
 	heading = rotation.y
 	position.y = water_height()
@@ -359,6 +383,9 @@ func _physics_process(delta: float) -> void:
 	_prev_pos = position
 	_prev_heading = heading
 	_has_prev = true
+	if parading:
+		_parade_step(delta)
+		return
 	input = controller.get_input(delta)
 	if controls_locked:
 		input = RiderInput.new()
@@ -384,12 +411,44 @@ func _physics_process(delta: float) -> void:
 		wave_air_time += delta
 	turbo_active = false
 	state_machine.update(delta, input)
+	if slipstream_enabled:
+		slipstream.update(delta)
 	_bump_riders()
 	if shove != Vector3.ZERO:
 		position += shove * delta
 		shove = shove.move_toward(Vector3.ZERO, SHOVE_DECEL * delta)
 	rotation.y = heading
 	_check_wave_punch()
+
+
+## Un paso del desfile: va adonde lo lleva la carrera, sobre el agua, parado
+## en la tabla (festeja; ver RiderVisual).
+func _parade_step(delta: float) -> void:
+	input = RiderInput.new()
+	controls_locked = true
+	slipstream_enabled = false
+	if state_machine.current_name != &"riding":
+		state_machine.transition_to(&"riding")
+	drift_side = 0
+	turbo_active = false
+	turbo_time = 0.0
+	motivation_timer = 0.0
+	shove = Vector3.ZERO
+	steer_amount = 0.0
+	speed = parade_speed
+	position.x = parade_to.x
+	position.z = parade_to.z
+	heading = parade_heading
+	var h := water_height()
+	if position.y > h + 0.05:
+		# Llegó en el aire: baja al agua sin caerse.
+		position.y = move_toward(position.y, h, PARADE_SETTLE_SPEED * delta)
+		vertical_speed = 0.0
+		grounded = position.y <= h + 0.05
+	else:
+		stick_to_water(delta, false)
+	_bump_riders()
+	rotation.y = heading
 
 
 ## Elige el próximo truco del salto: al azar entre los que duran como mucho
@@ -427,6 +486,20 @@ func choose_next_trick(max_units: int) -> bool:
 ## Tiempos de truco hechos en este salto, contando el que está en curso.
 func trick_units_now() -> float:
 	return trick_units_done + trick_angle / TAU
+
+
+## Trucos LIMPIO_JUSTO: dónde está respecto del tiempo de truco más cercano
+## (en tiempos): negativo antes de completarlo, positivo después (-0.5..0.5).
+func trick_beat_offset() -> float:
+	var u := trick_units_now()
+	return u - roundf(u)
+
+
+## Trucos LIMPIO_JUSTO: soltar A ahora es limpio (está en la ventana de un
+## tiempo: un poco antes o un poco después de completarlo).
+func release_is_clean() -> bool:
+	var off := trick_beat_offset()
+	return off >= -stats.trick_cut_early_units and off <= stats.trick_cut_clean_units
 
 
 ## Truco que cubre el tiempo `u` del salto: [índice, tiempo de inicio, largo].
@@ -523,8 +596,21 @@ func _bump_riders() -> void:
 		if dist >= BUMP_RADIUS or dist < 0.001:
 			continue
 		var n := rel / dist
-		# Se separan (sin quedar uno adentro del otro).
 		var overlap := BUMP_RADIUS - dist
+		# Contra uno del desfile: es firme (no se mueve ni sale empujado) y el
+		# que corre rebota un poco, nada más.
+		if parading or other.parading:
+			if parading and other.parading:
+				continue
+			var racer := other if parading else self
+			var away := n if parading else -n
+			racer.position += away * overlap
+			var closing_p := (racer.forward() * racer.speed + racer.shove).dot(-away)
+			if closing_p > 0.6 and not racer._bump_cooldown.has(self if parading else other):
+				racer._bump_cooldown[self if parading else other] = 0.45
+				racer.shove += away * closing_p * PARADE_BOUNCE
+			continue
+		# Se separan (sin quedar uno adentro del otro).
 		position -= n * overlap * 0.5
 		other.position += n * overlap * 0.5
 		var va := forward() * speed + shove
@@ -613,7 +699,8 @@ func current_steer() -> float:
 
 
 ## Acelera / frena según el acelerador. El turbo (si hay nitro) y la
-## motivación suben la velocidad máxima.
+## motivación suben la velocidad máxima; el rebufo multiplica lo que dé eso
+## (con turbo también).
 func apply_throttle(throttle: float, delta: float, turbo: bool = false) -> void:
 	var top := stats.max_speed * speed_mult()
 	var target := top * maxf(throttle, 0.0)
@@ -629,6 +716,7 @@ func apply_throttle(throttle: float, delta: float, turbo: bool = false) -> void:
 		turbo_active = true
 		target = maxf(target, top * stats.turbo_speed_mult)
 		rate = stats.acceleration * stats.turbo_accel_mult
+	target *= slipstream_mult()
 	if speed > target:
 		rate = stats.brake_decel if throttle < -0.1 else stats.coast_decel
 	speed = move_toward(speed, target, rate * delta)
@@ -908,7 +996,19 @@ func crest_soon() -> bool:
 ## Segundos hasta tocar el agua si sigue cayendo así (estimado, agua quieta).
 func time_to_land() -> float:
 	var above := maxf(position.y - water_height(), 0.0)
-	return (vertical_speed + sqrt(vertical_speed * vertical_speed + 2.0 * stats.gravity * above)) / stats.gravity
+	var g := stats.gravity
+	var v := vertical_speed
+	if diving and v > -stats.dive_max_speed:
+		# Cayendo rápido: primero acelera más (gravedad + dive_accel) hasta
+		# dive_max_speed; después, solo la gravedad.
+		var a := g + stats.dive_accel
+		var t1 := (v + stats.dive_max_speed) / a
+		var left := above + v * t1 - 0.5 * a * t1 * t1
+		if left <= 0.0:
+			return (v + sqrt(v * v + 2.0 * a * above)) / a
+		var vm := stats.dive_max_speed
+		return t1 + (-vm + sqrt(vm * vm + 2.0 * g * left)) / g
+	return (v + sqrt(v * v + 2.0 * g * above)) / g
 
 
 ## Segundos hasta tocar el agua mirando el agua de verdad: sigue el vuelo
@@ -927,7 +1027,7 @@ func time_to_land_ahead(max_t: float = 3.0) -> float:
 	var t := 0.0
 	while t < max_t:
 		t += dt
-		vy -= stats.gravity * dt
+		vy = _air_fall(vy, dt)
 		y += vy * dt
 		var p := position + f * t
 		if y <= water.height_ahead(p.x, p.z, t) + BODY_IN_WATER:
@@ -988,7 +1088,7 @@ func pop_speed(speed: float) -> float:
 
 ## Mueve en el aire. Devuelve true cuando toca el agua.
 func update_air(delta: float) -> bool:
-	vertical_speed -= stats.gravity * delta
+	vertical_speed = _air_fall(vertical_speed, delta)
 	position.y += vertical_speed * delta
 	var h := water_height()
 	# Toca el agua al bajar. En el saltito, también si una ola lo alcanza
@@ -1006,6 +1106,15 @@ func update_air(delta: float) -> bool:
 	return false
 
 
+## Velocidad vertical después de `delta` en el aire: la gravedad y, si está
+## apretando abajo, la caída rápida.
+func _air_fall(vy: float, delta: float) -> float:
+	vy -= stats.gravity * delta
+	if diving and vy > -stats.dive_max_speed:
+		vy = maxf(vy - stats.dive_accel * delta, -stats.dive_max_speed)
+	return vy
+
+
 ## Multiplicador del nitro que se gana por el handicap.
 func nitro_gain_mult() -> float:
 	return 1.0 + catchup * (stats.catchup_nitro_mult - 1.0)
@@ -1014,6 +1123,12 @@ func nitro_gain_mult() -> float:
 ## Multiplicador de la velocidad máxima por el handicap.
 func speed_mult() -> float:
 	return 1.0 + catchup * stats.catchup_speed_bonus
+
+
+## Multiplicador de la velocidad por el rebufo (1 sin rebufo): se aplica a lo
+## que lleve (con turbo, motivación o sin nada).
+func slipstream_mult() -> float:
+	return slipstream.speed_mult() if slipstream_enabled and slipstream else 1.0
 
 
 ## Tolerancia del handicap al caer de un truco. Estilos SOLTAR y LIMPIO_JUSTO:

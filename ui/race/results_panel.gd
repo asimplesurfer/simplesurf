@@ -6,6 +6,10 @@ extends CanvasLayer
 
 @export var race_manager_path: NodePath
 
+## Segundos entre que llegan todas las personas y aparecen los resultados (se
+## ve festejar al que llegó último).
+const SHOW_DELAY := 4.0
+
 var _panel: PanelContainer
 var _list: RichTextLabel
 var _replay: RaceReplay
@@ -26,8 +30,12 @@ func _ready() -> void:
 		_record_note.text = "Registro descargado: %s\nAdjuntáselo a Claude para analizarlo." % where.get_file()
 		_record_note.visible = true
 	)
-	race_manager.race_finished.connect(func(ranking: Array[Rider]) -> void:
-		_show(race_manager, ranking)
+	race_manager.race_finished.connect(func(_ranking: Array[Rider]) -> void:
+		# Primero se ve festejar (la cámara da la vuelta); después, los resultados.
+		get_tree().create_timer(SHOW_DELAY, false).timeout.connect(func() -> void:
+			if is_instance_valid(race_manager):
+				_show(race_manager, race_manager.ranking())
+		)
 	)
 	_build()
 

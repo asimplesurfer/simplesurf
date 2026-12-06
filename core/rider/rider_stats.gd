@@ -51,6 +51,11 @@ extends Resource
 @export var wave_launch_boost: float = 1.12
 ## Multiplicador de giro en el aire.
 @export var air_turn_factor: float = 0.5
+## Apretando abajo en el aire: cae más rápido. Aceleración hacia abajo que se
+## suma a la gravedad (m/s²; si iba subiendo, frena la subida enseguida)...
+@export var dive_accel: float = 45.0
+## ...hasta esta velocidad de caída (m/s; después sigue solo la gravedad).
+@export var dive_max_speed: float = 20.0
 
 @export_group("Truco")
 ## Tiempo manteniendo A en el aire antes de que empiece a girar la tabla (s).
@@ -67,11 +72,16 @@ extends Resource
 ## Se queda con esta parte de la velocidad y del nitro del salto.
 @export var trick_sloppy_speed_mult: float = 0.6
 @export var trick_sloppy_nitro_mult: float = 0.5
-## Estilo LIMPIO_JUSTO: si suelta A cuando el truco en curso lleva menos que
-## esto (en tiempos de truco), el corte es limpio (no se desequilibra).
-@export var trick_cut_clean_units: float = 0.15
-## Estilo LIMPIO_JUSTO: cuánto tarda en acomodarse al cortar un truco (s):
-## del mínimo (recién empezado) al máximo (una vuelta o más adentro).
+## Estilo LIMPIO_JUSTO: cada tiempo completo (cada x del contador, cuando
+## suena el "cling") es un punto limpio para soltar. Soltar hasta esto después
+## (en tiempos de truco; 0.32 = ~100 ms) es limpio (no se desequilibra)...
+@export var trick_cut_clean_units: float = 0.32
+## ...y soltar hasta esto antes (0.22 = ~70 ms) cuenta ese tiempo como hecho
+## y también es limpio (se suelta siguiendo el ritmo, no reaccionando).
+@export var trick_cut_early_units: float = 0.22
+## Estilo LIMPIO_JUSTO: cuánto tarda en acomodarse al soltar fuera de esos
+## momentos (s): del mínimo (recién pasado un tiempo) al máximo (a punto de
+## completar el siguiente).
 @export var trick_recover_min: float = 0.2
 @export var trick_recover_max: float = 0.45
 
@@ -103,6 +113,26 @@ extends Resource
 @export var air_thin_gravity: float = 1.5
 ## Frenado extra proporcional a la velocidad de subida (por segundo, al máximo).
 @export var air_thin_drag: float = 2.5
+
+@export_group("Rebufo (ir por la estela de otro)")
+## Con el rebufo al máximo, la velocidad que lleva (con turbo, motivación o
+## sin nada) se multiplica por esto (1.5 = x1.5).
+@export var slipstream_speed_mult: float = 1.5
+## Segundos en la estela de otro para llegar al máximo (sube de a poco).
+@export var slipstream_build_time: float = 3.0
+## Al salir de la estela, el bonus se mantiene este tiempo (s): para pasar al
+## de adelante por el costado sin que te tire con el derrape.
+@export var slipstream_hold_time: float = 2.0
+## Después, el bonus se apaga en este tiempo (s).
+@export var slipstream_fade_time: float = 1.0
+## Cuánto dura la estela que cuenta (s): como la que se ve (BoardTrail.lifetime).
+@export var slipstream_wake_time: float = 2.6
+## Medio ancho de la estela recién hecha (m, a cada lado de por donde pasó)...
+@export var slipstream_half_width: float = 1.0
+## ...y cuánto se abre por segundo (m), como la que se ve.
+@export var slipstream_spread: float = 0.9
+## Yendo más lento que esto (m/s) no deja estela que cuente.
+@export var slipstream_min_speed: float = 6.0
 
 @export_group("Handicap (los de atrás se acercan)")
 ## Distancia al primero (m, medida por la pista sumando las vueltas) a la que el
@@ -138,10 +168,12 @@ extends Resource
 @export var drift_end_speed: float = 3.0
 ## Cuánto frena derrapando (m/s²).
 @export var drift_decel: float = 4.0
-## Largo del cono de agua hacia atrás (m).
-@export var drift_range: float = 6.0
-## Apertura del cono (grados a cada lado).
-@export var drift_cone_half_angle: float = 30.0
+## Largo del cono de agua hacia atrás (m). La cortina de agua (DriftSpray)
+## toma este largo: lo que se ve es lo que pega.
+@export var drift_range: float = 4.5
+## Apertura del cono (grados a cada lado). Al final del cono, cada costado
+## llega a 0,5 + drift_range * tan(apertura) m del centro (~2,1 m).
+@export var drift_cone_half_angle: float = 20.0
 
 @export_group("Caída y levantarse")
 ## Cuánto llena la barra cada pulsación (1.0 = barra llena: subirse y pararse).

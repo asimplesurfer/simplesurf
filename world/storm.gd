@@ -68,6 +68,8 @@ var _orig_params: Dictionary = {}
 var _wave_manager: WaveManager
 var _orig_amp: Vector2 = Vector2.ZERO
 var _stopped: bool = false
+## true si la tormenta es bajo un techo de selva (el cielo lo dice).
+var _forest: bool = false
 
 
 func _ready() -> void:
@@ -87,6 +89,16 @@ func _ready() -> void:
 			_sky_mat = _env.sky.sky_material.duplicate() as ShaderMaterial
 			_env.sky.sky_material = _sky_mat
 			_paint_sky()
+		var forest: Variant = _sky_mat.get_shader_parameter("forest") if _sky_mat else null
+		_forest = forest is float and forest > 0.0
+		if _forest:
+			# Bajo un techo de selva (ver JungleCanopyPiece): sigue siendo la
+			# selva, solo que más oscura (la bruma verde, no la gris del mar).
+			var fc: Color = _sky_mat.get_shader_parameter("forest_color")
+			_env.fog_light_color = fc.darkened(0.3)
+			_env.fog_density = maxf(_orig_env.fog_density, _env.fog_density)
+			_env.ambient_light_color = _orig_env.ambient_light_color
+			_env.ambient_light_energy = _orig_env.ambient_light_energy * 0.8
 		world_env.environment = _env
 		_base_ambient = _env.ambient_light_energy
 		_base_fog = _env.fog_light_color
@@ -95,6 +107,9 @@ func _ready() -> void:
 		_orig_sun_energy = _sun.light_energy
 		_orig_sun_color = _sun.light_color
 		_sun.light_energy = 0.45 * lerpf(1.0, 0.6, DayTime.darkness(self))
+		if _forest:
+			# Las hojas tapan casi todo el sol (también el de la tormenta).
+			_sun.light_energy = minf(_sun.light_energy, _orig_sun_energy * 0.7)
 		_sun.light_color = Color(0.72, 0.78, 0.9)
 		_base_sun = _sun.light_energy
 	var water := main.get_node_or_null("Water") as Water

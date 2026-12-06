@@ -22,22 +22,28 @@ Para pasar un mapa del editor al juego:
 También se puede usar **Ver JSON** y pegar el archivo a mano. Un mapa de acá se
 puede abrir en el editor para cambiarlo.
 
+Los guardados que ya no sirven se borran con **Borrar**, en la lista
+**Guardados para el juego** del editor (cada uno dice si es igual al del juego,
+distinto o si no está en el juego). Borrarlos no cambia el juego. Un mapa nuevo
+o importado que no se guardó queda como **Borrador** en el menú de mapas; se
+tira con **Descartar este borrador**, en el panel Mapa.
+
 ## El archivo
 
 ```jsonc
 {
   "format": 1,              // versión del formato
-  "id": "atoll",            // nombre interno (igual al del archivo)
-  "name": "el atolón",      // como se ve en el menú
-  "order": 2,               // número del mapa (ver abajo)
-  "laps": 3,
+  "id": "tropical",         // nombre interno (igual al del archivo)
+  "name": "Tropical",       // como se ve en el menú
+  "order": 4,               // número del mapa (ver abajo)
+  "laps": 2,
   "path": [                 // recorrido, en el sentido de la carrera
     [215, 0],                                        // punto con curva automática
     {"p": [200, -85], "in": [10, -20], "out": [-10, 20]}  // punto con manijas
   ],
   "smoothing": 60,          // cuánto se redondean las curvas
   "half_width": 20,         // mitad del ancho de la pista (m)
-  "ring_count": 14,         // círculos de nitro
+  "ring_count": 14,         // círculos de nitro que se reparten al azar
   "rock_count": 12,         // rocas sobre la pista
   "pieces": [               // islas, géiseres, cuevas... (ver Piezas)
     {"type": "tropical_island", "shape": [[300, -40], [360, 0], [300, 40]]},
@@ -66,6 +72,14 @@ puede abrir en el editor para cambiarlo.
 
   Después, el juego redondea un poco todo (`smoothing`), para que no queden
   esquinas imposibles de doblar.
+- **Agrandar o achicar todo el mapa** (en el editor, **Ctrl+A**): elige todo y
+  se agranda o achica arrastrando una esquina del recuadro, con "Achicar /
+  Agrandar 10 %" o escribiendo el largo de la vuelta. La pista conserva su forma
+  y **su ancho no cambia** (`half_width` queda igual). Lo que está cerca de la
+  pista (islas, orillas, aros, controles) queda a la misma distancia de ella y
+  lo de lejos se acerca o se aleja con todo; las piezas no cambian de tamaño.
+  La selva muy pegada a la pista (o entre caminos alternativos) conviene
+  rehacerla después con **Agregar borde**.
 - **Recta de la meta** (`start`, opcional, recomendada): `{"x", "z", "angle",
   "back", "front", "bend"}`. La largada va en una recta de `back` metros antes
   y `front` después de la meta (40 y 60 por defecto), en la dirección `angle`
@@ -73,6 +87,13 @@ puede abrir en el editor para cambiarlo.
   pista sale de la punta de adelante, pasa por los puntos de `path` y vuelve
   por la de atrás. El suavizado no toca la recta, así los surfistas arrancan
   mirando hacia donde va la pista. Sin `start`, la meta va en el primer punto.
+- **Pista de ida y vuelta**: con `start` y un solo punto en `path` (como "Ida
+  y vuelta"). Es un solo carril derecho, en la línea de la recta de la meta:
+  se va hasta una punta, se da la vuelta y se vuelve por el mismo carril. Una
+  punta queda a la altura del punto y la otra en la punta de la recta del otro
+  lado. Las corcheras rodean el carril como un óvalo (medio círculo en cada
+  punta) y no dejan salir. La recta va derecha (sin `bend`) y no se suaviza.
+  Con un punto de control en cada punta, hay que llegar hasta el fondo.
 - **Caminos alternativos** (`branches`, opcional): bifurcaciones. Cada uno
   sale de un punto del recorrido y vuelve a entrar en otro más adelante:
   `{"from": 2, "to": 5, "path": [[x, z], ...]}` (`from` y `to` son el número
@@ -90,6 +111,12 @@ puede abrir en el editor para cambiarlo.
   los aros y rocas se reparten también por ahí (según su largo) y los bots
   eligen un camino en cada vuelta (los mejores, más seguido el más corto).
   En el editor: herramienta **Camino alternativo** (B).
+- **Aros de nitro**: los que se ponen a mano son piezas `nitro_ring` (ver
+  Piezas): siempre salen en ese lugar, mirando hacia donde va la carrera. Además,
+  el juego reparte `ring_count` aros al azar (con semilla fija: siempre los
+  mismos, pero no se sabe dónde caen). En el editor, **Pasar los aros al mapa**
+  (panel Mapa) convierte los del azar en piezas para moverlos de a uno y deja
+  `ring_count` en 0. Las rocas (`rock_count`) siguen al azar y esquivan los aros.
 - **Agua** (`water`, opcional): `"mar"` (la de siempre) o `"rio"` (más oscura
   y verdosa, para mapas de selva). Los climas (atardecer, noche, tormenta)
   cambian cualquiera de las dos a partir de su base (ver
@@ -110,11 +137,16 @@ pieza se puede repetir todas las veces que haga falta.
 
 | Pieza | Qué es | Parámetros |
 |---|---|---|
+| `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`; sin `look`, automático: el que le toca en el reparto del mapa y entra ahí) |
+| `checkpoint` | Punto de control: la vuelta cuenta solo si se pasa por todos (ver abajo) | `x`, `z` |
 | `geyser` | Géiser que explota cada tanto y lanza al que pasa | `x`, `z`; `phase`, `calm`, `warn`, `erupt` (s), `launch_speed` |
 | `rock_arch` | Arco de roca de paisaje, se pasa por debajo | `x`, `z`; `angle` (grados), `span`, `height`, `shape_seed`, `stone_color`, `moss_color` |
 | `shipwreck` | Barco hundido de paisaje | `x`, `z`; `angle` (grados), `size` |
 | `waterfall` | Cascada que se atraviesa: moja la pantalla y frena un poco | `x`, `z`; `angle` (grados), `width`, `height`, `color`, `drag` |
 | `tropical_island` | Isla tropical dibujada como figura: arena, selva, palmeras, helechos y arbustos. Se choca | `shape`; `beach_width`, `palm_density`, `rocks`, `crowd`, `sand_color`, `grass_color`, `leaf_color`, `shape_seed` |
+| `jungle_canopy` | Techo de selva dibujado como zona: árboles gigantes de las orillas que cruzan por arriba del río y tapan el cielo (con agujeros de luz, haces y manchas de sol). Bajo el techo no se salta más que sus hojas. Si toda la pista va abajo, luz y bruma de selva en todo el mapa y selva hasta el horizonte (ver abajo) | `shape`; `ceiling`, `leaf_color`, `horizon`, `shape_seed` |
+| `calm_zone` | Zona sin olas dibujada como figura: adentro no nacen olas grandes y las que llegan se van achicando en una franja de afuera hasta apagarse en el borde (como en la tribuna o en el hueco de un arco que se choca). En el juego no se ve: solo cambia el agua | `shape`; `fade` (m de la franja, 4 o más; 15 si no dice) |
+| `jungle_bank` | Orilla de selva dibujada como figura: barro que entra al agua, suelo de selva con árboles de jungla, bambú, helechos y plantas de hojas grandes (para mapas de río). Se choca. Puede rodear todo el río (ver abajo) | `shape`; `bank_width`, `tree_density`, `bamboo`, `mud_color`, `ground_color`, `leaf_color`, `shape_seed` |
 | `light_string` | Guirnalda de luces entre dos islas tropicales: cables atados a palmeras de cada una, con focos que se prenden de noche (y al atardecer) | `a`, `b` (un punto en cada isla); `lines` (1 a 20), `style` (`"calida"`, `"fria"` o `"navidad"`) |
 | `island_split` | Dividir isla: línea abierta que parte en dos (o más) las islas tropicales que cruza, con mar en el medio | `path`; `width` |
 | `rock_formation` | Roca o cueva dibujada como figura (ver abajo) | `shape`; `height`, `ceiling`, `opening`, `opening_width`, `skylights`, `stone_low`, `stone_high`, `grass_color`, `moss_color`, `glow_color`, `darkness`, `adapt_time`, `shape_seed` |
@@ -124,6 +156,41 @@ Los colores se escriben como en la web: `"#8a6d5a"`.
 Si un mapa pide una pieza que no existe, le falta un parámetro obligatorio o
 tiene uno mal escrito, el juego lo avisa al cargar. Los tests (`test_maps`)
 revisan que todos los mapas de la carpeta estén bien escritos.
+
+### Puntos de control (`checkpoint`)
+
+Para mapas donde se podría cortar camino, por ejemplo un ocho (la pista se
+cruza consigo misma y en el cruce se puede doblar y saltearse un lazo). Con
+puntos de control, la meta cuenta la vuelta solo si se pasó por todos.
+En el editor se ponen con la herramienta **Punto de control** (tecla C, o el
+botón **Poner puntos de control** del panel Mapa): se toca la pista en el orden
+de la carrera (1, 2, 3...) y la herramienta queda puesta hasta tocar V.
+
+
+- **Van numerados**: el número es el orden en el mapa (el orden en que se
+  ponen en el editor, que también se puede cambiar), en el sentido de la
+  carrera desde la meta. **Solo cuenta el que te toca**: pasar por otro no hace
+  nada.
+- Se pasa cruzando, hacia adelante, la línea que atraviesa la pista en ese
+  lugar, por cualquier parte del ancho (no hace falta tocar la luz).
+- **En un cruce también se puede poner**: la pista pasa dos veces por ahí y el
+  número dice cuál de las dos pasadas es (la primera que viene después del
+  control anterior). En el Ocho, el 2 es el cruce bajando y el 6, subiendo.
+- El que corta no avanza en las posiciones más allá del control que le falta;
+  si llega a la meta sin él, la vuelta no cuenta y el HUD dice "¡Te falta un
+  control!".
+- Se ve solo la luz del próximo control de cada jugador (en su pantalla), con
+  un número chico de los metros que faltan: es la guía. Blanca de día, turquesa
+  a la tarde, dorada de noche. Con todos pasados, la guía es la meta. En el
+  minimapa, el próximo va marcado grande y el que le sigue, tenue.
+- **Los bots van hacia su próximo control**: se ubican en el tramo de la pista
+  entre el último que pasaron y el que les toca, así en un cruce siguen derecho.
+- No van en un tramo con caminos alternativos (el que va por el otro no lo
+  pasaría) y tienen que ir en el orden de la carrera. El validador y el editor
+  lo revisan.
+
+Los mapas sin puntos de control cuentan las vueltas (y guían a los bots) como
+siempre.
 
 ### Rocas y cuevas (`rock_formation`)
 
@@ -177,6 +244,64 @@ palmeras) y en el medio queda mar de `width` metros. Si la línea entra desde
 el mar sin cruzarla entera, le hace una bahía. No importa en qué lugar de la
 lista de piezas esté el corte: las islas lo buscan al prepararse (ver
 `TropicalIslandPiece.prepare`).
+
+### Orillas de selva que rodean el río
+
+Una orilla de selva (`jungle_bank`) puede encerrar todo el río: se dibuja de un
+solo trazo, primero el borde de adentro (el que da al río), después un salto
+hacia afuera y el borde de afuera al revés, volviendo por el mismo salto (no
+importa si el salto de ida y el de vuelta se cruzan apenas). Queda como tierra
+con un agujero: el río es agua, sin suelo ni árboles encima de la pista (ver
+`world/pieces/lib/land_region.gd`). El Amazonas está hecho así.
+
+En el editor, **Agregar borde** (O) las pone solas siguiendo la pista y todos
+sus caminos alternativos, a la distancia que se elija de las corcheras:
+
+- **Borde de la pista**: una franja de selva del ancho que se elija de los dos
+  lados (los huecos angostos entre caminos quedan llenos; más lejos, agua).
+- **En todos lados**: selva en todo lo que no es pista, alrededor del
+  recorrido y en cada hueco entre caminos. Los huecos chiquitos de los cruces
+  llevan la orilla más pegada a la corchera (2,5 m), así también tienen selva.
+
+Sale una orilla por zona (la de afuera, con el salto al agujero del río) y
+todas con la misma variante, así comparten los modelos de las plantas. Las
+orillas que ya había se reemplazan (con sus colores) o se dejan, y entonces la
+selva nueva va solo donde no toca ninguna. Las islas y rocas se rodean.
+
+Con **Con techo de selva** además pone un techo de selva sobre todo el mapa.
+
+### Techo de selva (`jungle_canopy`)
+
+Una zona (figura cerrada, como una isla) donde el río va bajo la selva. Cada
+pocos metros de pista, de un lado o del otro, crece en la orilla más cercana
+(orilla de selva, isla o roca) un árbol gigante que se tira sobre el agua:
+el tronco sube inclinado, las ramas cruzan por arriba de la pista y la copa
+se junta con la de enfrente. Sin orilla cerca no hay árbol.
+
+- **Techo** (`ceiling`, 13,5 m): lo más bajo de las hojas sobre el agua. Como
+  en las cuevas, bajo el techo el salto llega hasta 4 m menos (la cámara, que
+  va arriba del surfista, tampoco toca las hojas).
+- **Luz**: cada unos 20 m de río hay un agujero en las hojas (por ahí se ve
+  el cielo de la hora que sea), con su haz de sol del mismo ancho y su
+  mancha de sol pintada en el agua (sigue las olas). Si toda la pista va
+  bajo el techo, todo el mapa tiene la luz de selva: el sol entra apenas, la
+  luz de alrededor es verdosa y tenue, la bruma es verde oscura y, de lejos,
+  entre los troncos, no se ve el horizonte sino esa bruma.
+- **Selva hasta el horizonte** (`horizon`, sí por defecto): alrededor de la
+  tierra que rodea el río (el borde de tierra más grande que encierra la
+  pista), suelo de selva que tapa el mar, árboles altos y al fondo una pared
+  de selva. Así no parece una isla.
+
+En el editor la zona se dibuja con su herramienta, se ve solo el contorno
+(punteado) y se elige tocando el borde, no adentro.
+
+Los árboles y plantas de la selva (los del techo, los de las orillas, los
+helechos y las hojas grandes) están hechos con Blender: ver
+`tools/models/jungle.py`.
+
+La selva puede ir hasta 1,5 m de la corchera (el surfista no pasa de la
+corchera y la orilla lo tira recién a 1,5 m del barro); lo demás que se
+choca, hasta 4 m.
 
 ### Hacer una pieza nueva
 

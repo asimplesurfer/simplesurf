@@ -1,0 +1,23 @@
+{
+	"format": 1,
+	"id": "ida_y_vuelta",
+	"name": "Ida y vuelta",
+	"order": 9,
+	"laps": 6,
+	"path": [
+		{"p":[25.702,-228.972],"in":[0,0],"out":[0,0]}
+	],
+	"smoothing": 20,
+	"start": {"x":28.107,"z":15.998,"angle":-90,"back":40,"front":31},
+	"half_width": 10,
+	"ring_count": 0,
+	"rock_count": 3,
+	"max_bots": 7,
+	"pieces": [
+		{"type":"checkpoint","x":28.112,"z":25.628},
+		{"type":"checkpoint","x":27.972,"z":-217.815},
+		{"type":"nitro_ring","x":28.557,"z":-113.826,"look":"arco3"},
+		{"type":"nitro_ring","x":27.897,"z":-166.794,"look":"arco3"},
+		{"type":"nitro_ring","x":28.667,"z":-43.839,"look":"arco3"}
+	]
+}

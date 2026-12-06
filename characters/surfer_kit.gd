@@ -75,6 +75,9 @@ var _egg_radii := Vector3.ZERO
 var _shirt: bool = false
 var _hair_rot := Vector3.ZERO
 var _hair_vel := Vector3.ZERO
+## Pelo modelado con Blender (ver HairModels), si tiene: se le pasa cada
+## cuadro cómo están el pecho y el resorte del pelo.
+var _hair_model: MeshInstance3D
 var _neck_rot := Vector3.ZERO
 var _neck_vel := Vector3.ZERO
 var _prev_head := Vector3.ZERO
@@ -147,6 +150,7 @@ func build(parent: Node3D, data: CharacterData, features: AvatarFeatures) -> voi
 	var neck := Vector2(chest_node.scale.x, chest_node.scale.z) if chest_node else Vector2.ONE
 	neck = _neck_over_belly(neck)
 	features.build_chest(chest_group, data, CHEST_RADII, neck, _shoulder_k, _neck_shift_z())
+	_hair_model = features.build_hair_model(head_group, data)
 	# Rastas: las tiras se mueven poco y nunca hacia la cabeza (solo para atrás).
 	_dreads = data.get_option("hair") == AvatarFeatures.DREADS
 	_setup_legs()
@@ -197,6 +201,19 @@ func animate(state: Dictionary, delta: float, snap: bool = false) -> void:
 		node.transform = Transform3D(Basis.from_euler(pp.rot) * base.basis, base.origin + pp.pos)
 	_solve_legs()
 	_secondary(state, dt, snap)
+	_move_hair_model()
+
+
+## Pelo de Blender: lo de abajo sigue al pecho (lo que se movió el pecho
+## respecto de la cabeza desde la pose de reposo) y las puntas se balancean.
+func _move_hair_model() -> void:
+	if _hair_model == null or not _nodes.has("Torso"):
+		return
+	var head_node := _nodes["Head"] as Node3D
+	var torso := _nodes["Torso"] as Node3D
+	var body: Transform3D = head_node.transform.affine_inverse() * torso.transform \
+		* (_base_xf["Torso"] as Transform3D).affine_inverse() * (_base_xf["Head"] as Transform3D)
+	HairModels.update(_hair_model, body, Vector2(_hair_rot.x, _hair_rot.z), HAIR_PIVOT)
 
 
 ## Piernas: con la cadera y el pie donde los pone la pose, se calcula dónde
@@ -308,6 +325,11 @@ func _secondary(state: Dictionary, dt: float, snap: bool) -> void:
 	if _dreads:
 		_hair_rot.x = clampf(_hair_rot.x, -0.02, 0.5)
 		_hair_rot.z = clampf(_hair_rot.z, -0.07, 0.07)
+	if _hair_model:
+		# Pelo de Blender: las puntas van para atrás (para adelante se meterían
+		# en la espalda) y poco de costado.
+		_hair_rot.x = clampf(_hair_rot.x, 0.0, 0.4)
+		_hair_rot.z = clampf(_hair_rot.z, -0.12, 0.12)
 	hair_rig.basis = Basis.from_euler(_hair_rot)
 	var tb: Basis = (necklace_rig.get_parent() as Node3D).global_transform.basis.orthonormalized().inverse()
 	var cv_local := tb * cv
@@ -423,25 +445,30 @@ func _add_egg(torso: Node3D, chest: Node3D, waist: Node3D, k: float) -> void:
 	var center := box.get_center()
 	var half := box.size * 0.5
 	var radii := half * lerpf(0.92, 1.04, k) + Vector3(0.05, 0.02, 0.06) * k
-	var src := SphereMesh.new()
-	src.radius = 1.0
-	src.height = 2.0
-	src.radial_segments = 24
-	src.rings = 12
-	var arrays := src.get_mesh_arrays()
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	for i in verts.size():
-		var v := verts[i]
-		# Más ancho abajo (forma de huevo / pera).
-		var widen := 1.0 + 0.2 * clampf(-v.y, 0.0, 1.0) - 0.08 * clampf(v.y, 0.0, 1.0)
-		verts[i] = Vector3(v.x * widen, v.y, v.z * widen) * radii
-		normals[i] = (normals[i] / radii).normalized()
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, skin_mat)
+	# La misma panza sirve para todos los que la tienen de ese tamaño.
+	var egg_key := [&"egg", radii, skin_mat]
+	var mesh := GeoCache.mesh(egg_key) as ArrayMesh
+	if mesh == null:
+		var src := SphereMesh.new()
+		src.radius = 1.0
+		src.height = 2.0
+		src.radial_segments = 24
+		src.rings = 12
+		var arrays := src.get_mesh_arrays()
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		for i in verts.size():
+			var v := verts[i]
+			# Más ancho abajo (forma de huevo / pera).
+			var widen := 1.0 + 0.2 * clampf(-v.y, 0.0, 1.0) - 0.08 * clampf(v.y, 0.0, 1.0)
+			verts[i] = Vector3(v.x * widen, v.y, v.z * widen) * radii
+			normals[i] = (normals[i] / radii).normalized()
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		mesh = ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, skin_mat)
+		GeoCache.keep_mesh(egg_key, mesh)
 	var egg := MeshInstance3D.new()
 	egg.name = "Egg_fill"
 	egg.mesh = mesh
@@ -460,12 +487,15 @@ func _add_egg(torso: Node3D, chest: Node3D, waist: Node3D, k: float) -> void:
 			line_mat = m
 			break
 	if line_mat == null:
-		line_mat = StandardMaterial3D.new()
-		line_mat.resource_name = "skin_line"
-	var navel_mesh := SphereMesh.new()
-	navel_mesh.radius = 1.0
-	navel_mesh.height = 2.0
-	navel_mesh.material = line_mat
+		line_mat = _line_material()
+	var navel_key := [&"navel", line_mat]
+	var navel_mesh := GeoCache.mesh(navel_key) as SphereMesh
+	if navel_mesh == null:
+		navel_mesh = SphereMesh.new()
+		navel_mesh.radius = 1.0
+		navel_mesh.height = 2.0
+		navel_mesh.material = line_mat
+		GeoCache.keep_mesh(navel_key, navel_mesh)
 	var navel := MeshInstance3D.new()
 	navel.name = "Navel"
 	navel.mesh = navel_mesh
@@ -473,6 +503,21 @@ func _add_egg(torso: Node3D, chest: Node3D, waist: Node3D, k: float) -> void:
 	navel.position = egg.position + Vector3(0.0, -0.25 * radii.y, radii.z * widen_at * 0.97)
 	navel.scale = Vector3(0.028, 0.04, 0.02)
 	torso.add_child(navel)
+
+
+## Material de las líneas de la piel para cuando el torso no trae ninguna (el
+## mismo para todos: así el ombligo es la misma pieza, ver GeoCache).
+static var _shared_line: StandardMaterial3D
+
+
+static func _line_material() -> StandardMaterial3D:
+	if GeoCache.enabled and _shared_line:
+		return _shared_line
+	var m := StandardMaterial3D.new()
+	m.resource_name = "skin_line"
+	if GeoCache.enabled:
+		_shared_line = m
+	return m
 
 
 ## De normal a panzón la panza crece esta parte de lo que crecía antes (hacia
@@ -616,21 +661,26 @@ func _reshape_skull(data: CharacterData) -> void:
 		return
 	for mi in skull.find_children("*", "MeshInstance3D", true, false):
 		var inst := mi as MeshInstance3D
-		var arrays := inst.mesh.surface_get_arrays(0)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for i in verts.size():
-			var v := verts[i]
-			var old := AvatarFeatures.profile_at(AvatarFeatures.SKULL_PROFILE, v.y)
-			var new := AvatarFeatures.profile_at(target, v.y)
-			v.x *= new.x / maxf(old.x, 0.01)
-			if v.z > 0.0:
-				v.z *= new.y / maxf(old.y, 0.01)
-			verts[i] = v
-		arrays[Mesh.ARRAY_VERTEX] = verts
-		var mat := inst.mesh.surface_get_material(0)
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(0, mat)
+		# El cráneo con esa forma se deforma una vez y sirve para todos.
+		var key := [&"skull", inst.mesh, shape]
+		var mesh := GeoCache.mesh(key) as ArrayMesh
+		if mesh == null:
+			var arrays := inst.mesh.surface_get_arrays(0)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for i in verts.size():
+				var v := verts[i]
+				var old := AvatarFeatures.profile_at(AvatarFeatures.SKULL_PROFILE, v.y)
+				var new := AvatarFeatures.profile_at(target, v.y)
+				v.x *= new.x / maxf(old.x, 0.01)
+				if v.z > 0.0:
+					v.z *= new.y / maxf(old.y, 0.01)
+				verts[i] = v
+			arrays[Mesh.ARRAY_VERTEX] = verts
+			var mat := inst.mesh.surface_get_material(0)
+			mesh = ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			mesh.surface_set_material(0, mat)
+			GeoCache.keep_mesh(key, mesh)
 		inst.mesh = mesh
 
 
@@ -673,49 +723,99 @@ func _make_materials(data: CharacterData) -> void:
 ## Junta todas las piezas debajo de `part` en una malla (una superficie por color),
 ## con las posiciones relativas a `part`, y borra las piezas sueltas.
 func _bake(part: Node3D) -> void:
-	var batches := {}
 	# De la parte al personaje (con la escala de las barras: cabeza, panza...).
 	var to_char := _relative(part, character).basis
+	# Qué piezas entran, de qué color y dónde: con eso igual, la malla es igual
+	# (ver GeoCache), así que la cuenta de abajo se hace una sola vez.
+	var pieces := []
+	var key := [&"bake", to_char]
 	for mi in part.find_children("*", "MeshInstance3D", true, false):
 		var inst := mi as MeshInstance3D
 		if _inside_rig(inst, part):
 			continue
 		var mat := inst.mesh.surface_get_material(0) as BaseMaterial3D
-		var key := mat.resource_name if mat else "skin"
+		var color := mat.resource_name if mat else "skin"
 		if _bikini and String(part.name).begins_with("Sleeve"):
 			continue
 		if belly_rig and part == belly_rig and (_lycra or _shirt):
 			# La panza redonda con remera puesta: es de tela, sin ombligo.
-			if key == "skin_line":
+			if color == "skin_line":
 				continue
-			if key == "skin":
-				key = "top" if _lycra else "shirt"
+			if color == "skin":
+				color = "top" if _lycra else "shirt"
 		if _lycra and part.name == "Torso":
 			# La lycra tapa el torso: la piel se vuelve tela y las líneas de
 			# los músculos no se ven.
-			if key == "skin_line":
+			if color == "skin_line":
 				continue
-			if key == "skin":
-				key = "top"
+			if color == "skin":
+				color = "top"
 		# El contorno del modelo no se usa tal cual (se agrandaría con la pieza):
 		# se vuelve a armar abajo a partir de la pieza, con el grosor de siempre.
-		if key == "outline":
+		if color == "outline":
 			continue
-		var outlined := _has_outline(inst)
-		var xf := _relative(inst, part)
+		var piece := [inst.mesh, color, _has_outline(inst), _relative(inst, part)]
+		pieces.append(piece)
+		key.append_array(piece)
+	var batches: Variant = GeoCache.fetch(key)
+	if batches == null:
+		batches = _join(pieces, to_char)
+		GeoCache.store(key, batches, GeoCache.size_of((batches as Dictionary).values()))
+	for c in part.get_children():
+		if c == hair_rig or c == necklace_rig or (belly_rig and c == belly_rig):
+			continue
+		part.remove_child(c)
+		c.free()
+	var mesh := ArrayMesh.new()
+	for color: String in batches:
+		var b: Array = batches[color]
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = b[0]
+		arrays[Mesh.ARRAY_NORMAL] = b[1]
+		arrays[Mesh.ARRAY_INDEX] = b[2]
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mat: Material = _materials.get(color)
+		if color == "shorts" and mat:
+			# Cada pieza del short con su vuelta (celdas alrededor) y su altura.
+			mat = mat.duplicate()
+			var to_char_xf := _relative(part, character)
+			mat.set_shader_parameter("ring", 16.0 if String(part.name) == "ShortsHips" else 8.0)
+			mat.set_shader_parameter("y_offset", to_char_xf.origin.y)
+			mat.set_shader_parameter("y_scale", to_char_xf.basis.get_scale().y)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
+	if mesh.get_surface_count() == 0:
+		# Parte sin nada que dibujar (por ejemplo, las piernas del short con bikini).
+		return
+	var out := MeshInstance3D.new()
+	out.name = "Mesh"
+	out.mesh = mesh
+	# De qué cuenta salió (para quien arma algo a partir de esta malla).
+	out.set_meta("geo_id", GeoCache.id_of(key))
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	part.add_child(out)
+
+
+## Las piezas ([malla, color, con contorno, dónde va]) juntas: color ->
+## [vértices, normales, índices], más "outline" con el contorno de las que llevan.
+func _join(pieces: Array, to_char: Basis) -> Dictionary:
+	var batches := {}
+	for piece: Array in pieces:
+		var color: String = piece[1]
+		var outlined: bool = piece[2]
+		var xf: Transform3D = piece[3]
 		var nb := xf.basis.inverse().transposed()
-		var arrays := inst.mesh.surface_get_arrays(0)
+		var arrays := (piece[0] as Mesh).surface_get_arrays(0)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		if not batches.has(key):
-			batches[key] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
-		var b: Array = batches[key]
+		if not batches.has(color):
+			batches[color] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+		var b: Array = batches[color]
 		var base := (b[0] as PackedVector3Array).size()
 		# Espejado (escala negativa): se da vuelta el orden de los triángulos.
 		var flip := xf.basis.determinant() < 0.0
-		for v in verts:
-			b[0].append(xf * v)
+		b[0].append_array(xf * verts)
 		for nrm in normals:
 			b[1].append((nb * nrm).normalized())
 		if indices.is_empty():
@@ -737,37 +837,7 @@ func _bake(part: Node3D) -> void:
 			for t in part_indices.size():
 				part_indices[t] -= base
 			append_hull(ob, part_verts, part_normals, part_indices, to_char, OUTLINE_WIDTH)
-	for c in part.get_children():
-		if c == hair_rig or c == necklace_rig or (belly_rig and c == belly_rig):
-			continue
-		part.remove_child(c)
-		c.free()
-	var mesh := ArrayMesh.new()
-	for key in batches:
-		var b: Array = batches[key]
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = b[0]
-		arrays[Mesh.ARRAY_NORMAL] = b[1]
-		arrays[Mesh.ARRAY_INDEX] = b[2]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var mat: Material = _materials.get(key)
-		if key == "shorts" and mat:
-			# Cada pieza del short con su vuelta (celdas alrededor) y su altura.
-			mat = mat.duplicate()
-			var to_char_xf := _relative(part, character)
-			mat.set_shader_parameter("ring", 16.0 if String(part.name) == "ShortsHips" else 8.0)
-			mat.set_shader_parameter("y_offset", to_char_xf.origin.y)
-			mat.set_shader_parameter("y_scale", to_char_xf.basis.get_scale().y)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
-	if mesh.get_surface_count() == 0:
-		# Parte sin nada que dibujar (por ejemplo, las piernas del short con bikini).
-		return
-	var out := MeshInstance3D.new()
-	out.name = "Mesh"
-	out.mesh = mesh
-	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	part.add_child(out)
+	return batches
 
 
 ## true si la pieza tenía contorno en el modelo original (una malla "_outline"

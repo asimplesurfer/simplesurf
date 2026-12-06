@@ -21,8 +21,15 @@ extends TrackSpace
 
 ## Distancia entre muestras del recorrido (m).
 const STEP := 2.0
+## locate_between con `facing`: un tramo de la pista que va al revés de hacia
+## donde mira (más de 120°) cuenta estos metros más lejos.
+const FACING_PENALTY := 3.0
+const FACING_OPPOSED := -0.5
 ## Tamaño de celda de la grilla que acelera la búsqueda del punto más cercano (m).
 const CELL := 20.0
+## Distancia del centro de una celda a su punta (m): un punto de la celda está
+## a lo sumo a esto del centro (ver _project_all).
+const CELL_REACH := CELL * 0.7072
 
 ## Puntos del recorrido (cerrado, separados STEP metros más o menos).
 var points: PackedVector2Array = PackedVector2Array()
@@ -35,6 +42,9 @@ var _control_s: PackedFloat32Array = PackedFloat32Array()
 var branches: Array[Branch] = []
 ## Recorridos completos de una vuelta por algunos ramales (ver variant).
 var _variants: Dictionary = {}
+## Pista de ida y vuelta (la meta y un solo punto, ver _build_shuttle): sus dos
+## puntas, [la de adelante de la meta, la de atrás]. Vacío en las demás.
+var shuttle_tips: PackedVector2Array = PackedVector2Array()
 
 
 ## Un camino alternativo: sale de la principal en `s_from` y vuelve a entrar
@@ -130,7 +140,9 @@ func _build(control: PackedVector2Array, handles_in: Array, handles_out: Array, 
 	var fixed: Array[bool] = []
 	# Muestra (de raw) por la que pasa cada punto de control.
 	var at_control: Array[int] = []
-	if not start.is_empty():
+	if not start.is_empty() and control.size() == 1:
+		shuttle_tips = _build_shuttle(control[0], start, raw, fixed, at_control)
+	elif not start.is_empty():
 		_build_with_start(control, handles_in, handles_out, start, raw, fixed, at_control)
 	var n := 0 if not start.is_empty() else control.size()
 	for i in n:
@@ -199,6 +211,64 @@ func _finish_build(raw: PackedVector2Array, at_control: Array[int]) -> void:
 	_grid = _grid_for(points, true)
 
 
+## Pista de ida y vuelta: la meta y un solo punto (el final). Un solo carril,
+## derecho, sobre la línea de la recta de la meta: se va hasta una punta, se
+## da la vuelta, se vuelve por el mismo carril hasta la otra punta y se vuelve
+## a la meta. Una punta queda a la altura del punto final (si queda más allá
+## de la recta) y la otra en la punta de la recta del otro lado. Las corcheras
+## rodean el carril como un óvalo (ver CourseMarkers y Course). La recta va
+## derecha (sin curva) y nada se suaviza. Devuelve las dos puntas: [la de
+## adelante de la meta, la de atrás].
+static func _build_shuttle(end: Vector2, start: Dictionary, raw: PackedVector2Array,
+		fixed: Array[bool], at_control: Array[int]) -> PackedVector2Array:
+	var straight := start.duplicate()
+	straight["bend"] = 0.0
+	var strip := start_strip(straight)
+	var pts: PackedVector2Array = strip[0]
+	var f: int = strip[1]
+	var last := pts.size() - 1
+	var front_end := pts[last]
+	var back_end := pts[0]
+	var dir := (front_end - back_end).normalized()
+	var finish := pts[f]
+	var along := (end - finish).dot(dir)
+	var front_tip := front_end + dir * maxf(along - (front_end - finish).dot(dir), 0.0)
+	var back_tip := back_end - dir * maxf(-along - (finish - back_end).dot(dir), 0.0)
+	# De la meta a la punta de adelante.
+	for i in range(f, pts.size()):
+		raw.append(pts[i])
+	_append_straight(raw, front_end, front_tip)
+	var front_at := raw.size() - 1
+	# Vuelta: de la punta de adelante a la de atrás (por la recta, al revés).
+	_append_straight(raw, front_tip, front_end)
+	for i in range(last - 1, -1, -1):
+		raw.append(pts[i])
+	_append_straight(raw, back_end, back_tip)
+	var back_at := raw.size() - 1
+	# Y de la punta de atrás a la meta.
+	_append_straight(raw, back_tip, back_end)
+	for i in range(1, f):
+		raw.append(pts[i])
+	for i in raw.size():
+		fixed.append(true)
+	# El punto final es la punta que queda de su lado.
+	at_control.append(front_at if along >= 0.0 else back_at)
+	return PackedVector2Array([front_tip, back_tip])
+
+
+## Agrega a `raw` los puntos de una recta de `a` a `b`, cada STEP metros (sin
+## `a`, con `b`). Si `a` y `b` coinciden, nada.
+static func _append_straight(raw: PackedVector2Array, a: Vector2, b: Vector2) -> void:
+	var count := int(ceil(a.distance_to(b) / STEP))
+	for k in range(1, count + 1):
+		raw.append(a.lerp(b, float(k) / count))
+
+
+## true si es una pista de ida y vuelta (ver _build_shuttle).
+func is_shuttle() -> bool:
+	return shuttle_tips.size() == 2
+
+
 ## Con recta de meta: meta -> punta de adelante (fija), curvas por los puntos
 ## de control (las manijas de las puntas siguen la recta, así empalma sin
 ## quiebre), punta de atrás -> meta (fija). La muestra 0 es la meta.
@@ -262,7 +332,8 @@ static func _catmull_rom(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: 
 	)
 
 
-## Para cada celda cerca de la línea `pts`, la muestra más cercana a su centro.
+## Para cada celda cerca de la línea `pts`: Vector2(la muestra más cercana a
+## su centro, a qué distancia está).
 func _grid_for(pts: PackedVector2Array, _closed: bool) -> Dictionary:
 	var grid := {}
 	var lo := pts[0]
@@ -286,7 +357,7 @@ func _grid_for(pts: PackedVector2Array, _closed: bool) -> Dictionary:
 					best_d = d
 					best = i
 			if best_d < (margin + CELL) * (margin + CELL):
-				grid[Vector2i(gx, gz)] = best
+				grid[Vector2i(gx, gz)] = Vector2(best, sqrt(best_d))
 	return grid
 
 
@@ -298,8 +369,8 @@ func _project(p: Vector2) -> Vector3:
 	var to := count
 	if _grid.has(key):
 		var window := int(CELL / _seg_len * 1.5) + 4
-		from = int(_grid[key]) - window
-		to = int(_grid[key]) + window + 1
+		from = int(_grid[key].x) - window
+		to = int(_grid[key].x) + window + 1
 	var best := Vector3(0.0, 0.0, INF)
 	for k in range(from, to):
 		var i := posmod(k, count)
@@ -324,8 +395,8 @@ func _project_branch(b: Branch, p: Vector2) -> Vector3:
 		return Vector3(0.0, 0.0, INF)
 	var count := b.points.size()
 	var window := int(CELL / b.seg_len * 1.5) + 4
-	var from := maxi(int(b.grid[key]) - window, 0)
-	var to := mini(int(b.grid[key]) + window + 1, count - 1)
+	var from := maxi(int(b.grid[key].x) - window, 0)
+	var to := mini(int(b.grid[key].x) + window + 1, count - 1)
 	var best := Vector3(0.0, 0.0, INF)
 	for i in range(from, to):
 		var a := b.points[i]
@@ -341,20 +412,35 @@ func _project_branch(b: Branch, p: Vector2) -> Vector3:
 
 
 ## Proyección sobre el camino más cercano (la principal o un ramal):
-## Vector4(metros de la principal, lateral, distancia², ruta).
+## Vector4(metros de la principal, lateral, distancia², ruta). Si empatan, gana
+## la principal (y entre ramales, el primero).
+##
+## Se llama muchas veces por cuadro (cada surfista, los bots, las olas): con
+## muchos ramales (el Amazonas tiene 7) recorrer todos costaba varias veces más
+## que en un mapa sin ramales. Se saltean los ramales que seguro quedan más
+## lejos que el mejor hasta ahora: la grilla dice a qué distancia del centro de
+## la celda pasa cada uno, y el punto está a lo sumo a CELL_REACH del centro.
 func _project_all(p: Vector2) -> Vector4:
+	var key := Vector2i(int(floor(p.x / CELL)), int(floor(p.y / CELL)))
 	var best := Vector4(0.0, 0.0, INF, 0.0)
+	var near_main := _grid.has(key)
+	if near_main:
+		var m := _project(p)
+		best = Vector4(m.x, m.y, m.z, 0.0)
 	for k in branches.size():
 		var b := branches[k]
+		var cell: Variant = b.grid.get(key)
+		if cell == null:
+			continue
+		var low: float = (cell as Vector2).y - CELL_REACH - b.seg_len
+		if low > 0.0 and low * low > best.z:
+			continue
 		var pr := _project_branch(b, p)
 		if pr.z < best.z:
 			best = Vector4(b.main_s(pr.x), pr.y, pr.z, float(k + 1))
-	# Lejos de la principal (fuera de su grilla) y cerca de un ramal: no hace
-	# falta recorrer toda la principal.
-	if best.z < INF and not _grid.has(Vector2i(int(floor(p.x / CELL)), int(floor(p.y / CELL)))):
-		return best
-	var m := _project(p)
-	if m.z <= best.z:
+	# Lejos de la principal (fuera de su grilla) y de los ramales: toda la principal.
+	if not near_main and best.z == INF:
+		var m := _project(p)
 		best = Vector4(m.x, m.y, m.z, 0.0)
 	return best
 
@@ -371,6 +457,77 @@ func locate(p: Vector3) -> Vector2:
 
 func lateral_of(p: Vector3) -> float:
 	return _project_all(Vector2(p.x, p.z)).y
+
+
+## Las pasadas de la principal a menos de `reach` m de `p`: el ángulo (de 0 a
+## TAU) del punto más cercano de cada una. En un cruce (un ocho) son dos, una
+## por cada vez que la pista pasa por ahí.
+func angles_near(p: Vector3, reach: float) -> PackedFloat32Array:
+	var q := Vector2(p.x, p.z)
+	var count := points.size()
+	var out := PackedFloat32Array()
+	# Se arranca afuera, así una pasada no queda partida en dos.
+	var start := 0
+	for i in count:
+		if points[i].distance_to(q) > reach:
+			start = i
+			break
+	var inside := false
+	var run_best := INF
+	var run_s := 0.0
+	for k in count + 1:
+		var i := (start + k) % count
+		var a := points[i]
+		var ab := points[(i + 1) % count] - a
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var d := q.distance_to(a + ab * t)
+		if d <= reach:
+			if not inside:
+				inside = true
+				run_best = INF
+			if d < run_best:
+				run_best = d
+				run_s = i * _seg_len + t * _seg_len
+		elif inside:
+			inside = false
+			out.append(wrapf(run_s / _total * TAU, 0.0, TAU))
+	if inside:
+		out.append(wrapf(run_s / _total * TAU, 0.0, TAU))
+	return out
+
+
+## Como locate, pero solo en el tramo de la principal entre `from` y `to`
+## (ángulos de 0 a TAU, con `margin` m de más en cada punta): donde tiene que
+## estar alguien que va de un punto de control al siguiente. En un cruce da la
+## pasada de ese tramo, no la otra. Vector3(ángulo, lateral, distancia a la
+## línea del medio en m).
+## `facing`: hacia dónde mira el que se busca (opcional). En una pista de ida
+## y vuelta la ida y la vuelta van por la misma agua y en el mismo tramo: las
+## dos quedan igual de cerca, y gana la que va para su lado (la que va al
+## revés cuenta FACING_PENALTY m más lejos).
+func locate_between(p: Vector3, from: float, to: float, margin: float, facing: Vector2 = Vector2.ZERO) -> Vector3:
+	var count := points.size()
+	var first := int(floor((from / TAU * _total - margin) / _seg_len))
+	var last := int(ceil((to / TAU * _total + margin) / _seg_len))
+	if last - first >= count:
+		var l := locate(p)
+		return Vector3(l.x, l.y, absf(l.y))
+	var q := Vector2(p.x, p.z)
+	var best := Vector3(0.0, 0.0, INF)
+	var best_key := INF
+	for k in range(first, last + 1):
+		var i := posmod(k, count)
+		var a := points[i]
+		var ab := points[(i + 1) % count] - a
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var c := a + ab * t
+		var d := q.distance_to(c)
+		var dir := ab.normalized()
+		var key := d + (FACING_PENALTY if dir.dot(facing) < FACING_OPPOSED else 0.0)
+		if key < best_key:
+			best_key = key
+			best = Vector3(i * _seg_len + t * _seg_len, (q - c).dot(Vector2(dir.y, -dir.x)), d)
+	return Vector3(wrapf(best.x / _total * TAU, -PI, PI), best.y, best.z)
 
 
 func locate_route(p: Vector3) -> Vector3:

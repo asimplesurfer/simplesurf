@@ -7,10 +7,12 @@ extends Node3D
 
 const SHEET_SHADER := preload("res://effects/shaders/spray_sheet.gdshader")
 
-## Largo de la cortina hacia atrás (m). Igual que RiderStats.drift_range.
-@export var length: float = 6.0
-## Apertura a cada lado (grados). Igual que RiderStats.drift_cone_half_angle.
-@export var half_angle: float = 30.0
+## Largo de la cortina hacia atrás (m). Lo pone RiderVisual con
+## RiderStats.drift_range (ver set_shape).
+@export var length: float = 4.5
+## Apertura a cada lado (grados). Lo pone RiderVisual con
+## RiderStats.drift_cone_half_angle (ver set_shape).
+@export var half_angle: float = 20.0
 ## Altura máxima de la cortina (m).
 @export var height: float = 1.4
 
@@ -32,10 +34,27 @@ func _ready() -> void:
 
 	_mist = WaterFx.soft_particles(110, 0.9, 0.75)
 	_mist.name = "Mist"
-	_mist.initial_velocity_min = 4.5
-	_mist.initial_velocity_max = 8.5
-	_mist.spread = half_angle
 	add_child(_mist)
+	_shape_mist()
+
+
+## Largo y apertura de la cortina (los del cono que tumba, RiderStats): rehace
+## el abanico y la bruma para que lo que se ve sea lo que pega.
+func set_shape(p_length: float, p_half_angle: float) -> void:
+	length = p_length
+	half_angle = p_half_angle
+	if _sheet:
+		_sheet.mesh = _build_sheet_mesh()
+		_shape_mist()
+
+
+## La bruma llega más o menos hasta la punta de la cortina (con 6 m de largo
+## salía a 4,5..8,5 m/s).
+func _shape_mist() -> void:
+	var k := length / 6.0
+	_mist.initial_velocity_min = 4.5 * k
+	_mist.initial_velocity_max = 8.5 * k
+	_mist.spread = half_angle
 
 
 ## Colores del agua de ahora (ver Water.fx_colors).

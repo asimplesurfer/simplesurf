@@ -5,7 +5,9 @@ extends "res://tests/test_base.gd"
 func run() -> void:
 	_test_bot_paths()
 	_test_bot_styles()
+	await _test_bots_per_map_and_mixed()
 	await _test_bot_race()
+	await _test_bot_race_tropical()
 	await _test_demo()
 
 
@@ -46,7 +48,7 @@ func _test_bot_paths() -> void:
 	_check(distinct >= 4, "los caminos van por lugares distintos (%d distintos)" % distinct)
 	ai.free()
 	# Línea de carrera: la más corta dentro de la pista (corta las curvas).
-	var map := TrackMap.for_layout(TrackMap.index_of("archipelago"))
+	var map := _test_map("archipelago")
 	var track := PathTrack.new(map.path, map.half_width)
 	var lane := map.half_width - 3.0
 	var line := RacingLine.for_track(track, lane)
@@ -209,6 +211,45 @@ func _test_bot_race() -> void:
 	await process_frame
 
 
+## Una vuelta de bots en un mapa del juego (Tropical: islas, guirnaldas y
+## curvas a los dos lados). Las demás carreras de bots son en la Isla o en
+## mapas armados para el test.
+func _test_bot_race_tropical() -> void:
+	print("Carrera de bots en Tropical:")
+	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
+	var config := RaceConfig.new()
+	config.laps = 1
+	config.layout = TrackMap.index_of("tropical")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for level in [1, 2, 4]:
+		var slot := RacerSlot.new()
+		slot.kind = RacerSlot.Kind.BOT
+		slot.display_name = "Bot %d" % level
+		slot.character = CharacterData.random(rng)
+		slot.difficulty = AIDifficulty.preset(level)
+		config.slots.append(slot)
+	var m: Node = load("res://main.tscn").instantiate()
+	var race := m.get_node("RaceManager") as RaceManager
+	race.config = config
+	race.catchup_enabled = false
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	_check((m.get_node("Course") as Course).map.id == "tropical", "la carrera es en Tropical")
+	race.skip_countdown()
+	var frames := 0
+	while race.state != RaceManager.State.FINISHED and frames < 200 * FPS:
+		await process_frame
+		frames += 1
+	var done := 0
+	for r in race.racers:
+		done += 1 if race.finished(r) else 0
+	_check(done == race.racers.size(), "los bots terminan la vuelta (%d de %d, en %.0f s)" % [done, race.racers.size(), frames / float(FPS)])
+	m.queue_free()
+	await process_frame
+
+
 func _test_demo() -> void:
 	print("Demo (menú sin tocar nada):")
 	CharacterSelect.someone_played = false
@@ -252,7 +293,7 @@ func _test_demo() -> void:
 
 
 	# La demo es siempre igual, elija lo que elija el menú: dos bots en
-	# Imposible, en El Atolón con tormenta (y no cambia lo elegido).
+	# Imposible, en Tropical con tormenta (y no cambia lo elegido).
 	var saved := [GameSettings.player_count, GameSettings.bot_count, GameSettings.bot_level,
 		GameSettings.track_layout, GameSettings.weather]
 	GameSettings.player_count = 1
@@ -276,8 +317,8 @@ func _test_demo() -> void:
 		if ai == null or ai.difficulty.display_name != "Imposible":
 			impossible = false
 	_check(impossible, "los dos en Imposible")
-	_check(demo_course.map.id == "atoll" and demo_course.storm != null, "en El Atolón con tormenta")
-	_check(race.config.laps == 3, "a 3 vueltas")
+	_check(demo_course.map.id == "tropical" and demo_course.storm != null, "en Tropical con tormenta")
+	_check(race.config.laps == demo_course.map.laps, "con las vueltas del mapa (%d)" % race.config.laps)
 	_check(
 		GameSettings.track_layout == TrackMap.index_of("classic") and GameSettings.weather == GameSettings.Weather.SUNNY,
 		"sin cambiar el mapa ni el clima elegidos"
@@ -298,7 +339,7 @@ func _test_demo() -> void:
 	var progress: Array[String] = []
 	for r in race.racers:
 		progress.append("%s %.2f%s" % [r.name, race.progress_of(r), " (caído)" if r.is_fallen() else ""])
-		# Arrancar = avanzar algo (unos 20 m en el Atolón). Con tormenta y trucos al azar
+		# Arrancar = avanzar algo (unos 20 m). Con tormenta y trucos al azar
 		# alguno puede caerse en los primeros segundos y quedar más atrás.
 		if race.progress_of(r) < 0.12:
 			moving = false
@@ -322,3 +363,49 @@ func _test_demo() -> void:
 	GameSettings.weather = saved[4]
 	demo.queue_free()
 	await process_frame
+
+
+## Cuántos bots se pueden poner depende del mapa (el Ocho, hasta 7; los demás,
+## 3) y la dificultad puede ser "Mezclados": de todo un poco, con la dificultad
+## en el nombre. El menú muestra en la fila de bots los que admite el mapa.
+func _test_bots_per_map_and_mixed() -> void:
+	print("Bots por mapa y dificultad mezclada:")
+	var ocho := TrackMap.index_of("ocho")
+	var tropical := TrackMap.index_of("tropical")
+	_check(GameSettings.max_bots_for(ocho) == 7 and GameSettings.max_bots_for(tropical) == TrackMap.DEFAULT_MAX_BOTS,
+		"el Ocho admite 7 bots y los demás mapas %d" % TrackMap.DEFAULT_MAX_BOTS)
+	var saved := [GameSettings.track_layout, GameSettings.bot_count, GameSettings.bot_level, GameSettings.player_count]
+	GameSettings.player_count = 1
+	GameSettings.track_layout = tropical
+	GameSettings.bot_count = 7
+	_check(RaceConfig.from_settings().slots.size() == 1 + 3, "en un mapa de 3, con 7 elegidos van 3")
+	GameSettings.track_layout = ocho
+	GameSettings.bot_level = AIDifficulty.MIXED
+	var config := RaceConfig.from_settings()
+	var levels := {}
+	var named := true
+	for slot in config.slots:
+		if slot.kind == RacerSlot.Kind.BOT:
+			levels[slot.difficulty.display_name] = true
+			named = named and slot.display_name.contains("(" + slot.difficulty.display_name + ")")
+	_check(config.slots.size() == 8 and levels.size() == AIDifficulty.NAMES.size() and named,
+		"en el Ocho van 7 bots mezclados, de todas las dificultades y con la dificultad en el nombre (%s)" % str(levels.keys()))
+	# El menú: la fila de bots según el mapa.
+	var menu: Node = load("res://ui/menus/character_select.tscn").instantiate()
+	root.add_child(menu)
+	await process_frame
+	menu.go_setup()
+	await process_frame
+	var count_ocho: int = (menu._bots_row_node as Node).get_child_count() - 1
+	menu.set_track_layout(tropical)
+	await process_frame
+	var count_tropical: int = (menu._bots_row_node as Node).get_child_count() - 1
+	var row_index: int = (menu._bots_row_node as Node).get_index()
+	_check(count_ocho == 8 and count_tropical == 4 and row_index == 0 and GameSettings.bot_count == 3,
+		"el menú ofrece de 0 a 7 bots en el Ocho y de 0 a 3 en Tropical (%d y %d opciones)" % [count_ocho, count_tropical])
+	menu.queue_free()
+	await process_frame
+	GameSettings.track_layout = saved[0]
+	GameSettings.bot_count = saved[1]
+	GameSettings.bot_level = saved[2]
+	GameSettings.player_count = saved[3]

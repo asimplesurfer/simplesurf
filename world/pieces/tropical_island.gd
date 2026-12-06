@@ -190,7 +190,11 @@ func build(course: Course) -> void:
 		root.add_child(_grass_mesh())
 	_sample_track(course.track)
 	_solid = _touches_track(course)
-	# El público va primero: las plantas y las palmeras le dejan lugar.
+	# Las piedras y lo que ponen otras piezas, antes que el público (que lo
+	# esquiva); el público, antes que las plantas y las palmeras (que le dejan
+	# lugar).
+	_plan_stones()
+	_find_blockers(course)
 	var crowd_lists := _plan_crowd(course)
 	_add_vegetation(root)
 	for key in crowd_lists:
@@ -457,14 +461,11 @@ func _add_vegetation(root: Node3D) -> void:
 				_cover_at(ferns, bushes, bush_colors, p, GRASS_Y, 1.3)
 		x += bs
 
-	# Unas piedras en la arena.
-	var normals := _normals(_outline)
-	var n := _outline.size()
-	for i in rocks:
-		var k := _rng.randi() % n
-		var p := _outline[k] - normals[k] * _rng.randf_range(2.0, beach_width * 0.4)
-		var r := _rng.randf_range(1.2, 2.6)
-		var basis := Basis.from_euler(Vector3(_rng.randf(), _rng.randf() * TAU, _rng.randf())).scaled(Vector3(r, r * 0.7, r))
+	# Unas piedras en la arena (ver _plan_stones).
+	for stone in _stones:
+		var p: Vector2 = stone[0]
+		var r: float = stone[1]
+		var basis := Basis.from_euler(stone[2]).scaled(Vector3(r, r * 0.7, r))
 		stones.append(Transform3D(basis, Vector3(p.x, SAND_Y + r * 0.2, p.y)))
 
 	for i in TALL_MODELS:
@@ -481,6 +482,71 @@ func _add_vegetation(root: Node3D) -> void:
 	b.visibility_range_end = 420.0
 	root.add_child(b)
 	root.add_child(_multi("Stones", _stone_mesh(), stones, [], true))
+
+
+## Piedras en la arena: cada una [lugar, radio, giro]. Se eligen antes que el
+## público, que no se pone encima (ver _crowd_put).
+var _stones: Array = []
+## Otras piezas del mapa que pueden quedar sobre la playa (formaciones de
+## roca, arcos, barcos hundidos, cascadas, géiseres): ahí tampoco va público.
+## Cada una [pieza, radio] (radio < 0: la pieza dice qué tapa con covers()).
+var _blockers: Array = []
+
+
+func _plan_stones() -> void:
+	_stones.clear()
+	if _outline.size() < 3:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = shape_seed * 53 + 11
+	var normals := _normals(_outline)
+	var n := _outline.size()
+	for i in rocks:
+		var k := rng.randi() % n
+		var p := _outline[k] - normals[k] * rng.randf_range(2.0, maxf(beach_width * 0.4, 2.0))
+		var r := rng.randf_range(1.2, 2.6)
+		_stones.append([p, r, Vector3(rng.randf(), rng.randf() * TAU, rng.randf())])
+
+
+func _find_blockers(course: Course) -> void:
+	_blockers.clear()
+	for piece in course.pieces:
+		if piece == self or piece is TropicalIslandPiece or piece is JungleCanopyPiece or piece is IslandSplitPiece \
+				or piece is LightStringPiece:
+			continue
+		if piece is ShipwreckPiece:
+			_blockers.append([piece, 9.0 * (piece as ShipwreckPiece).size])
+		elif piece is RockArchPiece:
+			_blockers.append([piece, (piece as RockArchPiece).span * 1.1])
+		elif piece is WaterfallPiece:
+			_blockers.append([piece, (piece as WaterfallPiece).width * 0.5])
+		elif piece is GeyserPiece:
+			_blockers.append([piece, Geyser.RADIUS + 2.0])
+		elif piece.has_method("covers"):
+			_blockers.append([piece, -1.0])
+
+
+## true si algo de radio `room` en `p` queda encima de una piedra o de otra
+## pieza del mapa.
+func _blocked(p: Vector2, room: float) -> bool:
+	for stone in _stones:
+		if (stone[0] as Vector2).distance_to(p) < float(stone[1]) + room + 0.35:
+			return true
+	for b in _blockers:
+		var piece: MapPiece = b[0]
+		var r: float = b[1]
+		if r >= 0.0:
+			if Vector2(piece.get("x"), piece.get("z")).distance_to(p) < r + room:
+				return true
+			continue
+		for k in 5:
+			var q := p
+			if k > 0:
+				var a := TAU * k / 4.0
+				q += Vector2(cos(a), sin(a)) * (room + 0.4)
+			if piece.covers(q.x, q.y):
+				return true
+	return false
 
 
 func _lists(count: int) -> Array:
@@ -516,8 +582,13 @@ const PARTY_HALF := 8.5
 ## Lugar que ocupa cada cosa del público (radio en m): no se pone nada encima
 ## de otra cosa (la gente no se choca entre sí). Los sentados van en su silla
 ## y los acostados en su toalla.
-const CROWD_ROOM := {"stand": 0.62, "chair": 0.6, "lounger": 0.65, "towel": 0.7, "umbrella": 0.25, "flag": 0.3,
+const CROWD_ROOM := {"stand": 0.7, "chair": 0.6, "lounger": 0.65, "towel": 0.7, "umbrella": 0.25, "flag": 0.3,
 	"tent": 2.4}
+## Hasta dónde llega cada cosa del público (radio en m, con la gente que
+## lleva: el que está tirado en la toalla, la sombrilla abierta), para no
+## quedar dentro de una piedra ni de otra pieza.
+const BLOCK_REACH := {"stand": 0.55, "chair": 0.65, "lounger": 1.3, "towel": 1.25, "umbrella": 1.4, "flag": 0.3,
+	"tent": 2.6}
 ## Hasta cuántos metros de la orilla se pone el público (en la arena, cerca
 ## del agua: no en el medio de la isla ni entre las plantas).
 const CROWD_DEPTH := 2.3
@@ -601,22 +672,38 @@ func _plan_crowd(course: Course) -> Dictionary:
 	return lists
 
 
-## Un punto de fiesta: carpa atrás, dos o tres filas de gente apretada en la
-## orilla (de colores que combinan), banderas en las puntas y unas sillas.
+## Un punto de fiesta: carpa atrás, gente alentando en la orilla (en
+## grupitos de amigos y alguno suelto, unos más cerca del agua y otros más
+## atrás: no en fila), banderas en las puntas y unas sillas. La carpa, las
+## banderas y las sillas combinan; la ropa es de cada uno.
 func _party(lists: Dictionary, rng: RandomNumberGenerator, q: Vector2, out: Vector2, track_q: Vector2) -> void:
 	var side := Vector2(-out.y, out.x)
 	var hue := rng.randf()
 	_crowd_put(lists, rng, "tent", q - out * 4.2, track_q, 0.05, false, INF, hue, true)
-	var x := -PARTY_HALF
-	while x <= PARTY_HALF:
-		for row in [0.9, 1.75, 2.6]:
-			if row > 2.0 and absf(x) > 3.5:
-				continue
-			if rng.randf() < 0.85 * minf(_amount, 1.0):
-				var p := q - out * (float(row) + rng.randf_range(-0.12, 0.12)) + side * (x + rng.randf_range(-0.25, 0.25))
-				_crowd_put(lists, rng, "stand%d" % (rng.randi() % BeachCrowd.STANDING), p, track_q, 0.3, false, INF,
-					hue)
-		x += 1.3
+	var amount := minf(_amount, 1.0)
+	var groups := 6 + rng.randi() % 3
+	for g in groups:
+		if rng.randf() > 0.4 + 0.6 * amount:
+			continue
+		# Cada grupito, en un lugar distinto del ancho y a distinta distancia del agua.
+		var gx := lerpf(-PARTY_HALF, PARTY_HALF, (g + rng.randf_range(0.15, 0.85)) / groups)
+		var gd := rng.randf_range(0.9, 2.6)
+		var members := 2 + rng.randi() % 4
+		var placed := 0
+		# Cada uno prueba unos lugares alrededor del grupo hasta que entra.
+		for k in members * 4:
+			if placed >= members:
+				break
+			var a := rng.randf() * TAU
+			var r := rng.randf_range(0.0, 1.8)
+			var depth := clampf(gd + sin(a) * r * 0.7, 0.8, 3.1)
+			var p := q - out * depth + side * (gx + cos(a) * r)
+			if _crowd_put(lists, rng, "stand%d" % (rng.randi() % BeachCrowd.STANDING), p, track_q, 0.45):
+				placed += 1
+	# Algunos sueltos, entre los grupos.
+	for k in 3 + rng.randi() % 3:
+		var p := q - out * rng.randf_range(0.8, 3.0) + side * rng.randf_range(-PARTY_HALF, PARTY_HALF)
+		_crowd_put(lists, rng, "stand%d" % (rng.randi() % BeachCrowd.STANDING), p, track_q, 0.45)
 	for end in [-1.0, 1.0]:
 		_crowd_put(lists, rng, "flag", q - out * 1.2 + side * end * (PARTY_HALF + 1.2), track_q, 0.0, true, INF,
 			hue + 0.5)
@@ -626,7 +713,7 @@ func _party(lists: Dictionary, rng: RandomNumberGenerator, q: Vector2, out: Vect
 	for k in [-0.88, 0.88]:
 		var p := c + side * float(k)
 		if _crowd_put(lists, rng, "chair", p, track_q, 0.25, false, INF, hue):
-			_crowd_put(lists, rng, "sit%d" % (rng.randi() % BeachCrowd.SITTING), p, track_q, 0.0, false, _last_yaw, hue)
+			_crowd_put(lists, rng, "sit%d" % (rng.randi() % BeachCrowd.SITTING), p, track_q, 0.0, false, _last_yaw)
 
 
 ## Un rincón tranquilo de la playa: alguien tomando sol en su toalla (a veces
@@ -672,6 +759,10 @@ func _crowd_put(lists: Dictionary, rng: RandomNumberGenerator, model: String, p:
 		return false
 	var kind := model.rstrip("0123456789")
 	var room: float = CROWD_ROOM.get(kind, 0.0)
+	# Nada encima de una piedra ni de otra pieza (la gente que va en una silla
+	# o una toalla ya se fijó con la silla o la toalla).
+	if BLOCK_REACH.has(kind) and _blocked(p, BLOCK_REACH[kind]):
+		return false
 	if room > 0.0:
 		for k in _crowd_spots.size():
 			if _crowd_spots[k].distance_to(p) < room + _crowd_room[k]:
@@ -683,11 +774,14 @@ func _crowd_put(lists: Dictionary, rng: RandomNumberGenerator, model: String, p:
 		yaw = rng.randf() * TAU if any_yaw else atan2(to.x, to.y) + rng.randf_range(-turn, turn)
 	_last_yaw = yaw
 	var y := GRASS_Y if _on_grass(p) else SAND_Y
-	_add_item(lists, model, Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, y, p.y)), BeachCrowd.custom(rng, hue))
+	var basis := Basis(Vector3.UP, yaw)
+	if kind == "stand":
+		basis = basis * BeachCrowd.body(rng)
+	_add_item(lists, model, Transform3D(basis, Vector3(p.x, y, p.y)), BeachCrowd.custom(rng, hue))
 	if SHADOW_SIZE.has(kind):
 		var size: Vector2 = SHADOW_SIZE[kind] * BeachCrowd.SIZE
-		var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(size.x, 1.0, size.y))
-		_add_item(lists, "shadow", Transform3D(basis, Vector3(p.x, y, p.y)), Color())
+		var shadow := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(size.x, 1.0, size.y))
+		_add_item(lists, "shadow", Transform3D(shadow, Vector3(p.x, y, p.y)), Color())
 	return true
 
 
@@ -892,5 +986,5 @@ func _stone_mesh() -> Mesh:
 	m.height = 2.0
 	m.radial_segments = 6
 	m.rings = 3
-	m.material = ToonMaterial.make(Color("8d8a86"), 0.05)
+	m.material = ToonMaterial.make(Color("8d8a86"), 0.0)
 	return m

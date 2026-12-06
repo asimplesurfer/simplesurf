@@ -80,6 +80,11 @@ func to_dict() -> Dictionary:
 ##   altura del suelo en ese punto, o -INF si ahí no hay tierra) y
 ##   outline() -> PackedVector2Array (su figura vista desde arriba: con ella el
 ##   agua apaga las olas grandes cerca de la orilla, y las olas no salen ahí).
+##   Si rodea agua, además outlines() -> Array[PackedVector2Array]: el borde de
+##   afuera y los de sus agujeros (ver LandRegion).
+## - "calm": zona sin olas; tiene que tener outline() -> PackedVector2Array y
+##   `fade` (m antes del borde en los que se achican las olas que llegan). Ver
+##   CalmZonePiece.
 ## Una pieza también puede mirar las otras en course.pieces (así una isla
 ## tropical encuentra los cortes que la dividen) y sumar piezas nuevas ahí.
 func prepare(_course: Course) -> void:
@@ -92,6 +97,13 @@ func prepare(_course: Course) -> void:
 ## (cuevas, cascadas) o que van fuera de la pista no tapan.
 func blocks_track(_samples: PackedVector2Array) -> Variant:
 	return null
+
+
+## Para el validador de mapas, con la pista ya armada: qué está mal de esta
+## pieza ("" si nada), dicho para quien arma mapas. Por ejemplo, un aro de
+## nitro que quedó fuera de la pista.
+func check(_track: TrackSpace, _half_width: float) -> String:
+	return ""
 
 
 ## Se llama apenas está el recorrido. Acá se construye todo lo de la pieza
@@ -129,6 +141,9 @@ func update(_course: Course, _delta: float) -> void:
 ## - "key": para "shape" y "path", la variable con los puntos (por defecto
 ##   "shape" o "path").
 ## - "solid": true si se choca (el editor avisa si pisa la pista).
+## - "zone": true si la figura es una zona grande (el techo de selva) y no una
+##   cosa: en el editor se elige tocando su borde (no adentro) y se dibuja solo
+##   el contorno, para que no tape el mapa.
 ## - "what": cómo se nombra mientras se dibuja ("una isla").
 ## - "hint": la ayuda que se ve al elegir la herramienta.
 ## - "fields": opcional, por parámetro, cuando lo automático no alcanza: un
@@ -196,7 +211,7 @@ func editor_entry() -> Dictionary:
 		"type": type, "name": str(ed.get("name", type.capitalize())), "place": place,
 		"solid": bool(ed.get("solid", false)), "what": str(ed.get("what", "")),
 		"hint": str(ed.get("hint", "")), "required": consts.get("REQUIRED", []), "params": rows,
-		"auto": autos,
+		"auto": autos, "zone": bool(ed.get("zone", false)),
 	}
 	if place == "shape" or place == "path":
 		entry["key"] = key

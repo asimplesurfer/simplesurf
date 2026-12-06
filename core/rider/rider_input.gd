@@ -13,10 +13,17 @@ var jump_pressed: bool = false
 var trick: bool = false
 ## Botón de derrape mantenido.
 var drift: bool = false
+## Abajo mantenido (stick o cruceta hacia abajo, S o flecha abajo; no el botón
+## de derrape del mando): en el aire, cae más rápido.
+var dive: bool = false
 ## Botón B mantenido (turbo). Todavía no se usa.
 var turbo: bool = false
-## Cuántas veces se pulsó A desde el frame anterior (para levantarse spameando).
+## Cuántas veces se pulsó un botón para levantarse (cualquiera de los cuatro
+## de la derecha del mando) desde el frame anterior (para levantarse spameando).
 var mash_presses: int = 0
+## La palanca hacia adelante (+1) o hacia atrás (-1), siempre la de verdad
+## (throttle, en carrera, avanza solo). Caído: para remar acostado en la tabla.
+var paddle: float = 0.0
 
 ## Mirar hacia atrás (gatillo izquierdo / Q): solo cambia la cámara.
 var look_back: bool = false

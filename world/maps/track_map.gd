@@ -14,11 +14,15 @@ extends RefCounted
 ##   encuentran por el número y pasan al nombre nuevo solos (ver find y
 ##   TimeTrial). Dos mapas no pueden tener el mismo número.
 
+## Bots como máximo en un mapa: por defecto y lo más que se puede (8 corredores
+## con una persona).
+const DEFAULT_MAX_BOTS := 3
+const MAX_BOTS := 7
 const FOLDER := "res://world/maps/"
 ## Versión del formato del archivo.
 const FORMAT := 1
 ## El mapa que se elige si no hay otro (la primera vez, o si el guardado ya no está).
-const DEFAULT_ID := "archipelago"
+const DEFAULT_ID := "tropical"
 
 ## Nombre interno (el del archivo) y el que se ve en el menú.
 var id: String = ""
@@ -26,6 +30,9 @@ var name: String = ""
 ## Lugar en la lista de mapas (ver arriba).
 var order: int = 0
 var laps: int = 3
+## Cuántos bots se pueden poner en este mapa como máximo (en el menú). Por
+## defecto DEFAULT_MAX_BOTS; un mapa liviano puede llegar a MAX_BOTS.
+var max_bots: int = DEFAULT_MAX_BOTS
 
 ## Recorrido: puntos (x, z) en el sentido de la carrera, con manijas Bézier
 ## opcionales (relativas al punto). Una manija que no está (null) es automática:
@@ -147,6 +154,10 @@ static func from_dict(d: Dictionary, errors: PackedStringArray = PackedStringArr
 	m.name = str(d.get("name", m.id))
 	m.order = int(d.get("order", 0))
 	m.laps = int(d.get("laps", 3))
+	m.max_bots = int(d.get("max_bots", DEFAULT_MAX_BOTS))
+	if m.max_bots < 0 or m.max_bots > MAX_BOTS:
+		errors.append("max_bots tiene que ir de 0 a %d (dice %d)" % [MAX_BOTS, m.max_bots])
+		m.max_bots = clampi(m.max_bots, 0, MAX_BOTS)
 	m.half_width = float(d.get("half_width", 20.0))
 	m.ring_radius = float(d.get("ring_radius", 82.0))
 	m.smoothing = int(d.get("smoothing", 60))
@@ -237,6 +248,8 @@ func to_dict() -> Dictionary:
 	}
 	if water != WaterPalette.SEA:
 		d["water"] = water
+	if max_bots != DEFAULT_MAX_BOTS:
+		d["max_bots"] = max_bots
 	if path.is_empty():
 		d["ring_radius"] = ring_radius
 	else:
@@ -292,7 +305,7 @@ static func find(map_id: String, map_order: int = -1) -> int:
 	return default_index()
 
 
-## Lugar en la lista del mapa por defecto (el archipiélago, o el primero).
+## Lugar en la lista del mapa por defecto (Tropical, o el primero).
 static func default_index() -> int:
 	return maxi(index_of(DEFAULT_ID), 0)
 

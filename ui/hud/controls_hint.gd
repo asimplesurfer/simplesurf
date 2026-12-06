@@ -17,6 +17,7 @@ const ROWS := [
 	["right", "E", "Nitro"],
 	["left", "S", "Derrape"],
 	["stick", "A  D", "Girar"],
+	["stick_down", "S", "Caer rápido"],
 ]
 const ROW_H := 30.0
 const ICON := 28.0
@@ -63,6 +64,14 @@ func _draw_pad(c: Vector2, which: String) -> void:
 		for s in [-1.0, 1.0]:
 			var tip := c + Vector2(s * r * 0.92, 0.0)
 			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-s * 4.0, -3.5), tip + Vector2(-s * 4.0, 3.5)]), WHITE)
+		return
+	if which == "stick_down":
+		# El stick empujado hacia abajo, con su flechita.
+		draw_circle(c, r, Color(0.0, 0.0, 0.0, 0.35))
+		draw_arc(c, r, 0.0, TAU, 28, WHITE, 1.6, true)
+		draw_circle(c + Vector2(0.0, -r * 0.2), r * 0.36, WHITE)
+		var tip := c + Vector2(0.0, r * 0.68)
+		draw_polyline(PackedVector2Array([tip + Vector2(-r * 0.36, -r * 0.3), tip, tip + Vector2(r * 0.36, -r * 0.3)]), WHITE, 2.2, true)
 		return
 	var offs := {"top": Vector2(0, -1), "right": Vector2(1, 0), "bottom": Vector2(0, 1), "left": Vector2(-1, 0)}
 	var d := r * 0.6

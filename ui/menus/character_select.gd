@@ -2,10 +2,11 @@ class_name CharacterSelect
 extends Control
 ## Menú del juego, en tres pantallas:
 ## 1. Título: JUGAR. Al apretarlo pasa a JUGADORES ◀ 1 ▶ (de 1 a 4).
-## 2. Personajes: una tarjeta por jugador (PlayerCard). Cada persona se une
-##    apretando A / ESPACIO con su mando o el teclado (el teclado es de una sola
-##    persona) y arma su surfista; todos a la vez. Cuando todos los que se
-##    unieron están listos (Start / ENTER), sigue.
+## 2. "Elegí tu surfista": un panel por jugador (PlayerCard). Cada persona se
+##    une apretando A / ESPACIO con su mando o el teclado (el teclado es de una
+##    sola persona), elige un surfista de la grilla (el suyo o uno armado) y,
+##    si quiere, lo personaliza; todos a la vez. Cuando todos están listos,
+##    sigue.
 ## 3. "Armá la partida": bots, dificultad, olas, mapa, clima. De ahí arranca la
 ##    carrera (o el modo libre). Cada jugador juega con el dispositivo con el
 ##    que se unió.
@@ -27,62 +28,75 @@ const TRICKS_SCENE := "res://tricks.tscn"
 const YELLOW := Palette.BUTTER
 const PANEL_BG := Palette.UI_PANEL
 const IDLE_DEMO_TIME := 10.0
+const SEA_SHADER := preload("res://ui/shaders/menu_sea.gdshader")
+## Ancho de la pantalla (menos los márgenes) y espacio entre los paneles de
+## los jugadores.
+const PLAYERS_WIDTH := 1240.0
+const PLAYERS_GAP := 12.0
+## Con 3 y 4 jugadores cada panel tiene poco lugar: los márgenes de la
+## pantalla y el título van más chicos para que los paneles sean lo más
+## grandes posible.
+const TIGHT_FROM := 3
+const TIGHT_MARGIN := 12.0
+const TIGHT_GAP := 10.0
 
-## Categorías del creador: nombre -> secciones. Cada sección es
-## [título, tipo, campo, encuadre de la foto]. Tipos: "preset", "option",
-## "color", "slider".
+## Pestañas del creador (ver PlayerCard.TABS): nombre -> filas. Cada fila es
+## [título, tipo, campo, encuadre de la foto]. Tipos: "option" (opciones con
+## foto), "color" (paleta) y "slider" (barra).
 const CATEGORIES := {
-	"Estilos": [["Estilos armados", "preset", "", ThumbRenderer.Frame.BODY]],
 	"Cuerpo": [
-		["Cuerpo", "slider", "weight", 0],
+		["Piel", "color", "skin", 0],
+		["Físico", "slider", "weight", 0],
 		["Silueta", "option", "build", ThumbRenderer.Frame.BODY],
-		["Forma de cabeza", "option", "head", ThumbRenderer.Frame.HEAD],
-	],
-	"Piel": [["Color de piel", "color", "skin", 0]],
-	"Pelo": [
-		["Peinado", "option", "hair", ThumbRenderer.Frame.HEAD],
-		["Color de pelo", "color", "hair_color", 0],
+		["Cabeza", "option", "head", ThumbRenderer.Frame.HEAD],
 	],
 	"Cara": [
-		["Ojos", "option", "eyes", ThumbRenderer.Frame.HEAD],
-		["Nariz", "option", "nose", ThumbRenderer.Frame.HEAD],
-		["Boca", "option", "mouth", ThumbRenderer.Frame.HEAD],
-		["Bigote y cejas", "option", "extra", ThumbRenderer.Frame.HEAD],
+		["Ojos", "option", "eyes", ThumbRenderer.Frame.FACE],
+		["Nariz", "option", "nose", ThumbRenderer.Frame.FACE],
+		["Boca", "option", "mouth", ThumbRenderer.Frame.FACE],
+		["Bigote y cejas", "option", "extra", ThumbRenderer.Frame.FACE],
 		["Orejas", "option", "ears", ThumbRenderer.Frame.HEAD],
 	],
+	"Pelo": [
+		["Peinado", "option", "hair", ThumbRenderer.Frame.HEAD],
+		["Color", "color", "hair_color", 0],
+	],
 	"Accesorios": [
-		["Sombrero", "option", "hat", ThumbRenderer.Frame.HEAD],
-		["Color del sombrero", "color", "hat_color", 0],
-		["Anteojos", "option", "glasses", ThumbRenderer.Frame.HEAD],
+		["Sombrero", "option", "hat", ThumbRenderer.Frame.HAT],
+		["Color", "color", "hat_color", 0],
+		["Anteojos", "option", "glasses", ThumbRenderer.Frame.FACE],
 		["Collar", "option", "neck", ThumbRenderer.Frame.CHEST],
 	],
+	# Las filas de color van abajo de lo que pintan (y un poco corridas, ver
+	# PlayerCard.SUB_ROWS).
 	"Ropa": [
 		["Arriba", "option", "top", ThumbRenderer.Frame.CHEST],
-		["Color de arriba", "color", "top_color", 0],
-		["Color de la franja", "color", "top_color2", 0],
+		["Color", "color", "top_color", 0],
+		["Franja", "color", "top_color2", 0],
 		["Abajo", "option", "bottom", ThumbRenderer.Frame.HIPS],
-		["Color del short", "color", "shorts", 0],
+		["Color", "color", "shorts", 0],
 		["Estampado", "option", "shorts_pattern", ThumbRenderer.Frame.HIPS],
-		["Color del estampado", "color", "shorts_pattern_color", 0],
+		["Color", "color", "shorts_pattern_color", 0],
 		["Segundo color", "color", "shorts_pattern_color2", 0],
-		["Ribete del bikini", "color", "trim_color", 0],
+		["Ribete", "color", "trim_color", 0],
 	],
 	"Tabla": [
-		["Color de la tabla", "color", "board", 0],
+		["Color", "color", "board", 0],
 		["Diseño", "option", "board_design", ThumbRenderer.Frame.BOARD],
-		["Color del diseño", "color", "board_design_color", 0],
+		["Color", "color", "board_design_color", 0],
 		["Segundo color", "color", "board_design_color2", 0],
 	],
 }
-## Con estas categorías la cámara se acerca a la cara.
-const FACE_CATEGORIES := ["Pelo", "Cara", "Accesorios"]
-## Colores de cada lista (para los cuadrados de color).
+## Colores de cada lista (para las paletas).
 const COLOR_LISTS := {
 	"skin": CharacterData.SKIN_COLORS,
 	"hair_color": CharacterData.HAIR_COLORS,
 	"shorts": CharacterData.SHORTS_COLORS,
 	"board": CharacterData.BOARD_COLORS,
 	"hat_color": CharacterData.ACCENT_COLORS,
+	"top_color": CharacterData.ACCENT_COLORS,
+	"top_color2": CharacterData.ACCENT_COLORS,
+	"trim_color": CharacterData.ACCENT_COLORS,
 	"shorts_pattern_color": CharacterData.ACCENT_COLORS,
 	"shorts_pattern_color2": CharacterData.ACCENT_COLORS,
 	"board_design_color": CharacterData.ACCENT_COLORS,
@@ -98,9 +112,9 @@ var auto_start: bool = true
 var screen: String = "title"
 ## En el título: false = botón JUGAR, true = elegir cuántos juegan.
 var choosing_count: bool = false
-## Tarjetas de los jugadores (pantalla "players").
+## Paneles de los jugadores (pantalla "players").
 var cards: Array[PlayerCard] = []
-## Dispositivo de cada jugador que ya se unió (para volver a las tarjetas).
+## Dispositivo de cada jugador que ya se unió (para volver a los paneles).
 var _joined: Dictionary = {}
 var _idle_time: float = 0.0
 ## Alguien ya usó el juego (teclado, mouse o mando): la demo no vuelve a
@@ -113,6 +127,10 @@ var _count_label: Label
 var _stick_armed: Dictionary = {}
 ## Fila de opciones que tiene el foco (null: el foco está en otro lado).
 var _focus_row: Control = null
+## La pantalla de la partida: dónde están las filas y la de los bots (se
+## rearma al cambiar de mapa, ver set_track_layout).
+var _setup_box: Control = null
+var _bots_row_node: Control = null
 
 
 func _ready() -> void:
@@ -143,6 +161,11 @@ func _build() -> void:
 	bg.color = Palette.UI_SKY
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	if screen == "players":
+		# El mar, con manchas de luz que se mueven.
+		var sea := ShaderMaterial.new()
+		sea.shader = SEA_SHADER
+		bg.material = sea
 	_thumbs = ThumbRenderer.new()
 	add_child(_thumbs)
 	match screen:
@@ -229,41 +252,75 @@ func change_player_count(step: int) -> void:
 # ---------------------------------------------------------------- jugadores
 
 func _build_players() -> void:
-	var root := _root_box()
-	var title := "Uníte y armá tu surfista" if GameSettings.player_count == 1 else "Cada uno se une y arma su surfista"
-	root.add_child(_label(title, 34, YELLOW))
+	var count := GameSettings.player_count
+	var tight := count >= TIGHT_FROM
+	var root := _root_box(tight)
+	var title := _soft_label("ELEGÍ TU SURFISTA" if count == 1 else "ELIJAN SUS SURFISTAS", 26 if tight else 38)
+	title.custom_minimum_size.y = 30.0 if tight else 50.0
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	root.add_child(title)
+	var gap := TIGHT_GAP if tight else PLAYERS_GAP
+	var across := 1280.0 - TIGHT_MARGIN * 2.0 if tight else PLAYERS_WIDTH
 	var row := HBoxContainer.new()
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", int(gap))
 	root.add_child(row)
-	var count := GameSettings.player_count
 	for i in count:
 		var card := PlayerCard.new()
 		card.index = i
-		card.compact = count >= 3
 		card.thumbs = _thumbs
-		if count <= 2:
-			card.custom_minimum_size.x = 440.0
-		else:
-			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# Con 1 o 2 jugadores el surfista va al costado; con más, arriba.
+		card.solo = count == 1
+		card.wide = count <= 2
+		card.width = floorf((across - gap * (count - 1)) / count)
 		row.add_child(card)
 		cards.append(card)
 		card.ready_changed.connect(_check_all_ready)
 		card.join_clicked.connect(func() -> void: _join(InputSetup.KEYBOARD))
 		if _joined.has(i):
 			card.join(_joined[i])
+	_sync_cards()
 	var bar := HBoxContainer.new()
+	bar.custom_minimum_size.y = 30.0 if tight else 40.0
 	bar.add_theme_constant_override("separation", 16)
 	root.add_child(bar)
-	var back := _button("Volver", 22)
-	back.custom_minimum_size = Vector2(150.0, 46.0)
-	back.focus_mode = Control.FOCUS_NONE
-	back.pressed.connect(go_title)
+	var back := HBoxContainer.new()
+	back.name = "Back"
+	back.add_theme_constant_override("separation", 8)
+	back.mouse_filter = Control.MOUSE_FILTER_STOP
+	back.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	back.custom_minimum_size.x = 150.0
+	var arrow := MenuIcon.new()
+	arrow.kind = MenuIcon.Kind.BACK
+	arrow.custom_minimum_size = Vector2(20.0, 20.0)
+	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	back.add_child(arrow)
+	back.add_child(_soft_label("VOLVER", 18 if tight else 20))
+	back.gui_input.connect(func(ev: InputEvent) -> void:
+		var mb := ev as InputEventMouseButton
+		if mb and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			go_title()
+	)
 	bar.add_child(back)
-	var hint := _label("Cuando todos están listos (Start / ENTER), sigue", 18, Color.WHITE)
+	var hint := _soft_label("" if count == 1 else "Cuando todos estén listos, sigue", 16)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.modulate.a = 0.9
 	bar.add_child(hint)
+	# Para que el aviso quede centrado en la pantalla.
+	var balance := Control.new()
+	balance.custom_minimum_size.x = 150.0
+	bar.add_child(balance)
+
+
+## Avisa a los paneles si el teclado ya está tomado (para el cartel de unirse).
+func _sync_cards() -> void:
+	var taken := card_of(InputSetup.KEYBOARD) != null
+	for card in cards:
+		if card.keyboard_taken != taken:
+			card.keyboard_taken = taken
+			if not card.joined():
+				card.refresh()
 
 
 ## Une el dispositivo a la primera tarjeta libre. Devuelve la tarjeta (o null).
@@ -274,6 +331,7 @@ func _join(device: int) -> PlayerCard:
 		if not card.joined():
 			card.join(device)
 			_joined[card.index] = device
+			_sync_cards()
 			return card
 	return null
 
@@ -319,12 +377,17 @@ func _players_action(device: int, action: String) -> void:
 			card.accept()
 		"start":
 			card.toggle_ready()
+		"tab_prev":
+			card.shift_tab(-1)
+		"tab_next":
+			card.shift_tab(1)
 		"export":
 			card.export_character()
 		"back":
 			if not card.back():
 				_joined.erase(card.index)
 				card.leave()
+				_sync_cards()
 
 
 # ---------------------------------------------------------------- partida
@@ -336,9 +399,11 @@ func _build_setup() -> void:
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 10)
 	root.add_child(_panel(box))
-	var first := _setup_row(box, "Bots", ["Sin bots", "1 bot", "2 bots", "3 bots"], GameSettings.bot_count,
-		func(i: int) -> void: GameSettings.bot_count = i)
-	_setup_row(box, "Dificultad", AIDifficulty.NAMES, GameSettings.bot_level,
+	_setup_box = box
+	var first := _bots_row(box)
+	var levels: Array = AIDifficulty.NAMES.duplicate()
+	levels.append(AIDifficulty.MIXED_NAME)
+	_setup_row(box, "Dificultad", levels, GameSettings.bot_level,
 		func(i: int) -> void: GameSettings.bot_level = i)
 	_setup_row(box, "Olas", _capitalized(GameSettings.WAVE_MODE_NAMES), GameSettings.wave_mode, set_wave_mode)
 	_setup_row(box, "Mapa", _capitalized(GameSettings.track_layout_names()), GameSettings.track_layout,
@@ -446,7 +511,7 @@ func _capitalized(names: Array) -> Array:
 
 
 ## Una fila de opciones en cuadrados; devuelve el primer botón.
-func _setup_row(parent: Control, title: String, names: Array, selected: int, on_pick: Callable) -> Button:
+func _setup_row(parent: Control, title: String, names: Array, selected: int, on_pick: Callable, tile_width: float = 150.0) -> Button:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	parent.add_child(row)
@@ -465,7 +530,7 @@ func _setup_row(parent: Control, title: String, names: Array, selected: int, on_
 		GameSettings.save_settings()
 	for i in names.size():
 		var b := _button(names[i], 18)
-		b.custom_minimum_size = Vector2(150.0, 54.0)
+		b.custom_minimum_size = Vector2(tile_width, 54.0)
 		_style_tile(b, i == selected)
 		var index := i
 		b.pressed.connect(func() -> void:
@@ -505,6 +570,28 @@ func set_wave_mode(mode: int) -> void:
 ## El mapa elegido en la lista (exactamente ese, no el siguiente).
 func set_track_layout(layout: int) -> void:
 	GameSettings.set_track_layout(layout)
+	# Cada mapa admite su cantidad de bots: la fila se rearma (y si había más
+	# de los que entran, quedan los que entran).
+	if _setup_box and is_instance_valid(_setup_box) and _bots_row_node and is_instance_valid(_bots_row_node):
+		var at := _bots_row_node.get_index()
+		_bots_row_node.queue_free()
+		_setup_box.remove_child(_bots_row_node)
+		_bots_row(_setup_box)
+		_setup_box.move_child(_bots_row_node, at)
+
+
+## La fila "Bots": de ninguno hasta los que admite el mapa elegido (ver
+## TrackMap.max_bots). Con muchos, los botones son más angostos.
+func _bots_row(box: Control) -> Button:
+	var most := GameSettings.max_bots_for(GameSettings.track_layout)
+	GameSettings.bot_count = mini(GameSettings.bot_count, most)
+	var names := ["Sin bots"]
+	for i in range(1, most + 1):
+		names.append("1 bot" if i == 1 else "%d bots" % i)
+	var first := _setup_row(box, "Bots", names, GameSettings.bot_count,
+		func(i: int) -> void: GameSettings.bot_count = i, 150.0 if names.size() <= 5 else 104.0)
+	_bots_row_node = first.get_parent()
+	return first
 
 
 # ---------------------------------------------------------------- flujo
@@ -588,7 +675,8 @@ func _launch(scene_path: String, config: RaceConfig, done: Signal) -> void:
 # ---------------------------------------------------------------- entrada
 
 ## Traduce un evento a (dispositivo, acción): acción = left/right/up/down,
-## accept, back, start o export. Devuelve [] si no es nada de eso.
+## accept, back, start, tab_prev / tab_next (pestañas del creador) o export.
+## Devuelve [] si no es nada de eso.
 func _read(event: InputEvent) -> Array:
 	var key := event as InputEventKey
 	if key and key.pressed:
@@ -615,6 +703,10 @@ func _read(event: InputEvent) -> Array:
 				return [InputSetup.KEYBOARD, "back"]
 			KEY_C:
 				return [InputSetup.KEYBOARD, "export"]
+			KEY_Q:
+				return [InputSetup.KEYBOARD, "tab_prev"]
+			KEY_E:
+				return [InputSetup.KEYBOARD, "tab_next"]
 		return []
 	var jb := event as InputEventJoypadButton
 	if jb and jb.pressed:
@@ -639,6 +731,10 @@ func _read(event: InputEvent) -> Array:
 						return [jb.device, "back"]
 					"start":
 						return [jb.device, "start"]
+					"lb":
+						return [jb.device, "tab_prev"]
+					"rb":
+						return [jb.device, "tab_next"]
 		return []
 	var jm := event as InputEventJoypadMotion
 	if jm and (jm.axis == JOY_AXIS_LEFT_X or jm.axis == JOY_AXIS_LEFT_Y):
@@ -746,14 +842,15 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- piezas de UI
 
-func _root_box() -> VBoxContainer:
+## La caja de la pantalla. `tight`: con márgenes finos (ver TIGHT_FROM).
+func _root_box(tight: bool = false) -> VBoxContainer:
 	var root := VBoxContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.offset_left = 20.0
-	root.offset_right = -20.0
-	root.offset_top = 10.0
-	root.offset_bottom = -12.0
-	root.add_theme_constant_override("separation", 10)
+	root.offset_left = TIGHT_MARGIN if tight else 20.0
+	root.offset_right = -TIGHT_MARGIN if tight else -20.0
+	root.offset_top = 4.0 if tight else 10.0
+	root.offset_bottom = -6.0 if tight else -12.0
+	root.add_theme_constant_override("separation", 6 if tight else 10)
 	add_child(root)
 	return root
 
@@ -806,6 +903,20 @@ func _style_tile(b: Button, selected: bool) -> void:
 	b.add_theme_color_override("font_color", Color.WHITE)
 	b.add_theme_color_override("font_focus_color", Color.WHITE)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
+
+
+## Texto blanco con una sombra suave, sin contorno (como la pausa).
+func _soft_label(text: String, font_size: int) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	l.add_theme_color_override("font_shadow_color", Color(0.03, 0.08, 0.25, 0.5))
+	l.add_theme_constant_override("shadow_offset_x", 0)
+	l.add_theme_constant_override("shadow_offset_y", maxi(2, font_size / 12))
+	l.add_theme_constant_override("shadow_outline_size", maxi(3, font_size / 6))
+	return l
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:

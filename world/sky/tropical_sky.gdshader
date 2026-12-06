@@ -27,6 +27,13 @@ uniform vec3 bolt_color : source_color = vec3(0.92, 0.95, 1.0);
 // sombra de cuarto creciente y sin halo cálido).
 uniform float stars = 0.0;
 uniform float moon = 0.0;
+// Bajo un techo de selva (ver JungleCanopyPiece): de lejos no hay horizonte,
+// solo selva que se pierde en la bruma. El cielo de abajo (hasta forest_top
+// de altura, que es lo que se ve entre los troncos) se va a forest_color; el
+// de arriba (el que se ve por los agujeros de las hojas) queda como es.
+uniform float forest = 0.0;
+uniform vec3 forest_color : source_color = vec3(0.1, 0.15, 0.1);
+uniform float forest_top = 0.7;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -171,6 +178,9 @@ void sky() {
 	// color del horizonte que la bruma del agua, así no hay costura.
 	if (y < 0.0) {
 		col = horizon_at(d.xz);
+	}
+	if (forest > 0.0) {
+		col = mix(col, forest_color, forest * (1.0 - smoothstep(forest_top * 0.3, forest_top, y)));
 	}
 
 	COLOR = col;

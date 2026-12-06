@@ -26,6 +26,9 @@ var _prev_turbo_time: float = 0.0
 var _pending_nitro: float = 0.0
 ## Ya llegó al aire fino en este salto.
 var _reached_thin_air: bool = false
+## Caída rápida: vale apretando abajo ya en el aire. Si venía con abajo
+## apretado desde antes (derrapando con S y saltó), hasta que lo suelte no.
+var _dive_armed: bool = false
 
 
 func enter(_previous: StringName) -> void:
@@ -34,6 +37,7 @@ func enter(_previous: StringName) -> void:
 	_prev_turbo_time = rider.turbo_time
 	_pending_nitro = 0.0
 	_reached_thin_air = false
+	_dive_armed = not rider.input.dive
 	rider.trick_angle = 0.0
 	# Trucos nuevos al azar para este salto.
 	rider.trick_kinds.clear()
@@ -45,6 +49,7 @@ func enter(_previous: StringName) -> void:
 
 
 func exit() -> void:
+	rider.diving = false
 	rider.end_trick_preview()
 	rider.trick_angle = 0.0
 	rider.live_spins = 0
@@ -59,6 +64,11 @@ func exit() -> void:
 func update(delta: float, input: RiderInput) -> void:
 	var stats := rider.stats
 	var release := Rider.release_tricks()
+	# Abajo: cae más rápido (para esquivar un arco o no quedar en el derrape
+	# de otro; menos tiempo en el aire, menos trucos).
+	if not input.dive:
+		_dive_armed = true
+	rider.diving = input.dive and _dive_armed and not rider.trick_preview
 	# Pop tardío: A apenas la ola lo lanzó.
 	if (
 		input.jump_pressed
@@ -136,10 +146,14 @@ func update(delta: float, input: RiderInput) -> void:
 
 	# Contador del HUD: tiempos de truco completos que ya cuentan (los largos
 	# suman más). Con SOLTAR, mientras la tabla vuelve a su lugar no sube.
+	var spins_before := rider.live_spins
 	if release:
 		rider.live_spins = rider.trick_scored + _held_units()
 	else:
 		rider.live_spins = int(floor(rider.trick_units_now() + 0.0001))
+	# Cada tiempo completo, el "cling" (el ritmo para saber cuándo soltar).
+	if rider.live_spins > spins_before:
+		rider.trick_tick.emit(rider.live_spins)
 
 	var thin := 0.0 if rider.trick_preview else _thin_air()
 	if thin > 0.0:
@@ -152,11 +166,13 @@ func update(delta: float, input: RiderInput) -> void:
 		if new_burst and not _kick_used and rider.can_trick and not _reached_thin_air:
 			_kick_used = true
 			rider.vertical_speed = maxf(rider.vertical_speed, 0.0) + stats.air_turbo_kick
-		rider.speed = move_toward(
-			rider.speed,
-			stats.max_speed * stats.turbo_speed_mult,
-			stats.acceleration * stats.turbo_accel_mult * delta
-		)
+		# Empuja hasta la velocidad del turbo (con el rebufo, multiplicada); si
+		# ya iba más rápido, no lo frena.
+		var turbo_top := stats.max_speed * stats.turbo_speed_mult * rider.slipstream_mult()
+		if rider.speed < turbo_top:
+			rider.speed = move_toward(
+				rider.speed, turbo_top, stats.acceleration * stats.turbo_accel_mult * delta
+			)
 		rider.turbo_active = true
 	_prev_turbo_time = rider.turbo_time
 
@@ -218,21 +234,28 @@ func _held_units() -> int:
 
 ## Suelta el truco: suma lo completado y la tabla vuelve a su lugar.
 ## Con LIMPIO_JUSTO corta el truco en el acto (la tabla vuelve a su lugar de
-## golpe) y, si iba por la mitad, queda desequilibrado un momento.
+## golpe). Soltar al completar un tiempo (cuando suena el "cling": un poco
+## antes o un poco después) es limpio; si no, queda desequilibrado un momento.
 func _release() -> void:
+	var stats := rider.stats
+	var sloppy := Rider.sloppy_landings()
+	if sloppy:
+		# Un poco antes de completar el tiempo: cuenta como hecho.
+		var off := rider.trick_beat_offset()
+		if off < 0.0 and off >= -stats.trick_cut_early_units:
+			rider.trick_angle -= off * TAU
+			_pending_nitro -= off * TAU / stats.trick_spin_speed * stats.trick_nitro_rate
 	rider.trick_scored += _held_units()
-	if not Rider.sloppy_landings():
+	if not sloppy:
 		rider.trick_releasing = true
 		return
-	var stats := rider.stats
 	var u := rider.trick_units_now()
-	var t := rider.trick_at(u)
 	var recover := 0.0
+	if not rider.release_is_clean():
+		recover = lerpf(stats.trick_recover_min, stats.trick_recover_max, u - floorf(u))
+	var t := rider.trick_at(u)
 	if t[0] >= 0:
 		# El truco cortado no pasó: la cuenta vuelve a su principio.
-		var into := u - float(t[1])
-		if into > stats.trick_cut_clean_units:
-			recover = lerpf(stats.trick_recover_min, stats.trick_recover_max, clampf(into, 0.0, 1.0))
 		rider.trick_units_done = t[1]
 		rider.trick_kinds.resize(t[0])
 	else:

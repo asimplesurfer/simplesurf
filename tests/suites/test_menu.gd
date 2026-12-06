@@ -14,11 +14,12 @@ func run() -> void:
 		"por defecto las olas son grandes que aparecen solas"
 	)
 	_check(
-		defaults.track_layout == TrackMap.index_of("archipelago"),
-		"por defecto el mapa es el archipiélago"
+		defaults.track_layout == TrackMap.index_of("tropical"),
+		"por defecto el mapa es Tropical"
 	)
 	_test_glyphs()
 	await _test_menu()
+	await _test_narrow_panels()
 
 
 ## Los textos del juego solo usan letras comunes (hasta Latin-1: tildes, ñ, ¡,
@@ -66,6 +67,8 @@ func _pad(device: int, button: JoyButton) -> void:
 func _test_menu() -> void:
 	print("Menú:")
 	var saved_count := GameSettings.player_count
+	var saved_characters := GameSettings.characters.duplicate()
+	var saved_own := GameSettings.own_characters.duplicate(true)
 	GameSettings.player_count = 1
 	var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
 	menu.auto_start = false
@@ -99,52 +102,144 @@ func _test_menu() -> void:
 	await _pad(7, JOY_BUTTON_A)
 	_check(menu.cards[1].device == 7, "el botón de abajo de un mando lo une a la siguiente")
 
-	# J1 (teclado) va al pelo y cambia el peinado; J2 (mando) cambia la tabla, a la vez.
+	# Primero se elige un surfista ya armado (grilla); el propio no se pierde.
 	var c1 := menu.cards[0]
 	var c2 := menu.cards[1]
-	var d1 := GameSettings.character_for(0)
-	var d2 := GameSettings.character_for(1)
-	for i in 3:
-		await _key(KEY_RIGHT)
-	_check(c1.cat_index == 3 and PlayerCard.ICONS[3][0] == "Pelo", "◀ ▶ se mueve entre los íconos (Pelo) (%d)" % c1.cat_index)
-	await _key(KEY_SPACE)
-	_check(c1.in_category, "ESPACIO entra a la categoría")
-	var hair := d1.get_option("hair")
+	_check(
+		c1.step == PlayerCard.Step.ROSTER and c1.zone == PlayerCard.Zone.GRID and c1.look == 0,
+		"al unirse ve la grilla de surfistas, parado en el suyo"
+	)
+	var own: Dictionary = GameSettings.own_character_for(0).duplicate(true)
 	await _key(KEY_RIGHT)
-	_check(d1.get_option("hair") != hair, "adentro, ▶ cambia el peinado")
-	var hair_color := d1.get_option("hair_color")
+	await _key(KEY_RIGHT)
+	_check(
+		c1.look == 2 and c1.data().to_dict() == c1.look_data(2).to_dict() and c1.data().to_dict() != own,
+		"con > se elige otro surfista de la grilla (%s)" % c1.look_name(c1.look)
+	)
+	await _key(KEY_DOWN)
+	_check(c1.look == 2 + PlayerCard.GRID_COLS, "abajo pasa a la otra fila de la grilla (%d)" % c1.look)
+	await _key(KEY_UP)
+	await _key(KEY_LEFT)
+	await _key(KEY_LEFT)
+	_check(
+		c1.look == 0 and c1.data().to_dict() == own and GameSettings.own_character_for(0) == own,
+		"y al volver, su surfista sigue como estaba"
+	)
+
+	# Varios toques en el mismo cuadro: lo elegido cambia al instante, y el
+	# panel y el surfista grande se rearman una sola vez (el surfista, en el
+	# cuadro siguiente).
+	await process_frame
+	await process_frame
+	var panels := c1.content_builds
+	var surfers := c1.avatar_builds
+	for i in 3:
+		c1.move(Vector2i(1, 0))
+	_check(c1.look == 3 and c1.data().to_dict() == c1.look_data(3).to_dict(), "lo elegido cambia en el momento")
+	_check(c1.avatar_builds == surfers, "el surfista grande no frena el toque")
+	await process_frame
+	await process_frame
+	_check(
+		c1.content_builds == panels + 1 and c1.avatar_builds == surfers + 1,
+		"tres toques seguidos rearman el panel y el surfista una sola vez (%d y %d)" % [c1.content_builds - panels, c1.avatar_builds - surfers]
+	)
+	_check(c1._avatar.data.to_dict() == c1.look_data(3).to_dict(), "y el surfista grande queda con lo último elegido")
+	for i in 3:
+		c1.move(Vector2i(-1, 0))
+	await process_frame
+	await process_frame
+	_check(c1.look == 0 and c1.data().to_dict() == own, "de vuelta en el suyo")
+
+	# ESPACIO baja a ¡LISTO!; al lado está PERSONALIZAR, que abre el creador.
+	await _key(KEY_SPACE)
+	_check(c1.zone == PlayerCard.Zone.BUTTONS and c1.button == 1, "ESPACIO en la grilla va al botón ¡LISTO!")
+	await _key(KEY_LEFT)
+	await _key(KEY_SPACE)
+	_check(
+		c1.step == PlayerCard.Step.EDIT and c1.zone == PlayerCard.Zone.ROWS and c1.row == 0,
+		"PERSONALIZAR abre el creador en la primera fila"
+	)
+	var empty: Array[String] = []
+	for i in PlayerCard.TABS.size():
+		if c1.tab_rows().is_empty():
+			empty.append(PlayerCard.TABS[c1.tab][0])
+		for r in c1.tab_rows():
+			if r[1] != "slider" and not CharacterData.FIELDS.has(r[2]):
+				empty.append("%s: %s" % [PlayerCard.TABS[c1.tab][0], r[2]])
+		await _key(KEY_E)
+	_check(empty.is_empty() and c1.tab == 0, "E recorre las pestañas y todas tienen sus filas %s" % str(empty))
+
+	# J1 (teclado) va al pelo y cambia el peinado; J2 (mando) cambia la tabla, a la vez.
+	await _key(KEY_E)
+	await _key(KEY_E)
+	_check(PlayerCard.TABS[c1.tab][0] == "Pelo" and c1.row == 0, "con E se llega a la pestaña Pelo (%d)" % c1.tab)
+	var hair := c1.data().get_option("hair")
+	await _key(KEY_RIGHT)
+	_check(c1.data().get_option("hair") != hair, "en la fila, > cambia el peinado")
+	_check(
+		c1.look == 0 and GameSettings.own_character_for(0) == c1.data().to_dict(),
+		"lo que se cambia queda guardado como su surfista"
+	)
+	var hair_color := c1.data().get_option("hair_color")
 	await _key(KEY_DOWN)
 	await _key(KEY_RIGHT)
-	_check(c1.row == 1 and d1.get_option("hair_color") != hair_color, "▼ pasa a la fila del color y ▶ lo cambia")
+	_check(c1.row == 1 and c1.data().get_option("hair_color") != hair_color, "abajo pasa a la fila del color y > lo cambia")
 	await _wait(0.6)
 	_check(c1.zoom() > 0.9, "en el pelo, la cámara de la tarjeta se acerca a la cara")
 	await _key(KEY_ESCAPE)
-	_check(not c1.in_category and c1.joined(), "ESC vuelve a los íconos")
-	var board1 := d1.get_option("board")
-	for i in 7:
-		await _pad(7, JOY_BUTTON_DPAD_RIGHT)
+	_check(c1.step == PlayerCard.Step.ROSTER and c1.joined(), "ESC vuelve a los surfistas")
+	var board1 := c1.data().get_option("board")
 	await _pad(7, JOY_BUTTON_A)
-	var board := d2.get_option("board")
+	await _pad(7, JOY_BUTTON_DPAD_LEFT)
+	await _pad(7, JOY_BUTTON_A)
+	await _pad(7, JOY_BUTTON_LEFT_SHOULDER)
+	_check(
+		c2.step == PlayerCard.Step.EDIT and PlayerCard.TABS[c2.tab][0] == "Tabla",
+		"con el mando: A, PERSONALIZAR y LB llega a la pestaña Tabla (%d)" % c2.tab
+	)
+	var board := c2.data().get_option("board")
 	await _pad(7, JOY_BUTTON_DPAD_RIGHT)
-	_check(c2.cat_index == 7 and d2.get_option("board") != board, "el mando de J2 cambia su tabla al mismo tiempo")
-	_check(d1.get_option("board") == board1 and c1.cat_index == 3, "sin tocar la de J1")
+	_check(c2.data().get_option("board") != board, "el mando de J2 cambia su tabla al mismo tiempo")
+	_check(
+		c1.data().get_option("board") == board1 and c1.step == PlayerCard.Step.ROSTER,
+		"sin tocar la de J1"
+	)
 	# Cuerpo: barras.
-	await _key(KEY_LEFT)  # J1 está afuera: mueve entre íconos (Pelo -> Piel)
-	_check(c1.cat_index == 2, "J1 sigue en sus íconos")
-	c1.cat_index = 1
 	await _key(KEY_SPACE)
-	var w := d1.weight
+	await _key(KEY_LEFT)
+	await _key(KEY_SPACE)
+	_check(c1.step == PlayerCard.Step.EDIT and PlayerCard.TABS[c1.tab][0] == "Pelo", "el creador recuerda la pestaña")
+	await _key(KEY_Q)
+	await _key(KEY_Q)
+	await _key(KEY_DOWN)
+	var slider: Array = c1.tab_rows()[c1.row]
+	_check(PlayerCard.TABS[c1.tab][0] == "Cuerpo" and slider[1] == "slider", "Q vuelve a Cuerpo, que tiene una barra (%s)" % slider[0])
+	var w := c1.data().weight
 	await _key(KEY_RIGHT if w < 1.0 else KEY_LEFT)
-	_check(not is_equal_approx(d1.weight, w), "la barra de cuerpo se mueve con < >")
-	await _key(KEY_ESCAPE)
-	var before := d1.to_dict()
+	_check(not is_equal_approx(c1.data().weight, w), "la barra de cuerpo se mueve con < >")
+	await _key(KEY_UP)
+	await _key(KEY_UP)
+	_check(c1.zone == PlayerCard.Zone.TABS, "desde la primera fila, arriba sube a las pestañas")
+	await _key(KEY_RIGHT)
+	await _key(KEY_DOWN)
+	_check(
+		PlayerCard.TABS[c1.tab][0] == "Cara" and c1.zone == PlayerCard.Zone.ROWS and c1.row == 0,
+		"ahí < > cambia de pestaña y abajo entra a sus filas"
+	)
+	var before := c1.data().to_dict()
 	await _key(KEY_R)
-	_check(d1.to_dict() == before, "ya no hay botón de personaje al azar (R no cambia nada)")
+	_check(c1.data().to_dict() == before, "ya no hay botón de personaje al azar (R no cambia nada)")
 
 	# Listos: cuando todos están listos, sigue.
 	await _key(KEY_ENTER)
 	_check(c1.is_ready and menu.screen == "players", "ENTER: J1 listo (falta J2)")
+	await _key(KEY_LEFT)
+	_check(c1.data().to_dict() == before, "estando listo no se cambia nada")
+	await _key(KEY_ESCAPE)
+	_check(not c1.is_ready and c1.joined(), "ESC lo saca de listo (sin desunirlo)")
+	await _key(KEY_ENTER)
 	await _pad(7, JOY_BUTTON_B)
+	_check(c2.step == PlayerCard.Step.ROSTER and c2.joined(), "B en el creador vuelve a los surfistas")
 	await _pad(7, JOY_BUTTON_START)
 	_check(menu.screen == "setup", "con todos listos pasa a armar la partida")
 	_check(
@@ -171,3 +266,70 @@ func _test_menu() -> void:
 	await process_frame
 	InputSetup.clear_assignments()
 	GameSettings.player_count = saved_count
+	GameSettings.characters = saved_characters
+	GameSettings.own_characters = saved_own
+
+
+## Con 3 y 4 jugadores los paneles son angostos y todo va más grande: nada se
+## puede salir del ancho del panel, y las opciones se ven de a tres.
+func _test_narrow_panels() -> void:
+	print("Paneles angostos:")
+	var saved_count := GameSettings.player_count
+	var saved_characters := GameSettings.characters.duplicate()
+	var saved_own := GameSettings.own_characters.duplicate(true)
+	for count: int in [2, 3, 4]:
+		GameSettings.player_count = count
+		var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
+		menu.auto_start = false
+		root.add_child(menu)
+		await process_frame
+		menu.go_players()
+		await process_frame
+		menu._players_action(InputSetup.KEYBOARD, "accept")
+		await process_frame
+		await process_frame
+		var c := menu.cards[0]
+		var total := c.width * count + float(menu.cards[1].position.x - c.position.x - c.width) * (count - 1)
+		_check(c.joined() and total <= 1280.0, "con %d jugadores los paneles entran en la pantalla (%.0f de 1280)" % [count, total])
+		# Lo más ancho de cada cosa que puede mostrar el panel.
+		var widest := c._content.get_combined_minimum_size().x
+		var where := "grilla"
+		c.accept()
+		c.refresh_now()
+		widest = maxf(widest, c._content.get_combined_minimum_size().x)
+		c.back()
+		c.open_editor()
+		for t in PlayerCard.TABS.size():
+			c.tab = t
+			for zone: int in [PlayerCard.Zone.TABS, PlayerCard.Zone.BUTTONS]:
+				c.zone = zone as PlayerCard.Zone
+				c.refresh_now()
+				var w := c._content.get_combined_minimum_size().x
+				if w > widest:
+					widest = w
+					where = String(PlayerCard.TABS[t][0])
+			c.zone = PlayerCard.Zone.ROWS
+			for r in c.tab_rows().size():
+				c.row = r
+				c.refresh_now()
+				var w := c._content.get_combined_minimum_size().x
+				if w > widest:
+					widest = w
+					where = "%s, fila %d" % [PlayerCard.TABS[t][0], r]
+		_check(widest <= c._cw + 0.5, "y nada se sale del ancho del panel (%.0f de %.0f, en %s)" % [widest, c._cw, where])
+		# Las fotos del peinado: cinco con lugar, tres (más grandes) sin lugar.
+		c.tab = 2
+		c.row = 0
+		c.refresh_now()
+		var photos := c._scroll.find_children("*", "TextureRect", true, false).size()
+		if count == 2:
+			_check(c.wide and photos == 5, "con 2 jugadores el peinado muestra cinco fotos (%d)" % photos)
+		else:
+			_check(not c.wide and photos == 3, "con %d jugadores el peinado muestra tres fotos (%d)" % [count, photos])
+			_check(c._strip_tile() > 64.0 and c._u > 1.0, "y más grandes que con 2 (%.0f)" % c._strip_tile())
+		menu.queue_free()
+		await process_frame
+		InputSetup.clear_assignments()
+	GameSettings.player_count = saved_count
+	GameSettings.characters = saved_characters
+	GameSettings.own_characters = saved_own

@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
-## Mapas: los archivos de mapas y piezas, archipiélago y El Atolón (con tormenta).
+## Mapas: los archivos de mapas y piezas, y los mapas de prueba de tests/maps/
+## (archipiélago, la cueva y El Atolón con tormenta), que ya no están en el juego.
 
 
 func run() -> void:
@@ -8,6 +9,8 @@ func run() -> void:
 	_test_editor_catalog()
 	_test_bezier()
 	_test_start_straight()
+	_test_start_grid()
+	_test_land_region()
 	_test_edges_on_border()
 	_test_edges_never_stick()
 	_test_water_palette()
@@ -15,8 +18,17 @@ func run() -> void:
 	await _test_cave_map()
 	await _test_tropical_island()
 	await _test_tropical_buoys_stuck()
+	await _test_bump_never_crosses_buoys()
 	await _test_jungle_bank()
+	await _test_jungle_ring()
+	await _test_jungle_canopy()
+	await _test_no_land_on_track()
+	await _test_waves_narrow_river()
 	await _test_night()
+	await _test_ring_looks()
+	await _test_ring_designs_fit()
+	await _test_placed_rings()
+	await _test_calm_zone()
 	await _test_archipelago()
 	await _test_atoll()
 
@@ -25,11 +37,13 @@ func _test_map_files() -> void:
 	print("Archivos de mapas:")
 	var maps := TrackMap.all()
 	_check(maps.size() >= 3, "se leen los mapas de la carpeta (%d)" % maps.size())
+	var listed := PackedStringArray()
+	for m in maps:
+		listed.append(m.id)
 	_check(
-		maps[TrackMap.index_of("classic")].id == "classic"
-		and maps[TrackMap.index_of("archipelago")].id == "archipelago"
-		and maps[TrackMap.index_of("atoll")].id == "atoll",
-		"los primeros mapas conservan su número (récords y configuración guardada)"
+		listed.has("classic") and listed.has("tropical") and listed.has("amazonas") and listed.has("ocho")
+		and not listed.has("archipelago") and not listed.has("atoll") and not listed.has("cave"),
+		"en el juego están Anillo, Tropical, Amazonas y Ocho (%s)" % ", ".join(listed)
 	)
 	var orders := {}
 	var ids := {}
@@ -46,11 +60,11 @@ func _test_map_files() -> void:
 	_check(orders.size() == maps.size() and ids.size() == maps.size(), "cada mapa tiene su número y su nombre propios")
 	_check(GameSettings.track_layout_names().size() == maps.size(), "el menú muestra todos los mapas")
 	# Ida y vuelta: leer y volver a escribir un mapa da lo mismo.
-	var atoll := maps[TrackMap.index_of("atoll")]
-	var again := TrackMap.from_dict(JSON.parse_string(JSON.stringify(atoll.to_dict())))
+	var tropical := maps[TrackMap.index_of("tropical")]
+	var again := TrackMap.from_dict(JSON.parse_string(JSON.stringify(tropical.to_dict())))
 	_check(
-		again.path == atoll.path and again.pieces == atoll.pieces
-		and again.laps == atoll.laps,
+		again.path == tropical.path and again.pieces == tropical.pieces
+		and again.laps == tropical.laps,
 		"un mapa se puede exportar y volver a leer igual"
 	)
 
@@ -60,7 +74,7 @@ func _test_map_files() -> void:
 ## avanzando. (En el Tropical, del lado de afuera de un quiebre del camino, el
 ## borde lo devolvía cada cuadro al mismo punto y quedaba quieto con turbo.)
 func _test_edges_never_stick() -> void:
-	print("Corcheras que no traban:")
+	print("Corcheras que no traban ni se atraviesan:")
 	const STEP := 0.3  # m por cuadro (18 m/s a 60 cuadros por segundo)
 	const STUCK_STEPS := 12  # 0,2 s sin avanzar
 	for m in TrackMap.all():
@@ -68,36 +82,44 @@ func _test_edges_never_stick() -> void:
 		var limit: float = m.half_width - Course.EDGE_MARGIN
 		var worst := 0
 		var where := Vector2.ZERO
+		var widest := 0.0
+		var widest_at := Vector2.ZERO
 		for route in t.route_count():
 			for side in [-1.0, 1.0]:
-				var a0 := 0.0
-				if route > 0:
-					var b = (t as PathTrack).branches[route - 1]
-					a0 = (b.s_from + 2.0) / t.length() * TAU
-				var p := t.position_on(route, a0, side * (limit - 0.3))
-				var run := 0
-				var n := int(t.length() / STEP)
-				for i in n:
-					var loc := t.locate_route(p)
-					var r := int(loc.z)
-					var tan := t.tangent_on(r, loc.x)
-					var out := t.position_on(r, loc.x, side) - t.position_on(r, loc.x, 0.0)
-					# A fondo, un poco torcido hacia la corchera.
-					var dir := (Vector2(tan.x, tan.z).normalized() + Vector2(out.x, out.z).normalized() * 0.15).normalized()
-					var before := Vector2(p.x, p.z)
-					p += Vector3(dir.x, 0.0, dir.y) * STEP
-					loc = t.locate_route(p)
-					if absf(loc.y) > limit:
-						p = Course.edge_clamp(t, p, loc, limit)
-					var moved := (Vector2(p.x, p.z) - before).dot(Vector2(tan.x, tan.z).normalized())
-					run = run + 1 if moved < STEP * 0.25 else 0
-					if run > worst:
-						worst = run
-						where = Vector2(p.x, p.z)
-					# Un ramal que vuelve a la principal termina su recorrido ahí.
-					if route > 0 and int(t.locate_route(p).z) != route and i > 20:
-						break
+				# Torcido apenas hacia la corchera, y a 45 grados contra ella.
+				for push in [0.15, 1.0]:
+					var a0 := 0.0
+					if route > 0:
+						var b = (t as PathTrack).branches[route - 1]
+						a0 = (b.s_from + 2.0) / t.length() * TAU
+					var p := t.position_on(route, a0, side * (limit - 0.3))
+					var run := 0
+					var n := int(t.length() / STEP)
+					for i in n:
+						var loc := t.locate_route(p)
+						var r := int(loc.z)
+						var tan := t.tangent_on(r, loc.x)
+						var out := t.position_on(r, loc.x, side) - t.position_on(r, loc.x, 0.0)
+						var dir: Vector2 = (Vector2(tan.x, tan.z).normalized() + Vector2(out.x, out.z).normalized() * float(push)).normalized()
+						var before := Vector2(p.x, p.z)
+						p += Vector3(dir.x, 0.0, dir.y) * STEP
+						loc = t.locate_route(p)
+						if absf(loc.y) > limit:
+							p = Course.edge_clamp(t, p, loc, limit)
+						var lat := absf(t.locate_route(p).y)
+						if lat > widest:
+							widest = lat
+							widest_at = Vector2(p.x, p.z)
+						var moved := (Vector2(p.x, p.z) - before).dot(Vector2(tan.x, tan.z).normalized())
+						run = run + 1 if moved < STEP * 0.25 else 0
+						if run > worst:
+							worst = run
+							where = Vector2(p.x, p.z)
+						# Un ramal que vuelve a la principal termina su recorrido ahí.
+						if route > 0 and int(t.locate_route(p).z) != route and i > 20:
+							break
 		_check(worst < STUCK_STEPS, "%s: contra las boyas nunca queda quieto (peor: %d cuadros en %s)" % [m.name, worst, where])
+		_check(widest <= limit + 0.25, "%s: nunca atraviesa las boyas, de ningún lado (máx %.2f m de %.1f, en %s)" % [m.name, widest, m.half_width, widest_at])
 
 
 ## Boyas y corcheras: todas en el borde real de la pista. En las curvas
@@ -165,7 +187,7 @@ func _test_water_palette() -> void:
 	var bad := PackedStringArray()
 	TrackMap.from_dict({"id": "x", "water": "lago"}, bad)
 	_check(not bad.is_empty(), "un agua desconocida da error")
-	_check(TrackMap.for_layout(TrackMap.index_of("atoll")).water == WaterPalette.SEA, "los mapas de siempre son de mar")
+	_check(TrackMap.for_layout(TrackMap.index_of("tropical")).water == WaterPalette.SEA, "los mapas de siempre son de mar")
 
 
 func _test_pieces() -> void:
@@ -244,11 +266,120 @@ func _test_start_straight() -> void:
 	_check(d.get("start", {}).get("bend") == 8.0, "el mapa guarda la recta de la meta")
 
 
+## La fila de largada entra entre las corcheras: en una pista angosta (el
+## Amazonas mide 24 m) se larga más juntos o en filas. Antes era siempre igual
+## de ancha y los de las puntas largaban afuera.
+func _test_start_grid() -> void:
+	print("Fila de largada:")
+	var inside := true
+	var apart := true
+	for half_width in [12.0, 14.0, 20.0, 30.0]:
+		for n in range(1, 8):
+			var slots: Array[Vector2] = []
+			for i in n:
+				var s := RaceManager.grid_slot(i, n, half_width, 1000.0)
+				slots.append(Vector2(s.x / TAU * 1000.0, s.y))
+				if absf(s.y) > half_width - RaceManager.GRID_EDGE + 0.01 or s.x > RaceManager.START_ANGLE + 0.0001:
+					inside = false
+			for a in n:
+				for b in range(a + 1, n):
+					if slots[a].distance_to(slots[b]) < RaceManager.GRID_MIN_SPACING - 0.01:
+						apart = false
+	_check(inside, "con cualquier cantidad de corredores, todos largan entre las corcheras y detrás de la meta")
+	_check(apart, "y separados (al menos %.0f m)" % RaceManager.GRID_MIN_SPACING)
+	var wide := RaceManager.grid_slot(0, 4, 20.0, 1000.0)
+	_check(is_equal_approx(wide.x, RaceManager.START_ANGLE) and is_equal_approx(wide.y, -1.5 * RaceManager.GRID_SPACING),
+		"en una pista ancha la fila es la de siempre")
+	var rows := {}
+	for i in 7:
+		rows[RaceManager.grid_slot(i, 7, 12.0, 1000.0).x] = true
+	_check(rows.size() == 2, "en una pista angosta, muchos corredores largan en dos filas")
+
+
+## Tierra con agujeros (LandRegion): un anillo dibujado de un solo trazo (el
+## borde de adentro, un salto afuera y el de afuera al revés) es tierra con un
+## agujero; triangularlo no tapa el agujero.
+func _test_land_region() -> void:
+	print("Tierra que rodea agua:")
+	var square := PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10)])
+	var plain := LandRegion.from_polygon(square)
+	_check(plain.size() == 1 and plain[0].size() == 1 and plain[0][0] == square, "una figura simple queda tal cual")
+	var crossed := LandRegion.from_polygon(BezierShape.parse(_ring_shape(Rect2(-50, -30, 100, 60), 20.0, true)).polygon(4.0))
+	_check(crossed.size() == 1 and crossed[0].size() == 2, "un anillo cuyo salto se cruza también")
+	var ring := BezierShape.parse(_ring_shape(Rect2(-50, -30, 100, 60), 20.0)).polygon(4.0)
+	var regions := LandRegion.from_polygon(ring)
+	_check(regions.size() == 1 and regions[0].size() == 2, "un anillo de un trazo es una zona con un agujero")
+	if regions.size() != 1 or regions[0].size() != 2:
+		return
+	var region: Array[PackedVector2Array] = regions[0]
+	_check(not LandRegion.has_point(region, Vector2(0, 0)) and LandRegion.has_point(region, Vector2(0, -40))
+		and LandRegion.has_point(region, Vector2(60, 0)) and not LandRegion.has_point(region, Vector2(100, 0)),
+		"el agujero es agua y el anillo es tierra")
+	var land := 0.0
+	for r in region:
+		land += LandRegion.area(r)
+	var tris := LandRegion.triangulate(region)
+	var covered := 0.0
+	var in_hole := false
+	for i in range(0, tris.size(), 3):
+		covered += absf((tris[i + 1] - tris[i]).cross(tris[i + 2] - tris[i])) * 0.5
+		if Geometry2D.is_point_in_polygon((tris[i] + tris[i + 1] + tris[i + 2]) / 3.0, region[1]):
+			in_hole = true
+	_check(absf(covered - land) < 1.0 and not in_hole,
+		"los triángulos cubren el anillo y no el agujero (%.0f de %.0f m²)" % [covered, land])
+	var grown := LandRegion.offset(region, 3.0)
+	_check(grown.size() == 1 and LandRegion.has_point(grown[0], Vector2(0, -28)) and not LandRegion.has_point(grown[0], Vector2(0, -26)),
+		"agrandar el anillo achica el agujero")
+
+
+## Un anillo de un solo trazo alrededor de `inner`, de `width` metros, como se
+## dibuja en el editor: el borde de adentro, un salto afuera, el de afuera al
+## revés y de vuelta por el mismo salto. `crossed`: el salto de ida y el de
+## vuelta no coinciden y se cruzan apenas (como la orilla del Amazonas).
+func _ring_shape(inner: Rect2, width: float, crossed: bool = false) -> Array:
+	var a := inner.position
+	var b := inner.end
+	var shape: Array = [[a.x, a.y], [b.x, a.y], [b.x, b.y], [a.x, b.y]]
+	if crossed:
+		shape.append_array([[a.x - 0.1, a.y + 0.1], [a.x - width + 6.0, a.y - width], [a.x - width, a.y - width + 4.0]])
+	else:
+		shape.append_array([[a.x, a.y], [a.x - width, a.y - width]])
+	shape.append_array([[a.x - width, b.y + width], [b.x + width, b.y + width], [b.x + width, a.y - width]])
+	shape.append([a.x - width + 3.0, a.y - width] if crossed else [a.x - width, a.y - width])
+	var out: Array = []
+	for p in shape:
+		out.append({"p": p, "in": [0, 0], "out": [0, 0]})
+	return out
+
+
+## Un círculo de radio r (como figura de una pieza, con esquinas).
+func _circle_shape(r: float, n: int = 48) -> Array:
+	var out: Array = []
+	for i in n:
+		var a := TAU * i / n
+		out.append({"p": [cos(a) * r, sin(a) * r], "in": [0, 0], "out": [0, 0]})
+	return out
+
+
+## Tierra alrededor de un círculo de agua de radio r, de `width` m de ancho (un
+## solo trazo: el círculo, un salto afuera y el borde de afuera al revés).
+func _circle_ring_shape(r: float, width: float, n: int = 48) -> Array:
+	var shape: Array = []
+	for i in n + 1:
+		var a := deg_to_rad(225.0) + TAU * i / n
+		shape.append([cos(a) * r, sin(a) * r])
+	var e := r + width
+	shape.append_array([[-e, -e], [-e, e], [e, e], [e, -e], [-e, -e]])
+	var out: Array = []
+	for q in shape:
+		out.append({"p": q, "in": [0, 0], "out": [0, 0]})
+	return out
+
+
 ## El archipiélago con una cueva dibujada sobre la pista y una roca de paisaje.
 func _test_cave() -> void:
 	print("Cueva y roca dibujadas:")
-	GameSettings.track_layout = TrackMap.index_of("archipelago")
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/archipelago.json"))
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_MAPS + "archipelago.json"))
 	d.pieces = [
 		{"type": "rock_formation", "shape": [[55, -125], [100, -140], [145, -95], [138, -50], [105, -52], [85, -85], [50, -92]],
 			"ceiling": 9.0, "skylights": [[118, -88]]},
@@ -306,13 +437,10 @@ func _test_cave() -> void:
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
-## El mapa La cueva: se entra a la cueva, se sale por detrás de la cascada y
-## los bots dan la vuelta.
+## El mapa de prueba La cueva (tests/maps): se entra a la cueva, se sale por
+## detrás de la cascada.
 func _test_cave_map() -> void:
-	print("Mapa la cueva:")
-	var idx := TrackMap.index_of("cave")
-	_check(idx >= 0, "el mapa de la cueva está en la lista")
-	GameSettings.track_layout = idx
+	print("Mapa de prueba la cueva:")
 	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
 	var config := RaceConfig.new()
 	config.laps = 1
@@ -325,7 +453,7 @@ func _test_cave_map() -> void:
 		slot.character = CharacterData.random(rng)
 		slot.difficulty = AIDifficulty.preset(level)
 		config.slots.append(slot)
-	var m: Node = load("res://main.tscn").instantiate()
+	var m := _main_on("cave")
 	var race := m.get_node("RaceManager") as RaceManager
 	race.config = config
 	race.catchup_enabled = false
@@ -364,18 +492,6 @@ func _test_cave_map() -> void:
 		r.position = Vector3(q.x, r.position.y, q.y)
 		await process_frame
 	_check(wet[0], "atravesar la cascada moja (como una ola que rompe)")
-	# Los bots dan la vuelta (pasando por la cueva).
-	var finished := false
-	for i in int(200.0 * FPS):
-		if race.state == RaceManager.State.FINISHED:
-			finished = true
-			break
-		await process_frame
-	var all_done := true
-	for rr in race.racers:
-		if not race.finished(rr):
-			all_done = false
-	_check(finished or all_done, "los bots completan la vuelta de la cueva")
 	m.queue_free()
 	await process_frame
 	GameSettings.track_layout = TrackMap.index_of("classic")
@@ -391,8 +507,7 @@ func _test_night() -> void:
 	print("De noche:")
 	var saved := GameSettings.time_of_day
 	GameSettings.time_of_day = GameSettings.TimeOfDay.NIGHT
-	GameSettings.track_layout = TrackMap.index_of("archipelago")
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/archipelago.json"))
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_MAPS + "archipelago.json"))
 	d.pieces = [
 		{"type": "tropical_island", "shape": ISLAND_SHAPE, "crowd": 1},
 		{"type": "island_split", "path": [[170, -20], [290, -20]], "width": 14},
@@ -428,12 +543,340 @@ func _test_night() -> void:
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
+## Aros de nitro puestos a mano en el mapa (pieza nitro_ring): salen justo
+## donde dice el mapa, mirando hacia donde va la carrera (también en un camino
+## alternativo) y con su diseño. Los que se reparten al azar (ring_count) se
+## suman aparte y no cambian por tener aros puestos; las rocas los esquivan.
+func _test_placed_rings() -> void:
+	print("Aros de nitro puestos en el mapa:")
+	var d := {
+		"id": "test_rings", "name": "prueba", "order": 98, "laps": 1, "half_width": 16,
+		"start": {"x": 0, "z": 0, "angle": 0},
+		"path": [[250, -20], [320, -150], [250, -300], [0, -330], [-180, -250], [-200, -80]],
+		"branches": [{"from": 1, "to": 3, "path": [[440, -300], [220, -460]]}],
+		"ring_count": 0, "rock_count": 6, "pieces": [],
+	}
+	var track := TrackMap.from_dict(d.duplicate(true)).make_track() as PathTrack
+	var b: PathTrack.Branch = track.branches[0]
+	var spots := [track.position_at(1.2, 5.0), track.position_at(-2.0, -8.0), track.branch_position(b, b.length * 0.5, 3.0)]
+	var looks := ["", "arco3", "delfines1"]
+	for i in spots.size():
+		var piece := {"type": "nitro_ring", "x": spots[i].x, "z": spots[i].z}
+		if looks[i] != "":
+			piece["look"] = looks[i]
+		(d.pieces as Array).append(piece)
+	var errors := PackedStringArray()
+	var m := TrackMap.from_dict(d.duplicate(true), errors)
+	_check(errors.is_empty(), "el mapa con aros puestos se lee sin errores %s" % str(errors))
+	var again := TrackMap.from_dict(JSON.parse_string(JSON.stringify(m.to_dict())))
+	_check(again.pieces.size() == 3 and again.pieces[1].get("look") == "arco3", "los aros se guardan y se vuelven a leer igual")
+	var course := _course_for(m)
+	await process_frame
+	_check(course.rings.size() == 3, "sin aros al azar, solo los puestos (%d)" % course.rings.size())
+	var placed_ok := true
+	var facing_ok := true
+	var looks_ok := true
+	for i in mini(course.rings.size(), 3):
+		var r := course.rings[i]
+		placed_ok = placed_ok and Vector2(r.position.x - spots[i].x, r.position.z - spots[i].z).length() < 0.01
+		var loc := course.track.locate_route(r.position)
+		facing_ok = facing_ok and (-r.global_transform.basis.z).dot(course.track.tangent_on(int(loc.z), loc.x)) > 0.99
+		# Elegido: ese, aunque no entre (no se corrige). Sin elegir: automático,
+		# uno del reparto que entra ahí.
+		if looks[i] != "":
+			looks_ok = looks_ok and r.look_id == looks[i] and r.look != null
+		else:
+			looks_ok = looks_ok and r.look != null and RingLook.NAMES.has(r.look_id) \
+				and absf(loc.y) + RingLook.HALF_WIDTH[r.look_id] <= course.half_width + CourseObstacles.SIDE_ROOM
+	_check(placed_ok, "cada aro sale justo donde dice el mapa")
+	_check(facing_ok, "y mira hacia donde va la carrera (también en el camino alternativo)")
+	_check(looks_ok, "con el diseño elegido (o uno automático que entra ahí: %s)" % course.rings[0].look_id)
+	# Agarrar un aro con arco y pausar enseguida: las gotas y los pétalos que
+	# saltan se frenan con la pausa y se borran cuando terminan, después. (Los
+	# borraba un temporizador que sigue andando en pausa: quedaban anotados ya
+	# borrados, el arco usaba un nodo borrado en cada cuadro y en el navegador
+	# se trababa todo el juego.)
+	var arch_look := course.rings[1].look
+	arch_look.collected()
+	var bursts := arch_look._dispose.size()
+	root.get_tree().paused = true
+	for i in 150:
+		await process_frame
+	var kept := true
+	for q in arch_look._awake.keys():
+		kept = kept and is_instance_valid(q)
+	_check(bursts >= 2 and kept and arch_look._dispose.size() == bursts,
+		"en pausa, lo que salta al agarrar un aro con arco espera (no se borra a medias; %d)" % bursts)
+	root.get_tree().paused = false
+	for i in 150:
+		await process_frame
+	var valid := true
+	for q in arch_look._awake.keys():
+		valid = valid and is_instance_valid(q)
+	_check(arch_look._dispose.is_empty() and valid, "al seguir, termina y se borra (sin quedar nada borrado anotado)")
+	course.queue_free()
+	# Con aros al azar: se suman, y los del azar y las rocas quedan donde estaban.
+	var with_random: Dictionary = d.duplicate(true)
+	with_random.ring_count = 5
+	var only_random: Dictionary = with_random.duplicate(true)
+	only_random.pieces = []
+	var c1 := _course_for(TrackMap.from_dict(with_random))
+	var c2 := _course_for(TrackMap.from_dict(only_random))
+	await process_frame
+	# (5 en la pista y algunos más en el camino alternativo, según su largo.)
+	var same := c2.rings.size() > 5 and c1.rings.size() == c2.rings.size() + 3
+	for i in mini(c2.rings.size(), maxi(c1.rings.size() - 3, 0)):
+		same = same and c1.rings[i + 3].position.is_equal_approx(c2.rings[i].position) \
+			and c1.rings[i + 3].look_id == c2.rings[i].look_id
+	_check(same, "los del azar se suman (%d) y no cambian (lugar ni diseño) por tener aros puestos" % c1.rings.size())
+	var apart := true
+	for rock in c1.rocks:
+		for r in c1.rings:
+			apart = apart and Vector2(rock.position.x - r.position.x, rock.position.z - r.position.z).length() >= 10.0
+	_check(apart and c1.rocks.size() == c2.rocks.size(), "las rocas no caen encima de ningún aro (%d rocas)" % c1.rocks.size())
+	c1.queue_free()
+	c2.queue_free()
+	# El validador avisa si uno queda fuera de la pista; un diseño mal escrito es error.
+	var outside := MapPiece.create({"type": "nitro_ring", "x": 600.0, "z": 600.0})
+	var inside := MapPiece.create(d.pieces[0])
+	_check(outside.check(track, 16.0) != "" and inside.check(track, 16.0) == "", "un aro fuera de la pista es un error del mapa")
+	errors = PackedStringArray()
+	MapPiece.create({"type": "nitro_ring", "x": 0.0, "z": 0.0, "look": "arco9"}, errors)
+	_check(not errors.is_empty(), "un diseño que no existe es un error del mapa")
+	# En el editor, cada diseño con un nombre que dice qué es (no "Arco 3").
+	var named := true
+	for id in RingLook.NAMES:
+		named = named and RingLook.DESCRIPTIONS.has(id) and not str(RingLook.DESCRIPTIONS[id]).right(1).is_valid_int()
+	var entry: Dictionary = MapPiece.create({"type": "nitro_ring", "x": 0.0, "z": 0.0}).editor_entry()
+	var options: Array = entry.params[0][4]
+	_check(named and options.size() == RingLook.NAMES.size() + 1 and str(options[3][1]).begins_with(RingLook.DESCRIPTIONS[options[3][0]]),
+		"en el editor cada diseño tiene un nombre que dice qué es (%s)" % options[3][1])
+	await process_frame
+
+
+## Una pista suelta (sin carrera) con el mapa `m`.
+func _course_for(m: TrackMap) -> Course:
+	var course := Course.new()
+	course.map = m
+	course.time_of_day = GameSettings.TimeOfDay.DAY
+	course.weather = GameSettings.Weather.SUNNY
+	root.add_child(course)
+	return course
+
+
+## Los diseños de los círculos de nitro (delfines y arcos; acá en Tropical de
+## día), todos, cada uno con su cartel; hacen lo mismo que el aro. Los arcos se
+## chocan: por el centro se pasa, cualquier otra parte tira de la tabla y deja
+## al surfista pasando el arco. A otra hora, también.
+func _test_ring_looks() -> void:
+	print("Diseños de los círculos (Tropical de día):")
+	var saved := GameSettings.time_of_day
+	GameSettings.time_of_day = GameSettings.TimeOfDay.DAY
+	GameSettings.track_layout = TrackMap.index_of("tropical")
+	var m: Node = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var ids := {}
+	var labeled := true
+	var arches_still := true
+	var no_outline := true
+	for ring in course.rings:
+		if ring.look:
+			ids[ring.look_id] = true
+			labeled = labeled and ring.look.get_node_or_null("Label") != null
+			if ring.look is RingArchLook:
+				arches_still = arches_still and ring.look.top_level
+			for mi in ring.look.find_children("*", "MeshInstance3D", true, false):
+				var mesh := (mi as MeshInstance3D).mesh
+				for k in mesh.get_surface_count() if mesh else 0:
+					var mat := mesh.surface_get_material(k)
+					if mat and mat.next_pass:
+						no_outline = false
+	_check(ids.size() == RingLook.NAMES.size() and course.rings.size() >= ids.size(),
+		"están todos los diseños (%d de %d) en los %d círculos" % [ids.size(), RingLook.NAMES.size(), course.rings.size()])
+	_check(not ids.has("rulo1"), "sin los mini rulos (descartados)")
+	_check(labeled, "cada uno con su cartel")
+	_check(arches_still, "los arcos quedan quietos (no suben y bajan con el agua)")
+	_check(no_outline, "sin contorno (el contorno es solo para los personajes)")
+	var rock := Rock.new()
+	_check(rock._build_mesh().surface_get_material(0).next_pass == null, "las rocas que tiran, tampoco")
+	rock.free()
+	var rider := m.get_tree().get_first_node_in_group("riders") as Rider
+	var water := m.get_node("Water") as Water
+	# Hace lo mismo que el aro: nitro y motivación.
+	var ring := course.rings[0]
+	rider.position = Vector3(ring.position.x, ring.position.y - 0.9, ring.position.z)
+	var before := rider.nitro
+	_check(ring.try_collect(rider, 1000.0) and rider.nitro > before and rider.motivation_timer > 0.0,
+		"pasar por adentro carga nitro y da motivación (%s)" % ring.look_id)
+	# Los delfines: el centro, más grande que el del aro.
+	for r in course.rings:
+		if r.look is RingDolphinLook:
+			_check(r.catch_radius() > r.radius * 1.2 and not r.is_hitting(rider),
+				"los delfines tienen el centro más grande (%.1f m) y no se chocan" % r.catch_radius())
+			break
+	# Los arcos: el centro no se choca y es más grande que una pata; una pata sí.
+	var center_ok := true
+	var leg_hits := true
+	var sizes := PackedStringArray()
+	for r in course.rings:
+		var look := r.look as RingArchLook
+		if look == null:
+			continue
+		var ground := look.global_position.y
+		rider.position = Vector3(r.position.x, ground, r.position.z)
+		center_ok = center_ok and not r.is_hitting(rider) and r.catch_radius() >= 1.5
+		var at := look.to_global(_arch_leg(look))
+		rider.position = Vector3(at.x, ground, at.z)
+		leg_hits = leg_hits and r.is_hitting(rider)
+		sizes.append("%s %.1f" % [r.look_id, r.catch_radius()])
+	_check(center_ok, "por el centro de los arcos se pasa sin chocar (centro: %s)" % ", ".join(sizes))
+	_check(leg_hits, "las patas de los arcos se chocan")
+	var roofs := PackedStringArray()
+	var high := true
+	for r in course.rings:
+		if r.look is RingArchLook:
+			high = high and r.look.catch_top >= 6.0
+			roofs.append("%s %.1f" % [r.look_id, r.look.catch_top])
+	_check(high, "los arcos tienen el techo alto: 6 m o más (%s)" % ", ".join(roofs))
+	# Adentro de un arco ninguna ola grande levanta (ni nace una nueva).
+	var some_arch: NitroRing = null
+	for r in course.rings:
+		if r.look is RingArchLook:
+			some_arch = r
+			break
+	var at_arch := Vector2(some_arch.position.x, some_arch.position.z)
+	var zone: Vector4 = course.calm_zones()[0]
+	var swell := Swell.new()
+	swell.center = at_arch
+	swell.direction = Vector2(1.0, 0.0)
+	swell.speed = 0.0
+	swell.max_amplitude = 3.0
+	swell.width = 5.0
+	swell.half_length = zone.w + 20.0
+	swell.lifetime = 100.0
+	swell.grow_time = 0.01
+	swell.update(0.05)
+	water.add_swell(swell)
+	var along := at_arch + Vector2(0.0, zone.w + 6.0)
+	_check(water.land_fade(at_arch) < 0.01 and water.swell_height_at(at_arch.x, at_arch.y) < 0.05
+		and water.swell_height_at(along.x, along.y) > 1.0,
+		"adentro de un arco la ola grande no levanta (%.2f m; más allá, %.1f m) y ahí no nacen olas" % [
+			water.swell_height_at(at_arch.x, at_arch.y), water.swell_height_at(along.x, along.y)])
+	water.swells.erase(swell)
+	water.clear_swells()
+	# Chocar una pata de verdad: tira de la tabla y lo deja pasando el arco (el
+	# arco más al medio de la pista: la pata no queda afuera de las boyas).
+	var arch: NitroRing = null
+	for r in course.rings:
+		if r.look is RingArchLook and (arch == null
+				or absf(course.track.lateral_of(r.position)) < absf(course.track.lateral_of(arch.position))):
+			arch = r
+	(m.get_node("RaceManager") as RaceManager).skip_countdown()
+	var leg_at := arch.look.to_global(_arch_leg(arch.look))
+	rider.position = Vector3(leg_at.x, water.height_at(leg_at.x, leg_at.z), leg_at.z)
+	rider.vertical_speed = 0.0
+	for i in 3:
+		await m.get_tree().physics_frame
+	var fwd := -arch.global_transform.basis.z
+	var past := Vector2(rider.position.x - arch.position.x, rider.position.z - arch.position.z).dot(Vector2(fwd.x, fwd.z).normalized())
+	_check(rider.is_fallen() and past > arch.solid_half_depth(),
+		"chocar el arco (%s) tira de la tabla y lo deja pasando el arco (%.1f m)" % [arch.look_id, past])
+	m.queue_free()
+	await process_frame
+	GameSettings.time_of_day = GameSettings.TimeOfDay.SUNSET
+	m = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	course = m.get_node("Course") as Course
+	var designed := not course.rings.is_empty()
+	for r in course.rings:
+		designed = designed and r.look != null
+	_check(designed, "al atardecer, también los diseños (no el aro celeste)")
+	m.queue_free()
+	await process_frame
+	GameSettings.time_of_day = saved
+	GameSettings.track_layout = TrackMap.index_of("classic")
+
+
+## Todos los mapas usan los diseños (no el aro celeste), y cada uno entra donde
+## está: a lo ancho, sin meterse en la orilla; bajo un techo (la cueva, el
+## techo de selva), de alto. Y las medidas de cada diseño (RingLook.HALF_WIDTH
+## y HEIGHT, con las que se acomoda) no se quedan cortas.
+func _test_ring_designs_fit() -> void:
+	print("Diseños de los círculos en todos los mapas:")
+	var saved := GameSettings.time_of_day
+	GameSettings.time_of_day = GameSettings.TimeOfDay.NIGHT
+	var bad := PackedStringArray()
+	var all_designed := true
+	for map in TrackMap.all():
+		var m: Node = load("res://main.tscn").instantiate()
+		(m.get_node("Course") as Course).map = map
+		root.add_child(m)
+		await process_frame
+		var course := m.get_node("Course") as Course
+		for r in course.rings:
+			if r.look == null:
+				all_designed = false
+				continue
+			var lat := absf(course.track.lateral_of(r.position))
+			if lat + RingLook.HALF_WIDTH[r.look_id] > course.half_width + CourseObstacles.SIDE_ROOM + 0.05:
+				bad.append("%s: %s se mete en la orilla" % [map.id, r.look_id])
+			var roof := CourseObstacles._roof_at(course, r.position, lat, RingLook.HALF_WIDTH[r.look_id])
+			if RingLook.HEIGHT[r.look_id] + CourseObstacles.ROOF_ROOM > roof + 0.01:
+				bad.append("%s: %s no entra bajo el techo (%.1f m)" % [map.id, r.look_id, roof])
+		m.queue_free()
+		await process_frame
+	GameSettings.time_of_day = saved
+	GameSettings.track_layout = TrackMap.index_of("classic")
+	_check(all_designed, "todos los mapas, de noche también, con los diseños nuevos (no el aro celeste)")
+	_check(bad.is_empty(), "cada diseño entra donde está: no se mete en la orilla ni atraviesa un techo %s" % [bad])
+	# Las medidas de cada diseño (los delfines, en varios momentos del salto).
+	var short := PackedStringArray()
+	for id in RingLook.NAMES:
+		var ring := NitroRing.new()
+		ring.look_id = id
+		root.add_child(ring)
+		await process_frame
+		var base := ring.look.global_position
+		var wide := 0.0
+		var tall := 0.0
+		for f in 60:
+			ring.look._time += 0.06
+			ring.look.animate(0.06)
+			for mi in ring.look.find_children("*", "MeshInstance3D", true, false):
+				var mesh_i := mi as MeshInstance3D
+				if not mesh_i.visible or mesh_i.mesh == null:
+					continue
+				var box: AABB = mesh_i.global_transform * mesh_i.get_aabb()
+				wide = maxf(wide, maxf(absf(box.position.x - base.x), absf(box.end.x - base.x)))
+				tall = maxf(tall, box.end.y - base.y)
+		if wide > RingLook.HALF_WIDTH[id] or tall > RingLook.HEIGHT[id] or ring.solid_half_width() > RingLook.HALF_WIDTH[id]:
+			short.append("%s (%.1f x %.1f m)" % [id, wide, tall])
+		ring.free()
+	_check(short.is_empty(), "las medidas de cada diseño alcanzan %s" % [short])
+
+
+## Una pata del arco (coordenadas propias): lo primero que se choca al nivel
+## del agua, yendo del centro hacia los costados.
+static func _arch_leg(look: RingLook) -> Vector3:
+	var x := 0.0
+	while x < 15.0:
+		for side in [1.0, -1.0]:
+			var p := Vector3(side * x, 0.3, 0.0)
+			if look._inside(p, 0.0):
+				return p
+		x += 0.1
+	return Vector3.ZERO
+
+
 ## Una isla tropical dibujada: arena, selva y palmeras (todo en pocas
 ## MultiMesh) y se choca como una isla.
 func _test_tropical_island() -> void:
 	print("Isla tropical dibujada:")
-	GameSettings.track_layout = TrackMap.index_of("archipelago")
-	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/archipelago.json"))
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_MAPS + "archipelago.json"))
 	d.pieces = [
 		{"type": "tropical_island", "shape": ISLAND_SHAPE, "crowd": 1},
 		{"type": "island_split", "path": [[170, -20], [290, -20]], "width": 14},
@@ -553,6 +996,54 @@ func _test_tropical_island() -> void:
 		"puntos de fiesta (%d) y la gente sabe dónde están los surfistas" % parties)
 	_check(spots > 4 and far_from_shore == 0 and crowd_meshes <= 2 * (BeachCrowd.STANDING + BeachCrowd.SITTING + 5),
 		"público en la orilla que da a la pista (%d cosas, %d lejos del agua, %d mallas)" % [spots, far_from_shore, crowd_meshes])
+	# Nada del público encima de una piedra, y la gente parada no se toca (con
+	# las manos arriba no le pega en la cabeza al de al lado).
+	var on_stone := 0
+	var too_close := 0
+	var stand_room: float = TropicalIslandPiece.CROWD_ROOM["stand"]
+	for p in parts:
+		for k in p._crowd_spots.size():
+			var q: Vector2 = p._crowd_spots[k]
+			for stone in p._stones:
+				if (stone[0] as Vector2).distance_to(q) < float(stone[1]) + p._crowd_room[k]:
+					on_stone += 1
+			for j in range(k + 1, p._crowd_spots.size()):
+				if p._crowd_room[k] == stand_room and p._crowd_room[j] == stand_room \
+						and q.distance_to(p._crowd_spots[j]) < 2.0 * stand_room - 0.01:
+					too_close += 1
+	_check(on_stone == 0 and too_close == 0,
+		"el público esquiva las piedras (%d encima) y la gente no se toca (%d pegados)" % [on_stone, too_close])
+	# Los que toman sol apoyan el cuerpo en la toalla (no flotan).
+	var lowest := []
+	for model in ["lie0", "lie1", "sitground0"]:
+		var aabb: AABB = (BeachCrowd.models()[model] as Mesh).get_aabb()
+		lowest.append(snappedf(aabb.position.y, 0.001))
+	var resting := true
+	for y in lowest:
+		resting = resting and y >= -0.005 and y <= BeachCrowd.TOWEL_TOP + 0.03
+	_check(resting, "los acostados apoyan en la toalla (lo más bajo: %s m)" % str(lowest))
+	# La gente: remeras y shorts de muchos colores (de una lista, no un tono
+	# pastel por grupo).
+	var people_mat := BeachCrowd.material("stand0")
+	_check(float(people_mat.get_shader_parameter("people")) == 1.0 and BeachCrowd.SHIRT_COLORS.size() >= 16
+		and (people_mat.get_shader_parameter("shirt_colors") as PackedVector3Array).size() == BeachCrowd.SHIRT_COLORS.size(),
+		"la gente tiene remeras de %d colores" % BeachCrowd.SHIRT_COLORS.size())
+	# La tribuna: las olas grandes se apagan antes de llegar, pero no en la pista.
+	if director and director.has_stand:
+		var sx := director.stand_xf
+		var c := sx.origin
+		var front := sx * Vector3(0.0, 0.0, BeachCrowd.stand_front() + 0.6)
+		var q3 := course.track.locate(c)
+		var lane := course.track.position_at(q3.x)
+		var outline := PackedVector2Array()
+		for o in BeachCrowd.stand_outline():
+			var w := sx * Vector3(o.x, 0.0, o.y)
+			outline.append(Vector2(w.x, w.z))
+		var reach := BezierShape.distance_to_edge(outline, Vector2(lane.x, lane.z))
+		_check(water.calm_count() >= 1 and water.land_fade(Vector2(c.x, c.z)) < 0.01
+			and water.land_fade(Vector2(front.x, front.z)) < 0.05 and reach > CrowdDirector.STAND_CALM,
+			"las olas grandes se apagan en la tribuna (%.2f) y no en la pista de al lado (a %.1f m)" % [
+				water.land_fade(Vector2(c.x, c.z)), reach])
 	# Público automático (si el mapa no lo dice): cerca de la pista hay, lejos no.
 	var edge := course.track.position_at(0.5, course.half_width + 6.0)
 	var out := (edge - course.track.position_at(0.5, 0.0)).normalized() * 30.0
@@ -610,9 +1101,10 @@ func _test_tropical_island() -> void:
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
+## El mapa de prueba archipiélago (tests/maps): recorrido propio con muchas
+## islas y siempre con olas.
 func _test_archipelago() -> void:
-	print("Mapa archipiélago:")
-	GameSettings.track_layout = TrackMap.index_of("archipelago")
+	print("Mapa de prueba archipiélago:")
 	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
 	var config := RaceConfig.new()
 	config.laps = 1
@@ -625,7 +1117,7 @@ func _test_archipelago() -> void:
 		slot.character = CharacterData.random(rng)
 		slot.difficulty = AIDifficulty.preset(level)
 		config.slots.append(slot)
-	var m: Node = load("res://main.tscn").instantiate()
+	var m := _main_on("archipelago")
 	var race := m.get_node("RaceManager") as RaceManager
 	race.config = config
 	race.catchup_enabled = false
@@ -643,7 +1135,6 @@ func _test_archipelago() -> void:
 		track.length() > 700.0 and track.length() < 1000.0,
 		"una vuelta mide %.0f m" % track.length()
 	)
-	_check(config.laps == 1 and GameSettings.laps_for(TrackMap.index_of("archipelago")) == 3, "en el archipiélago se corren 3 vueltas")
 
 	# Ida y vuelta: posición <-> (ángulo, lateral).
 	var roundtrip := true
@@ -685,22 +1176,15 @@ func _test_archipelago() -> void:
 			always_islands = false
 	_check(always_islands, "siempre hay islas a la vista")
 
-	# Los bots dan la vuelta sin chocar islas.
-	var island_crashes := [0]
-	for r in race.racers:
-		r.crashed.connect(func() -> void:
-			if _distance_to_land(course, Vector2(r.position.x, r.position.z)) < 8.0:
-				island_crashes[0] += 1
-		)
-	var finished := false
+	# Unos 20 s de carrera de bots (no la vuelta entera: el mapa ya no está en
+	# el juego), para ver que no dejan de venir olas.
 	var waves := m.get_node("WaveManager") as WaveManager
 	var lead: Rider = race.racers[0]
 	var gap := 0.0
 	var longest_gap := 0.0
 	var racing_time := 0.0
-	for i in int(150.0 * FPS):
-		if race.state == RaceManager.State.FINISHED:
-			finished = true
+	for i in int(60.0 * FPS):
+		if race.state == RaceManager.State.FINISHED or racing_time > 20.0:
 			break
 		# (Los primeros segundos de la largada son de calma a propósito.)
 		if race.state == RaceManager.State.RACING and not race.finished(lead) and race.race_time > WaveManager.START_CALM + 1.0:
@@ -715,20 +1199,15 @@ func _test_archipelago() -> void:
 		racing_time > 10.0 and longest_gap < 3.0,
 		"siempre hay una ola grande viniendo (el rato más largo sin ola: %.1f s)" % longest_gap
 	)
-	var all_done := true
-	for r in race.racers:
-		if not race.finished(r):
-			all_done = false
-	_check(finished or all_done, "los bots completan la vuelta del archipiélago")
-	_check(island_crashes[0] <= 1, "casi sin chocar islas (%d)" % island_crashes[0])
 	m.queue_free()
 	await process_frame
 	GameSettings.track_layout = TrackMap.index_of("classic")
 
 
+## El mapa de prueba El Atolón (tests/maps), con tormenta: géiseres, arco de
+## roca y barco hundido.
 func _test_atoll() -> void:
-	print("Mapa el atolón (con tormenta):")
-	GameSettings.track_layout = TrackMap.index_of("atoll")
+	print("Mapa de prueba el atolón (con tormenta):")
 	GameSettings.weather = GameSettings.Weather.STORM
 	GameSettings.jump_style = GameSettings.JumpStyle.WAVES
 	var config := RaceConfig.new()
@@ -742,7 +1221,7 @@ func _test_atoll() -> void:
 		slot.character = CharacterData.random(rng)
 		slot.difficulty = AIDifficulty.preset(level)
 		config.slots.append(slot)
-	var m: Node = load("res://main.tscn").instantiate()
+	var m := _main_on("atoll")
 	var race := m.get_node("RaceManager") as RaceManager
 	race.config = config
 	race.catchup_enabled = false
@@ -828,26 +1307,6 @@ func _test_atoll() -> void:
 		await process_frame
 	_check(launched[0], "el géiser lanza al que está arriba cuando explota")
 	_check(max_y > 4.0, "y lo manda alto (%.1f m)" % max_y)
-
-	# Los bots dan la vuelta sin chocar islas.
-	var island_crashes := [0]
-	for r in race.racers:
-		r.crashed.connect(func() -> void:
-			if _distance_to_land(course, Vector2(r.position.x, r.position.z)) < 8.0:
-				island_crashes[0] += 1
-		)
-	var finished := false
-	for i in int(200.0 * FPS):
-		if race.state == RaceManager.State.FINISHED:
-			finished = true
-			break
-		await process_frame
-	var all_done := true
-	for r in race.racers:
-		if not race.finished(r):
-			all_done = false
-	_check(finished or all_done, "los bots completan la vuelta del atolón")
-	_check(island_crashes[0] <= 1, "casi sin chocar islas (%d)" % island_crashes[0])
 	m.queue_free()
 	await process_frame
 	# La próxima carrera con sol arranca limpia.
@@ -971,6 +1430,330 @@ func _test_tropical_buoys_stuck() -> void:
 		last = rider.position
 	var gone := start.z - rider.position.z
 	_check(gone > 10.0 and worst < 6, "pasa de largo pegado a las boyas (%.1f m en 1 s, quieto %d cuadros)" % [gone, worst])
+	m.queue_free()
+	await process_frame
+
+
+## Orilla de selva que rodea todo el río, dibujada de un solo trazo (como la
+## del Amazonas). Antes, el río (el agujero) quedaba como suelo de selva: se
+## largaba entre árboles y había árboles en toda la pista.
+func _test_jungle_ring() -> void:
+	print("Orilla de selva que rodea el río:")
+	var d := {
+		"id": "selva_anillo", "name": "selva", "order": 61, "laps": 1, "half_width": 14, "water": "rio",
+		"path": [[200, -100], [260, 0], [200, 100], [-200, 100], [-260, 0], [-200, -100]],
+		"pieces": [{"type": "jungle_bank", "shape": _ring_shape(Rect2(-295, -128, 590, 256), 60.0, true)}],
+	}
+	var errors := PackedStringArray()
+	var map := TrackMap.from_dict(d, errors)
+	_check(errors.is_empty(), "el mapa se lee sin errores %s" % str(errors))
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = map
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var bank: JungleBankPiece = course.pieces.filter(func(p: MapPiece) -> bool: return p is JungleBankPiece)[0]
+	_check(bank.outlines().size() == 2 and course.land_outlines().size() == 2,
+		"queda como tierra con un agujero (el agua sabe que el río es agua)")
+	var on_track := 0
+	for i in 200:
+		for lat in [-course.half_width, 0.0, course.half_width]:
+			var p := course.track.position_at(TAU * i / 200.0, lat)
+			if bank.ground_y(Vector2(p.x, p.z)) > -INF or bank._on_ground(Vector2(p.x, p.z)) or bank.covers(p.x, p.z):
+				on_track += 1
+	_check(on_track == 0, "ni suelo ni orilla sobre la pista (%d puntos)" % on_track)
+	_check(bank.ground_y(Vector2(0, -150)) > 0.5 and bank.ground_y(Vector2(320, 0)) > 0.5,
+		"el anillo sí es suelo de selva")
+	_check(bank._solid and bank.tree_count() > 100, "se choca y tiene árboles (%d)" % bank.tree_count())
+	m.queue_free()
+	await process_frame
+
+
+## Techo de selva sobre un río rodeado de selva: los árboles de las orillas
+## tapan el cielo de la pista, nada del techo queda al alcance de la cámara
+## sobre el agua y no se puede saltar hasta las hojas (como en las cuevas).
+func _test_jungle_canopy() -> void:
+	print("Techo de selva:")
+	var d := {
+		"id": "selva_techo", "name": "selva", "order": 62, "laps": 1, "half_width": 14, "water": "rio",
+		"path": [[200, -100], [260, 0], [200, 100], [-200, 100], [-260, 0], [-200, -100]],
+		"pieces": [
+			{"type": "jungle_bank", "shape": _ring_shape(Rect2(-295, -128, 590, 256), 60.0)},
+			{"type": "jungle_bank", "shape": [[-180, -78], [180, -78], [226, 0], [180, 78], [-180, 78], [-226, 0]]},
+			{"type": "jungle_canopy", "shape": [[-400, -250], [400, -250], [400, 250], [-400, 250]], "ceiling": 10},
+		],
+	}
+	var errors := PackedStringArray()
+	var map := TrackMap.from_dict(d, errors)
+	_check(errors.is_empty(), "el techo se escribe como una pieza más %s" % str(errors))
+	var m: Node = load("res://main.tscn").instantiate()
+	var course := m.get_node("Course") as Course
+	course.map = map
+	root.add_child(m)
+	var race := m.get_node("RaceManager") as RaceManager
+	await process_frame
+	await process_frame
+	var canopy: JungleCanopyPiece = course.pieces.filter(func(p: MapPiece) -> bool: return p is JungleCanopyPiece)[0]
+	var n := int(course.track.length() / 3.0)
+	var shaded := 0
+	for i in n:
+		var q := course.track.position_at(TAU * i / n)
+		if canopy.shaded(Vector2(q.x, q.z)):
+			shaded += 1
+	_check(canopy.tree_count() > 60 and shaded > n * 0.85,
+		"los árboles de las orillas tapan el cielo de la pista (%d árboles, %d%% tapado)" % [canopy.tree_count(), 100 * shaded / n])
+	_check(canopy.beam_count() > 0, "por los agujeros entran haces de sol (%d)" % canopy.beam_count())
+	# Cada haz baja por un agujero de verdad: donde las hojas lo cruzan, la
+	# máscara de agujeros dice que ahí no hay hojas (ver light_holes.gdshaderinc),
+	# y las hojas y la madera de la selva usan esa máscara.
+	var holes := JungleModels.light_holes()
+	var beams := canopy.beam_transforms()
+	var open_beams := 0
+	if not holes.is_empty():
+		for xf in beams:
+			var ok := true
+			# Por el medio del haz, desde el techo hasta donde entra en las hojas.
+			for f in [canopy.ceiling, canopy.ceiling + 3.0, canopy.ceiling + 5.5]:
+				var at: Vector3 = xf.origin + xf.basis.y * (f / xf.basis.y.y)
+				if canopy.light_at(at) <= 0.5:
+					ok = false
+			if ok:
+				open_beams += 1
+	_check(beams.size() == canopy.beam_count() and open_beams == beams.size(),
+		"cada haz de sol baja por un agujero de las hojas (%d de %d)" % [open_beams, beams.size()])
+	var leaf_mat := JungleModels.leaf_material()
+	var water_mat := (m.get_node("Water") as Water).shader_material()
+	_check(not holes.is_empty() and leaf_mat.get_shader_parameter("light_holes_rect") == holes.light_holes_rect
+		and JungleModels.bark_material().get_shader_parameter("light_holes_rect") == holes.light_holes_rect,
+		"las hojas y la madera de la selva se abren donde pasa la luz")
+	_check(water_mat.get_shader_parameter("light_holes_rect") == holes.get("light_holes_rect") and (water_mat.get_shader_parameter("light_spot") as Vector3).length() > 0.05,
+		"las manchas de sol están pintadas en el agua (siguen las olas)")
+	# Entre los troncos no se ve el horizonte: el cielo de abajo es la bruma de la selva.
+	var sky_mat := ((m.get_node("WorldEnvironment") as WorldEnvironment).environment.sky.sky_material as ShaderMaterial)
+	_check(sky_mat.get_shader_parameter("forest") == 1.0, "bajo el techo, el horizonte es bruma de selva")
+	# Sobre el agua de la pista, nada del techo más abajo de donde llega la
+	# cámara en el salto más alto (el surfista hasta ceiling - CLEAR, la
+	# cámara 2,7 m más arriba).
+	var lowest := INF
+	var checked := 0
+	for tree in canopy.placed_trees():
+		var xf: Transform3D = tree[1]
+		for part in tree[0]:
+			if part == null:
+				continue
+			var verts: PackedVector3Array = (part as Mesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for vi in range(0, verts.size(), 3):
+				var v := xf * verts[vi]
+				checked += 1
+				if v.y < canopy.ceiling - 3.0 and absf(course.track.locate_route(v).y) < course.half_width:
+					lowest = minf(lowest, v.y)
+	_check(checked > 10000, "se revisan los árboles del techo (%d puntos)" % checked)
+	var cam_top := canopy.ceiling - JungleCanopyPiece.CLEAR + 2.7
+	_check(lowest > cam_top, "nada del techo baja hasta la cámara sobre la pista (lo más bajo: %.1f m; la cámara llega a %.1f)" % [minf(lowest, 99.0), cam_top])
+	# Aunque algo lo lance fuerte, no sube más que el techo.
+	race.skip_countdown()
+	await process_frame
+	var p := course.track.position_at(0.3)
+	var r: Rider = race.racers[0]
+	var top := -100.0
+	for i in int(2.0 * FPS):
+		if i == 0:
+			r.position = Vector3(p.x, r.position.y, p.z)
+			r.geyser_launch(30.0)
+		r.position.x = p.x
+		r.position.z = p.z
+		top = maxf(top, r.position.y)
+		await process_frame
+	_check(top > 4.0 and top <= canopy.ceiling - JungleCanopyPiece.CLEAR + 0.05,
+		"bajo el techo el salto no llega a las hojas (%.1f m, techo a %.0f)" % [top, canopy.ceiling])
+	_check(canopy.blocks_track(PackedVector2Array([Vector2(p.x, p.z)])) == null, "el techo no tapa la pista (se pasa por abajo)")
+	m.queue_free()
+	await process_frame
+	_check(JungleModels.light_holes().is_empty() and JungleModels.leaf_material().get_shader_parameter("light_holes_rect") == Vector4.ZERO,
+		"al irse del mapa, los agujeros de luz no quedan en la selva de otros mapas")
+
+
+## En ningún mapa hay tierra sobre la pista ni sobre sus caminos alternativos
+## (islas, orillas: lo que se arma, no solo la figura dibujada).
+func _test_no_land_on_track() -> void:
+	print("Tierra sobre la pista (todos los mapas):")
+	for map in TrackMap.all():
+		var m: Node = load("res://main.tscn").instantiate()
+		(m.get_node("Course") as Course).map = map
+		root.add_child(m)
+		await process_frame
+		var course := m.get_node("Course") as Course
+		var samples := PackedVector2Array()
+		var n := int(course.track.length() / 4.0)
+		for i in n:
+			var p := course.track.position_at(TAU * i / n)
+			samples.append(Vector2(p.x, p.z))
+		if course.track is PathTrack:
+			for b in (course.track as PathTrack).branches:
+				for i in range(0, b.points.size(), 2):
+					samples.append(b.points[i])
+		var hit: Variant = null
+		for g in course.registered("ground"):
+			for q in samples:
+				if g.ground_y(q) > -INF:
+					hit = q
+					break
+			if hit != null:
+				break
+		_check(hit == null, "%s: la pista va por el agua%s" % [map.name, "" if hit == null else " (hay tierra en %s)" % str(hit)])
+		m.queue_free()
+		await process_frame
+
+
+## Zona sin olas dibujada en el mapa: adentro no nacen olas grandes y las que
+## llegan se van achicando en la franja de afuera (como en la tribuna o en el
+## hueco de un arco), con la figura que se quiera.
+func _test_calm_zone() -> void:
+	print("Zona sin olas:")
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/classic.json"))
+	# Sin aros ni rocas al azar (los arcos traen sus propias zonas quietas).
+	d.ring_count = 0
+	d.rock_count = 0
+	# Un rectángulo sobre la pista del anillo (radio 92), del lado de +x (esquinas
+	# rectas: sin manijas; un punto solo [x, z] hace curva).
+	var corners := []
+	for q in [[78, -15], [106, -15], [106, 15], [78, 15]]:
+		corners.append({"p": q, "in": [0, 0], "out": [0, 0]})
+	d.pieces.append({"type": "calm_zone", "shape": corners, "fade": 12.0})
+	var errors := PackedStringArray()
+	var map := TrackMap.from_dict(d, errors)
+	_check(errors.is_empty(), "la zona se escribe como una pieza más (%s)" % ", ".join(errors))
+	var narrow: Dictionary = d.duplicate(true)
+	narrow.pieces[-1].fade = 1.0
+	var bad := PackedStringArray()
+	TrackMap.from_dict(narrow, bad)
+	_check(not bad.is_empty(), "una franja de menos de %d m es un error del mapa (el agua haría de rampa)" % int(CalmZonePiece.MIN_FADE))
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = map
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var water := m.get_node("Water") as Water
+	var waves := m.get_node("WaveManager") as WaveManager
+	var zones := course.registered("calm")
+	_check(zones.size() == 1 and (zones[0] as CalmZonePiece).covers(92.0, 0.0) and not (zones[0] as CalmZonePiece).covers(92.0, 40.0),
+		"el juego arma la zona con la figura del mapa")
+	var inside := Vector2(92.0, 0.0)
+	var in_band := Vector2(92.0, 15.0 + 7.0)
+	var open := Vector2(92.0, 15.0 + 18.0)
+	var band := water.land_fade(in_band)
+	_check(water.land_fade(inside) < 0.01 and band > 0.15 and band < 0.85 and water.land_fade(open) >= 0.999,
+		"adentro no hay olas, en la franja se achican (%d %%) y más allá están enteras" % roundi(band * 100.0))
+	# Una ola grande que pasa por encima: adentro no levanta, en la franja menos.
+	var swell := Swell.new()
+	swell.center = inside
+	swell.direction = Vector2(0.0, 1.0)
+	swell.speed = 0.0
+	swell.max_amplitude = 3.0
+	swell.width = 80.0
+	swell.half_length = 60.0
+	swell.lifetime = 100.0
+	swell.grow_time = 0.01
+	swell.update(0.05)
+	water.add_swell(swell)
+	var h_in := water.swell_height_at(inside.x, inside.y)
+	var h_band := water.swell_height_at(in_band.x, in_band.y)
+	var h_open := water.swell_height_at(open.x, open.y)
+	_check(h_in < 0.05 and h_band > h_in and h_band < h_open and h_open > 0.5,
+		"una ola que llega se achica al acercarse (%.1f m afuera, %.1f m en la franja, %.2f m adentro)" % [h_open, h_band, h_in])
+	water.swells.erase(swell)
+	water.clear_swells()
+	# Adentro (y en la franja) no nacen olas; afuera sí.
+	var born_in := Swell.new()
+	born_in.center = inside
+	var born_out := Swell.new()
+	born_out.center = open + Vector2(0.0, 10.0)
+	_check(not waves._far_from_island(born_in) and waves._far_from_island(born_out), "adentro no nacen olas grandes; afuera sí")
+	m.queue_free()
+	await process_frame
+
+
+## Un río angosto (pista de 16 m en anillo, selva a 2 m de las corcheras de
+## los dos lados): igual hay olas como en el mar, con toda su fuerza en el
+## medio del río.
+func _test_waves_narrow_river() -> void:
+	print("Olas en un río angosto:")
+	var radius := 150.0
+	var hw := 8.0
+	var d := {
+		"id": "rio_angosto", "name": "rio angosto", "order": 63, "laps": 3, "half_width": hw, "water": "rio",
+		"ring_radius": radius,
+		"pieces": [
+			{"type": "jungle_bank", "shape": _circle_shape(radius - hw - 2.0)},
+			{"type": "jungle_bank", "shape": _circle_ring_shape(radius + hw + 2.0, 60.0)},
+		],
+	}
+	var map := TrackMap.from_dict(d)
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = map
+	root.add_child(m)
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var water := m.get_node("Water") as Water
+	var race := m.get_node("RaceManager") as RaceManager
+	var p := course.track.position_at(1.0)
+	var edge := course.track.position_at(1.0, course.half_width - 0.5)
+	var mid_f := water.land_fade(Vector2(p.x, p.z))
+	var edge_f := water.land_fade(Vector2(edge.x, edge.z))
+	_check(mid_f > 0.99 and edge_f > 0.2 and edge_f < mid_f,
+		"en el medio del río las olas tienen toda su fuerza y se apagan hacia la orilla (medio %.2f, corchera %.2f)" % [mid_f, edge_f])
+	race.skip_countdown()
+	var seen := {}
+	for i in int(20.0 * FPS):
+		await get_tree().physics_frame
+		for sw in water.swells:
+			seen[sw] = true
+	_check(seen.size() >= 5, "en 20 s nacen olas en el río (%d)" % seen.size())
+	m.queue_free()
+	await process_frame
+
+
+## Un bot que choca de costado no puede sacar al jugador de la pista: en el
+## Tropical (registro del 29/11) un choque lo mandó del otro lado de las boyas
+## del lado izquierdo. Se prueba de los dos lados, con un empujón fuerte.
+func _test_bump_never_crosses_buoys() -> void:
+	print("Choques contra las boyas:")
+	GameSettings.track_layout = TrackMap.index_of("tropical")
+	var m: Node = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var race := m.get_node("RaceManager") as RaceManager
+	var course := m.get_node("Course") as Course
+	race.skip_countdown()
+	await process_frame
+	var rider: Rider = null
+	for r in race.racers:
+		if r.is_human and rider == null:
+			rider = r
+		else:
+			r.position = Vector3(0.0, 0.0, 3000.0)
+			r.controls_locked = true
+	var widest := 0.0
+	for side in [-1.0, 1.0]:
+		for a in [2.9, 1.0, -1.5]:
+			var p := course.track.position_at(a, side * (course.half_width - 3.5))
+			rider.position = Vector3(p.x, 0.0, p.z)
+			rider.heading = course.track.heading_at(a)
+			rider.speed = 17.0
+			# Empujón de costado hacia afuera, como el de un bot que choca fuerte.
+			var out := course.track.position_at(a, side) - course.track.position_at(a, 0.0)
+			rider.shove = out.normalized() * 14.0
+			# Y el jugador sigue girando hacia afuera (como en el registro).
+			var steer_out := &"p1_left" if side > 0.0 else &"p1_right"
+			Input.action_press(steer_out)
+			for i in 90:
+				await get_tree().physics_frame
+				widest = maxf(widest, absf(course.track.lateral_of(rider.position)))
+			Input.action_release(steer_out)
+	_check(widest <= course.half_width, "un choque nunca lo saca de la pista por ningún lado (máx %.2f m de %.1f)" % [widest, course.half_width])
 	m.queue_free()
 	await process_frame
 

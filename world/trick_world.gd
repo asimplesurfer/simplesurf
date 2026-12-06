@@ -28,6 +28,14 @@ const LAUNCH_BEACH := 27.0
 const SHORE := 1.5
 ## Puntos del contorno de la isla.
 const OUTLINE_POINTS := 144
+## Árboles de la selva de la isla: [modelo, color de las hojas, tamaño] (los
+## modelos miden unos 25 m el gigante y 12 m los redondos).
+const TREES := [
+	["tree_giant_0", "2f6b25", 0.76],
+	["tree_round_0", "3a7a2a", 1.0],
+	["tree_round_1", "2c6a2f", 0.86],
+	["tree_round_2", "3f7f2c", 0.5],
+]
 ## Cuánto se sale el contorno del círculo (m): que no se vea hecho con compás.
 const WOBBLE := 11.0
 ## Altura del cerro del medio (m).
@@ -322,12 +330,13 @@ func _add_plants(root: Node3D) -> void:
 	var mid: Array[int] = []
 	for i in 3:
 		mid.append(add.call(PalmMesh.build(57 + i, _rng.randf_range(6.5, 9.5), _rng.randf_range(0.0, 0.25), 0.5)))
-	var trees: Array[int] = [
-		add.call(JungleMesh.tree(71, 19.0, JungleMesh.GIANT, Color("2f6b25"))),
-		add.call(JungleMesh.tree(72, 12.0, JungleMesh.ROUND, Color("3a7a2a"))),
-		add.call(JungleMesh.tree(73, 10.5, JungleMesh.ROUND, Color("2c6a2f"))),
-		add.call(JungleMesh.tree(74, 6.0, JungleMesh.SMALL, Color("3f7f2c"))),
-	]
+	# Árboles de selva: los modelos de las pistas (ver JungleModels), achicados
+	# para que el gigante no tape el faro.
+	var trees: Array[int] = []
+	var tree_scale: Array[float] = []
+	for t: Array in TREES:
+		trees.append(add.call(JungleModels.mesh(t[0], Color(t[1] as String))))
+		tree_scale.append(t[2])
 	var ferns: Array[int] = []
 	for i in 2:
 		ferns.append(add.call(PalmMesh.build(81 + i, _rng.randf_range(2.0, 3.0), 0.0, 0.3, false)))
@@ -377,7 +386,8 @@ func _add_plants(root: Node3D) -> void:
 		elif roll < 0.55:
 			lists[tall[_rng.randi() % tall.size()]].append(_placed(p, dir, size))
 		else:
-			lists[trees[_rng.randi() % trees.size()]].append(_placed(p, dir, size))
+			var t := _rng.randi() % trees.size()
+			lists[trees[t]].append(_placed(p, dir, size * tree_scale[t]))
 		_cover(lists, ferns, bushes, bush_colors, p + dir * _rng.randf_range(1.5, 3.0))
 	for i in meshes.size():
 		var items: Array[Transform3D] = lists[i]

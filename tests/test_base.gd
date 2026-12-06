@@ -61,6 +61,23 @@ func run() -> void:
 	pass
 
 
+## Mapas que ya no están en el juego (el archipiélago, el atolón, la cueva),
+## guardados en tests/maps/ para seguir probando sus piezas: cueva, cascada,
+## géiseres, arco de roca, barco hundido, tormenta. No se publican.
+const TEST_MAPS := "res://tests/maps/"
+
+
+static func _test_map(id: String) -> TrackMap:
+	return TrackMap.load_file(TEST_MAPS + id + ".json")
+
+
+## Arma una carrera en un mapa de tests/maps/ (como si estuviera en la lista).
+func _main_on(id: String) -> Node:
+	var m: Node = load("res://main.tscn").instantiate()
+	(m.get_node("Course") as Course).map = _test_map(id)
+	return m
+
+
 func _check(ok: bool, description: String) -> void:
 	_checks += 1
 	if ok:
@@ -186,8 +203,6 @@ func _has_button(action: StringName, button: int) -> bool:
 	return false
 
 
-## Toca un botón. Los eventos simulados llegan al juego un frame después,
-## por eso se espera un frame extra tras soltar.
 ## Color de un material del cuerpo del personaje (por nombre), o negro si no está.
 func _kit_color(avatar: Avatar, mat_name: String) -> Color:
 	for mi in avatar.find_children("*", "MeshInstance3D", true, false):
@@ -197,10 +212,6 @@ func _kit_color(avatar: Avatar, mat_name: String) -> Color:
 			if m and m.resource_name == mat_name:
 				return m.albedo_color
 	return Color.BLACK
-
-
-func _kit_has(avatar: Avatar, mat_name: String) -> bool:
-	return _kit_color(avatar, mat_name) != Color.BLACK
 
 
 ## Mantiene A `seconds` en el agua y suelta (salto cargado).
@@ -245,8 +256,6 @@ func _measure_jump_height() -> float:
 	return max_height
 
 
-## Anda hacia una ola grande y devuelve la altura máxima del salto.
-## Con press = true, aprieta A apenas la ola lo lanza (pop tardío).
 ## El chapuzón cuenta solo si la cara queda adentro del agua tal como se ve.
 func _check_face_geometry() -> void:
 	_water.clear_swells()
@@ -326,6 +335,8 @@ func _full_mesh_depth(q: Vector3) -> float:
 	return above.min() - q.y
 
 
+## Anda hacia una ola grande y devuelve la altura máxima del salto.
+## Con press = true, aprieta A apenas la ola lo lanza (pop tardío).
 func _ride_into_swell(
 	press: bool, at: Vector3, early: bool = false, turbo: bool = false,
 	amp: float = 3.0, width: float = 5.5

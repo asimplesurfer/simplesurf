@@ -95,7 +95,7 @@ func _add_buoy(at: Vector2, color: Color) -> void:
 	cyl.bottom_radius = 0.7
 	cyl.height = 1.8
 	cyl.radial_segments = 10
-	cyl.material = ToonMaterial.make(color, 0.04)
+	cyl.material = ToonMaterial.make(color, 0.0)
 	base.mesh = cyl
 	base.position.y = 0.45
 	buoy.add_child(base)
@@ -105,7 +105,7 @@ func _add_buoy(at: Vector2, color: Color) -> void:
 	sph.height = 0.56
 	sph.radial_segments = 8
 	sph.rings = 4
-	sph.material = ToonMaterial.make(Color(0.97, 0.97, 0.97), 0.03)
+	sph.material = ToonMaterial.make(Color(0.97, 0.97, 0.97), 0.0)
 	top.mesh = sph
 	top.position.y = 1.45
 	buoy.add_child(top)
@@ -123,7 +123,7 @@ func _add_tower(at: Vector2, color: Color) -> void:
 	base.top_radius = 1.4
 	base.bottom_radius = 1.8
 	base.height = 1.2
-	base.material = ToonMaterial.make(Color(0.97, 0.97, 0.97), 0.05)
+	base.material = ToonMaterial.make(Color(0.97, 0.97, 0.97), 0.0)
 	float_mesh.mesh = base
 	float_mesh.position.y = 0.3
 	tower.add_child(float_mesh)
@@ -132,14 +132,14 @@ func _add_tower(at: Vector2, color: Color) -> void:
 	pm.top_radius = 0.18
 	pm.bottom_radius = 0.28
 	pm.height = 14.0
-	pm.material = ToonMaterial.make(color, 0.05)
+	pm.material = ToonMaterial.make(color, 0.0)
 	pole.mesh = pm
 	pole.position.y = 7.5
 	tower.add_child(pole)
 	var flag := MeshInstance3D.new()
 	var fm := BoxMesh.new()
 	fm.size = Vector3(3.2, 1.9, 0.08)
-	var flag_mat := ToonMaterial.make(color, 0.05)
+	var flag_mat := ToonMaterial.make(color, 0.0)
 	flag_mat.emission_enabled = true
 	flag_mat.emission = color * 0.35
 	fm.material = flag_mat

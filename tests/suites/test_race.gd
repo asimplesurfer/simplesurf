@@ -68,14 +68,16 @@ func run() -> void:
 	await _test_look_back()
 	await _test_drift()
 	await _test_bumps()
+	await _test_slipstream()
 	await _test_swells()
 	await _test_wave_jump()
 	await _test_trick_guard()
 	await _test_constant_wave()
 	await _test_course()
 	await _test_turbo_and_wrong_way()
-	await _test_laps()
 	await _test_music()
+	# Al llegar desfila sin controles: lo que usa al jugador va antes.
+	await _test_laps()
 	await _test_split_screen()
 
 
@@ -465,8 +467,15 @@ func _test_drift() -> void:
 		var box := sheet.get_aabb()
 		var center_x := box.position.x + box.size.x * 0.5
 		_check(
-			absf(center_x) < 0.3 and box.end.z > 5.0,
+			absf(center_x) < 0.3 and box.end.z > 3.0,
 			"la cortina sale recta hacia atrás (centro x %.2f, largo %.1f m)" % [center_x, box.end.z]
+		)
+		# Lo que se ve es lo que pega: el largo y el ancho del cono que tumba.
+		var stats := _rider.stats
+		var half_w := 0.5 + stats.drift_range * tan(deg_to_rad(stats.drift_cone_half_angle))
+		_check(
+			absf(box.end.z - stats.drift_range) < 0.05 and absf(box.end.x - half_w) < 0.05,
+			"la cortina mide lo mismo que el cono que tumba (largo %.1f de %.1f m, medio ancho %.2f de %.2f m)" % [box.end.z, stats.drift_range, box.end.x, half_w]
 		)
 	_check(victim.is_fallen(), "el agua del derrape tira al rival que está detrás")
 	_check(not beside.is_fallen(), "al que está al costado de la tabla (fuera de la cortina) no lo tira")
@@ -543,6 +552,136 @@ func _test_bumps() -> void:
 			and (parsed.fields.rider as Array).size() == ((parsed.samples as Array)[0][1][0] as Array).size(),
 			"el registro se exporta entero como JSON"
 		)
+
+
+## Rebufo: yendo por la estela de otro (el recorrido que dejó, aunque ya esté
+## lejos), la velocidad sube de a poco hasta x1.5, también con turbo; al salir,
+## el bonus dura unos 2 s más y después se apaga.
+func _test_slipstream() -> void:
+	print("Rebufo:")
+	var stats := _rider.stats
+	_check(_rider.slipstream_enabled, "en la carrera hay rebufo")
+	var was_down := Input.is_action_pressed(&"p1_down")
+	var my_heading := _rider.heading
+	_set_action(&"p1_down", false)
+	_rider.shove = Vector3.ZERO
+	_rider.speed = stats.max_speed
+	await _wait(0.3)
+	_check(_rider.slipstream.amount == 0.0 and _rider.speed <= stats.max_speed + 0.05, "sin nadie adelante no hay rebufo")
+	var lead: Rider = load("res://core/rider/rider.tscn").instantiate()
+	lead.player_index = 1
+	lead.slipstream_enabled = true
+	_main.add_child(lead)
+	await process_frame
+	lead.state_machine.transition_to(&"riding")
+	# El otro va a 8 m, por la misma línea (se lo deja siempre ahí: así no lo
+	# alcanza ni lo choca).
+	var keep_ahead := func() -> void:
+		lead.heading = _rider.heading
+		lead.speed = maxf(lead.speed, stats.max_speed)
+		lead.shove = Vector3.ZERO
+		lead.global_position = _rider.global_position + _rider.forward() * 8.0
+		lead.position.y = _water.height_at(lead.position.x, lead.position.z)
+	keep_ahead.call()
+	var max_speed := 0.0
+	var amount_at_1s := -1.0
+	var frames_in := 0
+	for i in int(4.5 * FPS):
+		await process_frame
+		keep_ahead.call()
+		max_speed = maxf(max_speed, _rider.speed)
+		if _rider.slipstream.in_wake or frames_in > 0:
+			frames_in += 1
+			if frames_in == FPS:
+				amount_at_1s = _rider.slipstream.amount
+	_check(_rider.slipstream.in_wake, "detrás de otro, por su estela, está en el rebufo")
+	_check(amount_at_1s > 0.2 and amount_at_1s < 0.5, "el rebufo sube de a poco (al segundo: %.2f)" % amount_at_1s)
+	_check(_rider.slipstream.amount == 1.0, "llega al máximo")
+	_check(
+		max_speed > stats.max_speed * 1.45 and max_speed <= stats.max_speed * stats.slipstream_speed_mult + 0.05,
+		"la velocidad sube hasta x1.5 (%.1f m/s, normal %.1f)" % [max_speed, stats.max_speed]
+	)
+	# Con turbo, también se multiplica.
+	_rider.nitro = Rider.NITRO_MAX
+	_rider.fire_turbo()
+	var turbo_top := stats.max_speed * stats.turbo_speed_mult
+	max_speed = 0.0
+	for i in int(1.2 * FPS):
+		await process_frame
+		keep_ahead.call()
+		max_speed = maxf(max_speed, _rider.speed)
+	_check(
+		max_speed > turbo_top * 1.45 and max_speed <= turbo_top * stats.slipstream_speed_mult + 0.05,
+		"con turbo también x1.5 (%.1f m/s; turbo solo %.1f)" % [max_speed, turbo_top]
+	)
+	# Termina el turbo: vuelve a x1.5 de la normal.
+	for i in int(3.5 * FPS):
+		await process_frame
+		keep_ahead.call()
+	# Sale de la estela por el costado: el bonus sigue unos 2 s.
+	var side := lead.global_position + lead.right() * 5.0 - lead.forward() * 2.0
+	var bonus_speed := _rider.speed
+	_rider.global_position = Vector3(side.x, _water.height_at(side.x, side.z), side.z)
+	await _wait(0.2)
+	_check(not _rider.slipstream.in_wake, "al costado ya no está en la estela")
+	await _wait(1.5)
+	_check(_rider.slipstream.amount == 1.0, "fuera de la estela mantiene el bonus (a los 1,7 s)")
+	_check(_rider.speed > bonus_speed - 0.3, "y la velocidad (%.1f m/s)" % _rider.speed)
+	await _wait(1.6)
+	_check(_rider.slipstream.amount == 0.0, "después de unos 2 s el bonus se apaga")
+	await _wait(3.0)
+	_check(_rider.speed <= stats.max_speed + 0.05, "y vuelve a la velocidad normal (%.1f m/s)" % _rider.speed)
+
+	# La estela es el recorrido: el otro va derecho, dobla y se aleja; por
+	# donde pasó todavía hay rebufo, aunque ya no esté adelante.
+	var h := _rider.heading
+	var start := _rider.global_position + _rider.right() * 30.0
+	lead.global_position = Vector3(start.x, _water.height_at(start.x, start.z), start.z)
+	lead.heading = h
+	lead.speed = stats.max_speed
+	await process_frame
+	var from := lead.global_position
+	await _wait(1.2)
+	var corner := lead.global_position
+	lead.heading = h - PI * 0.5
+	await _wait(1.2)
+	var mid := from.lerp(corner, 0.5)
+	_rider.heading = h
+	_rider.global_position = Vector3(mid.x, _water.height_at(mid.x, mid.z), mid.z)
+	await process_frame
+	await process_frame
+	var to_lead := (lead.global_position - _rider.global_position).normalized()
+	_check(to_lead.dot(_rider.forward()) < 0.6, "el otro ya no está adelante (dobló y se fue)")
+	_check(_rider.slipstream.in_wake, "siguiendo su recorrido, hay rebufo")
+	# Cuando la estela se disuelve, ya no.
+	await _wait(stats.slipstream_wake_time)
+	_rider.global_position = Vector3(mid.x, _water.height_at(mid.x, mid.z), mid.z)
+	await process_frame
+	await process_frame
+	_check(not _rider.slipstream.in_wake, "cuando la estela se disolvió, ya no hay rebufo")
+	# Cruzar la estela de costado no cuenta; siguiéndola, sí.
+	var behind := lead.global_position - lead.forward() * 6.0
+	_rider.global_position = Vector3(behind.x, _water.height_at(behind.x, behind.z), behind.z)
+	_rider.heading = lead.heading + PI * 0.5
+	await process_frame
+	await process_frame
+	_check(not _rider.slipstream.in_wake, "cruzar la estela de costado no da rebufo")
+	behind = lead.global_position - lead.forward() * 6.0
+	_rider.global_position = Vector3(behind.x, _water.height_at(behind.x, behind.z), behind.z)
+	_rider.heading = lead.heading
+	await process_frame
+	await process_frame
+	_check(_rider.slipstream.in_wake, "siguiéndola, sí")
+	# Si el otro se cae, la estela que dejó sigue un rato.
+	lead.fall()
+	await _wait(0.3)
+	_check(_rider.slipstream.in_wake, "la estela de uno que se cayó sigue contando un rato")
+	lead.queue_free()
+	_rider.turbo_time = 0.0
+	_rider.reset_nitro()
+	_rider.heading = my_heading
+	_set_action(&"p1_down", was_down)
+	await _wait(0.3)
 
 
 func _test_swells() -> void:
@@ -1098,6 +1237,7 @@ func _test_laps() -> void:
 	_check(_race.place_of(_rider) == 1, "llega 1º")
 	_check(_race.state == RaceManager.State.FINISHED, "termina la carrera")
 	var results := _main.get_node("Results") as ResultsPanel
+	await _wait(ResultsPanel.SHOW_DELAY + 0.2)
 	_check(results != null and results._panel.visible, "se muestran los resultados")
 
 
@@ -1245,10 +1385,7 @@ func _test_split_screen() -> void:
 	await process_frame
 	_check(last.catchup > 0.99, "con una vuelta de atraso el handicap es el máximo")
 	_check(last.trick_grace() > 0.05, "con handicap hay tolerancia al soltar tarde un truco")
-	_check(
-		split.huds[1]._nitro_label.text.begins_with("×"),
-		"el HUD muestra el multiplicador de nitro"
-	)
+	_check(not "_nitro_label" in split.huds[1], "el HUD no muestra el multiplicador de nitro (la ayuda sigue)")
 	main2.queue_free()
 	GameSettings.player_count = 1
 	GameSettings.bot_count = 0

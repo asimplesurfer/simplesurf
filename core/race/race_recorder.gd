@@ -17,7 +17,7 @@ const VERSION := 1
 const RIDER_FIELDS := [
 	"progress", "lateral", "x", "z", "y", "speed", "heading", "vy", "state", "grounded",
 	"nitro", "turbo_active", "steer_in", "throttle_in", "drift_in", "trick_in", "water_h",
-	"swell_h", "place", "catchup",
+	"swell_h", "place", "catchup", "slip", "wake_of", "route",
 ]
 const SWELL_FIELDS := [
 	"cx", "cz", "dir_x", "dir_z", "speed", "amplitude", "max_amplitude", "width", "half_length",
@@ -81,6 +81,7 @@ func _process(delta: float) -> void:
 
 func _rider_row(r: Rider, place: int) -> Array:
 	var loc := race.course.track.locate(r.position)
+	var route := int(race.course.track.locate_route(r.position).z) if race.course.track.route_count() > 1 else 0
 	var water_h := r.water.height_at(r.position.x, r.position.z) if r.water else 0.0
 	var swell_h := r.water.swell_height_at(r.position.x, r.position.z) if r.water else 0.0
 	var input := r.input if r.input else RiderInput.new()
@@ -90,6 +91,10 @@ func _rider_row(r: Rider, place: int) -> Array:
 		maxi(STATES.find(String(r.state_machine.current_name)), -1), 1 if r.grounded else 0,
 		_r(r.nitro), 1 if r.turbo_active else 0, _r(input.steer), _r(input.throttle),
 		1 if input.drift else 0, 1 if input.trick else 0, _r(water_h), _r(swell_h), place, _r(r.catchup),
+		# Rebufo (0..1), de quién es la estela por la que va (-1: ninguna) y por
+		# qué camino va (0 = principal).
+		_r(r.slipstream.amount if r.slipstream and r.slipstream_enabled else 0.0, 100.0),
+		race.racers.find(r.slipstream.wake_of) if r.slipstream and r.slipstream.wake_of else -1, route,
 	]
 
 
@@ -117,6 +122,8 @@ func _connect_riders() -> void:
 		r.geyser_launched.connect(func() -> void: _event(k, "geyser", []))
 		r.bumped.connect(func(_d: Vector3, strength: float) -> void: _event(k, "bumped", [_r(strength)]))
 	race.lap_started.connect(func(r: Rider, lap: int) -> void: _event(race.racers.find(r), "lap", [lap]))
+	race.checkpoint_passed.connect(func(r: Rider, number: int, _count: int) -> void: _event(race.racers.find(r), "checkpoint", [number]))
+	race.checkpoint_missed.connect(func(r: Rider, number: int) -> void: _event(race.racers.find(r), "checkpoint_missed", [number]))
 	race.racer_finished.connect(func(r: Rider, place: int) -> void:
 		_event(race.racers.find(r), "finish", [place, _r(race.finish_times.get(r, 0.0))])
 	)

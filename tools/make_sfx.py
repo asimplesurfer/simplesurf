@@ -117,6 +117,16 @@ def splash(seconds=0.7, bright=3500.0, thump=True):
     return s
 
 
+def cling(freq=1318.5, seconds=0.22):
+    """Campanita: parciales casi armónicos (uno corrido, metálico) que se
+    apagan rápido; los agudos, más rápido."""
+    n = int(SR * seconds)
+    tt = t(seconds)
+    parts = ((1.0, 1.0, 1.0), (2.0, 0.35, 1.6), (3.0, 0.15, 2.2), (4.16, 0.12, 3.0))
+    s = sum(a * np.sin(2 * np.pi * freq * k * tt) * np.exp(-5.0 * d * tt / seconds) for k, a, d in parts)
+    return s * env(n, 0.001, seconds, 1.0)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     # Caer al agua.
@@ -142,6 +152,9 @@ def main():
     # Truco logrado: dos notas que suben.
     ok = [tone(f, 0.15, (1.0, 0.5, 0.25)) * env(int(SR * 0.15), 0.003, 0.15) for f in (659, 988)]
     save("trick_ok", concat(*ok), 0.7)
+    # Cada tiempo de truco completo (x1, x2...): "cling" corto y brillante
+    # (campanita). El juego le sube el tono con cada x.
+    save("trick_tick", cling(), 0.7)
     # Truco fallido: "wah" que baja.
     wah = sweep(420, 140, 0.5, "tri") * env(int(SR * 0.5), 0.01, 0.5, 1.5)
     save("trick_fail", lowpass(wah, 1800), 0.8)

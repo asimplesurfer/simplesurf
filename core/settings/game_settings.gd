@@ -60,14 +60,18 @@ const TRICK_TIMES: Array[int] = [60, 120, 180, 300]
 const TRICK_TIME_NAMES := ["1 minuto", "2 minutos", "3 minutos", "5 minutos"]
 static var trick_map: int = 0
 static var trick_time: int = 1
-## La demo siempre es igual: dos bots en Imposible, en El Atolón con tormenta
+## La demo siempre es igual: dos bots en Imposible, en Tropical con tormenta
 ## (ver RaceConfig.demo; el modo de la partida va en su RaceConfig, no acá).
-const DEMO_MAP := "atoll"
+const DEMO_MAP := "tropical"
 const DEMO_WEATHER := Weather.STORM
 const DEMO_BOTS := 2
 const DEMO_LEVEL := 4
-## Personaje de cada jugador (índice -> CharacterData).
+## Personaje de cada jugador (índice -> CharacterData): con el que juega.
 static var characters: Dictionary = {}
+## El surfista que armó cada jugador a su gusto (índice -> Dictionary, ver
+## CharacterData.to_dict). Se guarda aparte: si un día juega con uno de los
+## surfistas armados, el suyo no se pierde.
+static var own_characters: Dictionary = {}
 static var _loaded: bool = false
 
 
@@ -88,8 +92,8 @@ static func load_settings() -> void:
 		weather = clampi(int(cfg.get_value("gameplay", "weather", Weather.SUNNY)), 0, WEATHER_NAMES.size() - 1) as Weather
 		time_of_day = clampi(int(cfg.get_value("gameplay", "time_of_day", TimeOfDay.DAY)), 0, TIME_NAMES.size() - 1) as TimeOfDay
 		wave_mode = clampi(int(cfg.get_value("gameplay", "wave_mode", WaveMode.SURGES)), 0, 1) as WaveMode
-		bot_count = clampi(int(cfg.get_value("gameplay", "bot_count", 1)), 0, 3)
-		bot_level = clampi(int(cfg.get_value("gameplay", "bot_level", 1)), 0, AIDifficulty.NAMES.size() - 1)
+		bot_count = clampi(int(cfg.get_value("gameplay", "bot_count", 1)), 0, TrackMap.MAX_BOTS)
+		bot_level = clampi(int(cfg.get_value("gameplay", "bot_level", 1)), 0, AIDifficulty.MIXED)
 		trick_map = clampi(int(cfg.get_value("tricks", "map", 0)), 0, TrickMaps.MAPS.size() - 1)
 		trick_time = clampi(int(cfg.get_value("tricks", "time", 1)), 0, TRICK_TIMES.size() - 1)
 		music_choice = clampi(int(cfg.get_value("audio", "music", MUSIC_SHUFFLE)), 0, MUSIC_SHUFFLE)
@@ -102,6 +106,9 @@ static func load_settings() -> void:
 			var d: Variant = cfg.get_value("characters", key)
 			if d is Dictionary:
 				characters[i] = CharacterData.from_dict(d)
+			var own: Variant = cfg.get_value("characters", "own_%d" % i, null)
+			if own is Dictionary:
+				own_characters[i] = CharacterData.from_dict(own).to_dict()
 
 
 static func save_settings() -> void:
@@ -127,6 +134,8 @@ static func save_settings() -> void:
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	for i in characters:
 		cfg.set_value("characters", "player_%d" % i, (characters[i] as CharacterData).to_dict())
+	for i in own_characters:
+		cfg.set_value("characters", "own_%d" % i, own_characters[i])
 	cfg.save(PATH)
 
 
@@ -151,6 +160,14 @@ static func character_for(player_index: int) -> CharacterData:
 	if not characters.has(player_index):
 		characters[player_index] = CharacterData.default_for_player(player_index)
 	return characters[player_index]
+
+
+## El surfista que el jugador armó a su gusto (si nunca armó uno, con el que
+## viene jugando).
+static func own_character_for(player_index: int) -> Dictionary:
+	if not own_characters.has(player_index):
+		own_characters[player_index] = character_for(player_index).to_dict()
+	return own_characters[player_index]
 
 
 static func jump_style_name() -> String:
@@ -186,13 +203,17 @@ static func track_layout_names() -> Array[String]:
 	return TrackMap.names()
 
 
-## Vueltas de la carrera según el mapa (el archipiélago y el atolón son mucho
-## más largos que la isla).
 ## Segundos que dura una partida del modo trucos (según lo elegido).
 static func trick_seconds() -> int:
 	return TRICK_TIMES[clampi(trick_time, 0, TRICK_TIMES.size() - 1)]
 
 
+## Vueltas de la carrera según el mapa (cada mapa dice las suyas).
 static func laps_for(layout: int) -> int:
 	return TrackMap.for_layout(layout).laps
+
+
+## Cuántos bots se pueden poner en ese mapa como máximo.
+static func max_bots_for(layout: int) -> int:
+	return TrackMap.for_layout(layout).max_bots
 

@@ -38,8 +38,8 @@ func build(course: Course) -> void:
 	arch.position = Vector3(x, 0.0, z)
 	arch.rotation.y = deg_to_rad(angle)
 	course.add_child(arch, true)
-	var stone := ToonMaterial.make(stone_color, 0.12)
-	var moss := ToonMaterial.make(moss_color, 0.12)
+	var stone := ToonMaterial.make(stone_color, 0.0)
+	var moss := ToonMaterial.make(moss_color, 0.0)
 	var arng := RandomNumberGenerator.new()
 	arng.seed = shape_seed
 	var steps := 15
