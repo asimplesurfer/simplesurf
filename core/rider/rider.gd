@@ -133,6 +133,22 @@ var lip_progress: float = 0.0
 ## Modo trucos: la ola que rompe en tubo y lo lleva adentro (ver el estado
 ## `barrel`; null si no está en ninguna).
 var barrel_wave: Swell = null
+## El último tubo (modo trucos) en el que estuvo: en ese no vuelve a entrar.
+var last_barrel_wave: Swell = null
+## Cómo terminó el truco exótico (1 = hasta el final; menos si salió antes,
+## por ejemplo saltando del borde): achica el bonus (ver ExoticTrick.bonus_for).
+## Lo pone el estado justo antes de finish_exotic.
+var exotic_quality: float = 1.0
+## Modo trucos, la salida: mientras es mayor que 0 rema solo, acostado, con
+## esa fuerza (0..1) aunque no tenga el control, y no se para (ver el estado
+## `paddling` y TrickAttack.PADDLE_OUT).
+var paddle_out: float = 0.0
+## Modo trucos, la salida: 1 = la cámara lo mira de frente (con la isla
+## atrás); baja a 0 y la cámara queda detrás, como siempre (ver ChaseCamera).
+var intro_view: float = 0.0
+## Lo que hay debajo cuando va montado en algo que no es agua (el lomo de la
+## ballena): null si no.
+var mount: Node3D = null
 ## El truco exótico que está haciendo (ExoticTrick.Kind.NONE si ninguno) y
 ## cuánto lleva (0..1: para la música; ver ExoticTrick).
 var exotic: ExoticTrick.Kind = ExoticTrick.Kind.NONE
@@ -342,6 +358,11 @@ func _ready() -> void:
 	barreling.set_script(preload("res://core/rider/states/state_barrel.gd"))
 	barreling.name = "Barrel"
 	state_machine.add_child(barreling)
+	# Sobre el lomo de la ballena (modo trucos; ver Whale).
+	var whaling := RiderState.new()
+	whaling.set_script(preload("res://core/rider/states/state_whale.gd"))
+	whaling.name = "Whale"
+	state_machine.add_child(whaling)
 	# Adentro de un tubo (ver TubeWave).
 	var tubing := RiderState.new()
 	tubing.set_script(preload("res://core/rider/states/state_tube.gd"))
@@ -728,6 +749,7 @@ func fire_turbo() -> bool:
 func start_exotic(kind: ExoticTrick.Kind) -> void:
 	exotic = kind
 	exotic_progress = 0.0
+	exotic_quality = 1.0
 	exotic_started.emit(kind)
 
 
@@ -858,7 +880,20 @@ func _near_crest() -> bool:
 ## acá (sin el freno del aire fino: v² = 2·g·altura).
 func _launch_speed_for(part: float) -> float:
 	var wave_h := water.swell_height_at(position.x, position.z) if water else 0.0
-	return sqrt(2.0 * stats.gravity * maxf(wave_h * part, LAUNCH_MIN_HEIGHT))
+	return sqrt(2.0 * stats.gravity * maxf(wave_h * part, LAUNCH_MIN_HEIGHT) * _launch_mult())
+
+
+## Si está sobre una ola que lanza más que las demás (Swell.launch_mult: la
+## estela del crucero, la ola de la ballena), cuántas veces más alto.
+func _launch_mult() -> float:
+	if water == null:
+		return 1.0
+	var p := Vector2(position.x, position.z)
+	var best := 1.0
+	for sw in water.swells:
+		if sw.launch_mult != 1.0 and sw.height_at(p) > sw.amplitude * 0.5:
+			best = maxf(best, sw.launch_mult)
+	return best
 
 
 ## Lo lanzó una ola: queda en el aire, listo para trucos (y el pop, si lo apretó).
@@ -1159,6 +1194,11 @@ func is_fallen() -> bool:
 ## true mientras lo lleva una ola de borde.
 func on_lip() -> bool:
 	return lip_wave != null
+
+
+## true mientras surfea sobre el lomo de la ballena (modo trucos; ver Whale).
+func on_whale() -> bool:
+	return mount != null and state_machine.current_name == &"whale"
 
 
 ## true adentro de un tubo: el de carrera (TubeWave) o el de una ola que rompe

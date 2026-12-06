@@ -25,6 +25,9 @@ uniform int rider_count = 0;
 uniform vec2 hand_rest = vec2(0.15, 1.1);
 // La ola de la tribuna: xy = dirección a lo largo de la tribuna, z = fuerza.
 uniform vec3 ola = vec3(0.0);
+// Todo el público enloquecido, esté donde esté el surfista (modo trucos: un
+// combo grande o un trucazo): 0 nada, 1 alentando, 2 con todo.
+uniform float fever = 0.0;
 // Mirar al surfista más cercano: cuánto puede girar como mucho (rad; 0 = no
 // gira), alrededor de qué eje vertical (xz en el modelo) y si gira entera
 // (parados) o solo de la cintura para arriba (sentados).
@@ -52,6 +55,7 @@ float crowd_excite(vec3 origin, out vec3 look) {
 		best = min(best, d);
 		e = max(e, smoothstep(60.0, 16.0, d) * riders[i].w);
 	}
+	e = max(e, fever);
 	// Dirección: un promedio que pesa mucho más al más cercano (si dos pasan
 	// casi a la par, la mirada pasa de uno al otro sin saltar).
 	vec2 sum = vec2(0.0);

@@ -32,7 +32,19 @@ func _show(score: int, rank: int) -> void:
 	if not people.is_empty() and people[0].best_combo > 0:
 		var combo := people[0].best_combo
 		rows.append("")
-		rows.append("Mejor combo:   ×%d · %s" % [combo, Hud.trick_grade(combo)[0]])
+		rows.append("Mejor salto:   ×%d · %s" % [combo, Hud.trick_grade(combo)[0]])
+	# La mejor cadena de trucos distintos (aire, borde, tubo, ballena...).
+	if not people.is_empty():
+		var chain := _session.best_combo_of(people[0])
+		if not chain.is_empty() and int(chain.get("links", 0)) >= 2:
+			if rows[rows.size() - 1] != "":
+				rows.append("")
+			var text := "Mejor combo:   %s · %s pts" % [
+				TrickCombo.mult_text(float(chain.mult)), TrickAttack.format_score(int(chain.points))]
+			if bool(chain.get("maximo", false)):
+				text = "[color=#%s]¡COMBO MÁXIMO![/color]\n%s" % [YELLOW.to_html(false), text]
+			rows.append(text)
+			rows.append("[font_size=20]%s[/font_size]" % str(chain.get("chain", "")))
 	rows.append("")
 	rows.append("Mejores puntajes (%s):" % _duration_name())
 	if _session.top.is_empty():
