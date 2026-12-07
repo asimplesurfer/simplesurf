@@ -64,6 +64,8 @@ func _run() -> void:
 		audio.name = "AudioManager"
 		root.add_child(audio)
 	GameSettings.load_settings()
+	# El menú principal sin su fondo 3D (lo prende el test que lo prueba).
+	CharacterSelect.backdrops = false
 	var defaults := {
 		"jump_style": GameSettings.jump_style,
 		"wave_mode": GameSettings.wave_mode,
@@ -118,6 +120,10 @@ func _reset_settings() -> void:
 	GameSettings.track_layout = TrackMap.index_of("classic")
 	GameSettings.weather = GameSettings.Weather.SUNNY
 	GameSettings.jump_style = GameSettings.JumpStyle.FREE
+	GameSettings.game_mode = GameSettings.GameMode.RACE
+	GameSettings.race_laps = 0
+	GameSettings.free_open_sea = true
+	GameSettings.menu_style = 0
 	Engine.time_scale = 1.0
 	for action in InputMap.get_actions():
 		if String(action).begins_with("p1_") or String(action).begins_with("p2_"):

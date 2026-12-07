@@ -104,7 +104,9 @@ var tubes: TubeDirector
 func _ready() -> void:
 	add_to_group("race_manager")
 	course = get_node(course_path) as Course
-	_setup_input()
+	# De fondo en el menú no toca los mandos (los maneja el menú).
+	if not config.backdrop:
+		_setup_input()
 	_setup_gates()
 	_spawn_racers()
 	_update_guides()
@@ -154,12 +156,16 @@ func _ready() -> void:
 		var warm := ShaderWarmup.new()
 		warm.name = "ShaderWarmup"
 		add_child(warm)
+	for r in racers:
+		r.controls_locked = true
+	if config.backdrop:
+		# De fondo en el menú: sin sonido de carrera y ya largada.
+		skip_countdown.call_deferred()
+		return
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio:
 		audio.race_started()
 		audio.connect_race(self)
-	for r in racers:
-		r.controls_locked = true
 
 
 ## Descarga el registro de la carrera. Devuelve dónde quedó ("" si no hay).
@@ -773,8 +779,9 @@ func is_wrong_way(r: Rider) -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	# En la demo, cualquier tecla, botón o toque vuelve al menú.
-	if is_demo() and is_any_press(event):
+	# En la demo, cualquier tecla, botón o toque vuelve al menú (de fondo en el
+	# menú no: las teclas son del menú).
+	if is_demo() and not config.backdrop and is_any_press(event):
 		get_viewport().set_input_as_handled()
 		if not CharacterSelect.is_touch(event):
 			CharacterSelect.someone_played = true
@@ -782,6 +789,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if config.backdrop:
+		return
 	var key := event as InputEventKey
 	# Y: prueba de la ola tubo (aparece adelante de J1).
 	if key and key.pressed and not key.echo and key.physical_keycode == KEY_Y and tubes and state == State.RACING:

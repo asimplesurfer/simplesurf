@@ -391,17 +391,16 @@ func _test_bots_per_map_and_mixed() -> void:
 	_check(config.slots.size() == 8 and levels.size() == AIDifficulty.NAMES.size() and named,
 		"en el Ocho van 7 bots mezclados, de todas las dificultades y con la dificultad en el nombre (%s)" % str(levels.keys()))
 	# El menú: la fila de bots según el mapa.
-	var menu: Node = load("res://ui/menus/character_select.tscn").instantiate()
+	var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
 	root.add_child(menu)
 	await process_frame
-	menu.go_setup()
+	menu.go_setup(GameSettings.GameMode.RACE)
 	await process_frame
-	var count_ocho: int = (menu._bots_row_node as Node).get_child_count() - 1
+	var count_ocho: int = (menu.setup.find_row("Bots").names as Array).size()
 	menu.set_track_layout(tropical)
 	await process_frame
-	var count_tropical: int = (menu._bots_row_node as Node).get_child_count() - 1
-	var row_index: int = (menu._bots_row_node as Node).get_index()
-	_check(count_ocho == 8 and count_tropical == 4 and row_index == 0 and GameSettings.bot_count == 3,
+	var count_tropical: int = (menu.setup.find_row("Bots").names as Array).size()
+	_check(count_ocho == 8 and count_tropical == 4 and GameSettings.bot_count == 3,
 		"el menú ofrece de 0 a 7 bots en el Ocho y de 0 a 3 en Tropical (%d y %d opciones)" % [count_ocho, count_tropical])
 	menu.queue_free()
 	await process_frame

@@ -90,15 +90,28 @@ async function tap(key, times = 1) {
 await page.goto(url);
 await page.waitForSelector('canvas');
 // Esperar a que cargue el motor y arranque el menú. Si ya arrancó la demo
-// (10 s sin tocar nada), el clic vuelve al menú.
+// (10 s sin tocar nada), el clic vuelve al menú. (Arriba al medio: ahí el
+// menú principal no tiene nada para elegir.)
 await sleep(12000);
-await page.mouse.click(320, 180);
+await page.mouse.click(320, 6);
 await sleep(2500);
-// Título: si el clic cayó en JUGAR, ESC vuelve al botón. ESPACIO: JUGAR ->
-// cuántos juegan (1) -> tarjetas.
+// Menú principal (el clic cae en el mar, no elige nada; ESC por las dudas).
 await tap('Escape');
 await sleep(500);
 await shot('0_menu');
+// Los otros dos menús de prueba (E pasa al siguiente): la partida de fondo y
+// las tarjetas. Con dibujarlos alcanza: si un shader no compila, se ve en la
+// consola. El tercer E vuelve al primero.
+await tap('KeyE');
+await sleep(4000);
+await frames('0_menu_partida_de_fondo', 3);
+await tap('KeyE');
+await sleep(3000);
+await frames('0_menu_tarjetas', 3);
+await tap('KeyE');
+await sleep(2000);
+await frames('0_menu_otra_vez', 2);
+// ESPACIO: Carrera -> cuántos juegan (1) -> tarjetas.
 await tap('Space');
 await sleep(500);
 await tap('Space');
@@ -113,7 +126,7 @@ await tap('Space');
 await tap('ArrowRight');
 await sleep(800);
 await frames('0c_creador_elegido');
-// ENTER: listo -> armar la partida; ENTER: ¡a surfear!
+// ENTER: listo -> la partida (armá la carrera); ENTER: ¡a surfear!
 await tap('Escape');
 await tap('Enter');
 await sleep(800);
