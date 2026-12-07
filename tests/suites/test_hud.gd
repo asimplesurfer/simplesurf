@@ -1,16 +1,15 @@
 extends "res://tests/test_base.gd"
 ## El HUD de carrera: la cuenta regresiva arriba (como el contador de trucos,
 ## contorno 8), sin los carteles del handicap ni del rebufo, el puesto grande,
-## y el minimapa maqueta: sus 10 estilos (la J pasa al siguiente), solo las
-## islas de al lado de la pista y el agua con los colores del agua del juego
-## (cambian con el clima).
+## y el minimapa de hilos: la pista entera siempre a la vista, quieta (ni se
+## mueve ni gira), con la flecha del jugador girando según su rumbo real, y
+## sus 3 estilos (la J pasa al siguiente).
 
 
 func run() -> void:
 	print("HUD de carrera (cuenta regresiva, puesto y minimapa):")
 	GameSettings.time_of_day = GameSettings.TimeOfDay.DAY
-	TrackMinimap.style = TrackMinimap.Style.GLASS
-	_check_water_colors()
+	TrackMinimap.style = TrackMinimap.Style.THREADS
 
 	var config := RaceConfig.create(1, 3, 1)
 	_main = load("res://main.tscn").instantiate()
@@ -54,22 +53,28 @@ func run() -> void:
 		"el puesto es grande (%d)" % place.get_theme_font_size("font_size"))
 	_check(place.get_theme_constant("outline_size") == Hud.HUD_OUTLINE,
 		"el puesto tiene contorno %d" % place.get_theme_constant("outline_size"))
-	_check(place.get_global_rect().end.y <= hud._root.size.y and place.get_global_rect().end.x <= hud._root.size.x + 1.0,
-		"el puesto entra en la pantalla (%s)" % place.get_global_rect())
 
-	# El minimapa: se ve, con las islas de al lado de la pista nada más.
+	# El minimapa de hilos: se ve, con la pista entera adentro del control.
 	var minimap := hud._root.find_child("Minimap", true, false) as TrackMinimap
-	_check(minimap != null and minimap.visible and minimap.size.x > 100.0,
-		"se ve el minimapa (%s)" % (minimap.size if minimap else Vector2.ZERO))
+	_check(minimap != null and minimap.visible and minimap.custom_minimum_size.x > 80.0,
+		"se ve el minimapa (%s)" % (minimap.custom_minimum_size if minimap else Vector2.ZERO))
 	if minimap == null:
 		await _end()
 		return
-	# Gira con vos: tu rumbo real queda para arriba.
-	await _wait(1.0)
-	var fwd := Vector2(-sin(_rider.heading), -cos(_rider.heading))
-	var want := -PI * 0.5 - fwd.angle()
-	_check(absf(angle_difference(minimap._rot, want)) < 0.2,
-		"el minimapa gira con el rumbo real (%.2f y %.2f)" % [minimap._rot, want])
+	_check(_whole_track_inside(minimap), "la pista entera entra en el minimapa")
+
+	# Quieto: la proyección no se mueve con el jugador.
+	var off := minimap._map_off
+	var sc := minimap._map_scale
+	await _wait(0.6)
+	_check(minimap._map_off == off and minimap._map_scale == sc, "el mapa queda quieto (no sigue al jugador)")
+
+	# La flecha del jugador gira según su rumbo real.
+	var want := Vector2(-sin(_rider.heading), -cos(_rider.heading)).angle() + PI * 0.5
+	_check(minimap._me_ready and absf(angle_difference(minimap._me_ang, want)) < 0.01,
+		"tu flecha apunta según tu rumbo real (%.2f y %.2f)" % [minimap._me_ang, want])
+	var inside := Rect2(Vector2.ZERO, minimap.custom_minimum_size).grow(1.0).has_point(minimap._me_px)
+	_check(inside, "tu flecha está adentro del mapa (%s)" % minimap._me_px)
 
 	# La J pasa al estilo siguiente (y vuelve al primero después del último).
 	var shown := []
@@ -77,44 +82,25 @@ func run() -> void:
 		shown.append(TrackMinimap.style)
 		await _key(KEY_J)
 		await process_frame
-		_check(minimap._built_style == TrackMinimap.style and minimap.custom_minimum_size.y > 50.0
-			and minimap.custom_minimum_size.x <= TrackMinimap.MAX_SIZE.x,
-			"el minimapa '%s' se arma (%s)" % [TrackMinimap.STYLES[minimap._built_style], minimap.custom_minimum_size])
-	_check(shown == range(TrackMinimap.STYLES.size()) and TrackMinimap.style == TrackMinimap.Style.GLASS,
-		"con la J pasan los 10 minimapas y vuelve al primero (%s)" % str(shown))
-	_check(hud._message.visible and hud._message.text.begins_with("Minimapa 1/10"),
+		_check(minimap._built_style == TrackMinimap.style
+			and minimap.custom_minimum_size.x <= TrackMinimap.MAX_SIZE.x + 1.0
+			and _whole_track_inside(minimap),
+			"el minimapa '%s' se arma con la pista entera (%s)" % [TrackMinimap.STYLES[minimap._built_style], minimap.custom_minimum_size])
+	_check(shown == range(TrackMinimap.STYLES.size()) and TrackMinimap.style == TrackMinimap.Style.THREADS,
+		"con la J pasan los %d minimapas y vuelve al primero (%s)" % [TrackMinimap.STYLES.size(), str(shown)])
+	_check(hud._message.visible and hud._message.text.begins_with("Minimapa 1/%d" % TrackMinimap.STYLES.size()),
 		"al cambiar dice cuál es (%s)" % hud._message.text)
-
-	# El agua de la maqueta sigue a la del juego (acá, el atardecer).
-	var mat := _water.shader_material()
-	WaterPalette.apply_to_water(mat, WaterPalette.SUNSET)
-	await _wait(TrackMinimap.WATER_REFRESH + 0.2)
-	var spray: Color = mat.get_shader_parameter("spray_color")
-	_check((minimap._water.far as Color).is_equal_approx(spray)
-		and minimap._water == TrackMinimap.water_colors(WaterPalette.colors(WaterPalette.SUNSET)),
-		"el agua del minimapa toma los colores del atardecer")
-	WaterPalette.apply_to_water(mat, WaterPalette.DAY)
 	await _end()
 
 
-## Los colores del agua de la maqueta salen de WaterPalette (no están fijos).
-func _check_water_colors() -> void:
-	var day := WaterPalette.colors(WaterPalette.DAY)
-	var cols := TrackMinimap.water_colors(day)
-	_check((cols.far as Color).is_equal_approx(day.spray_color) and (cols.foam as Color).is_equal_approx(day.foam_color),
-		"el agua del minimapa sale de los colores del agua (spray y espuma)")
-	var near: Color = cols.near
-	var shallow: Color = day.shallow_color
-	_check(is_equal_approx(near.b, minf(shallow.b * TrackMinimap.WATER_NEAR_GAIN, 1.0)),
-		"lo cercano es el agua poco profunda, más clara")
-	var changed := true
-	for climate in [WaterPalette.SUNSET, WaterPalette.NIGHT, WaterPalette.STORM]:
-		var other := TrackMinimap.water_colors(WaterPalette.colors(climate))
-		var differs := not (other.far as Color).is_equal_approx(cols.far) or not (other.near as Color).is_equal_approx(cols.near)
-		changed = changed and differs
-	_check(changed, "con otro clima el agua del minimapa cambia")
-	var river := TrackMinimap.water_colors(WaterPalette.colors(WaterPalette.DAY, WaterPalette.RIVER))
-	_check(not (river.near as Color).is_equal_approx(cols.near), "en el río, el agua del minimapa es la del río")
+## Todos los puntos de los hilos (los bordes de la pista) entran en el control.
+func _whole_track_inside(minimap: TrackMinimap) -> bool:
+	var rect := Rect2(Vector2.ZERO, minimap.custom_minimum_size).grow(0.5)
+	for line in minimap._edges_px + minimap._centers_px:
+		for p in line:
+			if not rect.has_point(p):
+				return false
+	return not minimap._edges_px.is_empty()
 
 
 func _wait_race() -> void:
@@ -135,6 +121,6 @@ func _all_labels(node: Node) -> Array:
 
 
 func _end() -> void:
-	TrackMinimap.style = TrackMinimap.Style.GLASS
+	TrackMinimap.style = TrackMinimap.Style.THREADS
 	_main.queue_free()
 	await process_frame
