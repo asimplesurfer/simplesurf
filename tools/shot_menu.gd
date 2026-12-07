@@ -1,13 +1,24 @@
 extends SceneTree
-## Capturas del menú principal (sus tres estilos y el paso de "cuántos
-## juegan") y de la pantalla de la partida de cada modo (cada pestaña), para
-## revisarlos a ojo.
+## Capturas del menú principal (los modos, el paso de "cuántos juegan" y lo
+## que va haciendo el surfista del fondo) y de la pantalla de la partida de
+## cada modo (cada pestaña), para revisarlos a ojo.
 ##
 ## Uso (con pantalla, o con xvfb-run):
 ##   xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 \
-##     --resolution 1280x720 --script res://tools/shot_menu.gd -- carpeta [qué]
-## `qué`: principal, partida (sin nada: todo; varios separados por comas).
-## Deja en la carpeta menu_<estilo>_<qué>.png y partida_<modo>_<pestaña>.png.
+##     --resolution 1280x720 --fixed-fps 60 --script res://tools/shot_menu.gd -- carpeta [qué]
+## `qué`: principal, rutina, partida (sin nada: todo; varios separados por
+## comas). Deja en la carpeta menu_<qué>.png, rutina_<vista>_<momento>.png y
+## partida_<modo>_<pestaña>.png.
+## "rutina" sigue al surfista del fondo hasta que hizo de todo (la curva
+## cerrada, el derrape y el salto con truco) desde tres lados: como se ve en
+## el menú, de costado y de atrás.
+
+## El nombre de cada modo en los archivos.
+const MODE_TAGS := ["race", "time_trial", "tricks", "sumo", "free"]
+## Las vistas de la rutina: cuánto se gira al surfista (radianes).
+const ROUTINE_VIEWS := {"frente": 0.0, "costado": 1.0, "atras": 2.5}
+## La rutina se sigue como mucho este tiempo de juego (s).
+const ROUTINE_TIME := 60.0
 
 var out := "user://"
 
@@ -33,7 +44,10 @@ func _run() -> void:
 	GameSettings.load_settings()
 	CharacterSelect.someone_played = true
 	if only.is_empty() or only.has("principal"):
-		await _main_menus()
+		await _main_menu()
+	if only.is_empty() or only.has("rutina"):
+		for view: String in ROUTINE_VIEWS:
+			await _routine(view, ROUTINE_VIEWS[view])
 	if only.is_empty() or only.has("partida"):
 		await _setups()
 	if had:
@@ -51,25 +65,21 @@ func _open() -> CharacterSelect:
 	return menu
 
 
-## Los tres menús principales: los modos (con otro modo marcado en cada uno)
-## y el paso de cuántos juegan.
-func _main_menus() -> void:
-	var names := ["a_mar", "b_partida", "c_tarjetas"]
-	for style in names.size():
-		GameSettings.menu_style = style
-		GameSettings.game_mode = GameSettings.GameMode.RACE
-		GameSettings.player_count = 2
-		var menu := await _open()
-		await _backdrop_ready(menu)
-		await _shot("menu_%s_1_modos" % names[style])
-		menu.menu.move(Vector2i(0, 1) if style < 2 else Vector2i(1, 0))
-		menu.menu.move(Vector2i(0, 1) if style < 2 else Vector2i(1, 0))
-		menu.menu.move(Vector2i(0, 1) if style < 2 else Vector2i(1, 0))
-		await _shot("menu_%s_2_sumo" % names[style])
-		menu.menu.accept()
-		await _shot("menu_%s_3_cuantos" % names[style])
-		menu.queue_free()
-		await _frames(3)
+## El menú principal: los modos, con otro modo marcado, y el paso de cuántos
+## juegan.
+func _main_menu() -> void:
+	GameSettings.game_mode = GameSettings.GameMode.RACE
+	GameSettings.player_count = 2
+	var menu := await _open()
+	await _backdrop_ready(menu)
+	await _shot("menu_1_modos")
+	for i in 3:
+		menu.menu.move(Vector2i(0, 1))
+	await _shot("menu_2_sumo")
+	menu.menu.accept()
+	await _shot("menu_3_cuantos")
+	menu.queue_free()
+	await _frames(3)
 
 
 ## Espera a que el fondo 3D esté armado y haya aparecido del todo.
@@ -84,12 +94,79 @@ func _backdrop_ready(menu: CharacterSelect) -> void:
 	while clock < 1.5:
 		await process_frame
 		clock += root.get_process_delta_time()
-	# La carrera de fondo: que el grupo ya esté andando.
-	if menu.backdrop.kind == MenuBackdrop.Kind.MATCH:
-		clock = 0.0
-		while clock < 6.0:
+
+
+## Sigue al surfista del fondo y captura cada cosa que hace: andando, en la
+## curva cerrada, en el derrape y en el salto (agachado, en el aire y recién
+## caído). `turned`: cuánto se lo gira (0: como se ve en el menú).
+## Entre una captura y la otra el juego avanza sin dibujarse (si no, con el
+## dibujo por software tardaría una eternidad).
+func _routine(view: String, turned: float) -> void:
+	GameSettings.game_mode = GameSettings.GameMode.RACE
+	var menu := await _open()
+	await _backdrop_ready(menu)
+	var back := menu.backdrop
+	back.routine.set_seed(11)
+	back.turn(turned)
+	var done := {}
+	var last_act := -1
+	var act_time := 0.0
+	var air_time := -1.0
+	var land_time := -1.0
+	var clock := 0.0
+	var step := 1.0 / 60.0
+	RenderingServer.render_loop_enabled = false
+	while clock < ROUTINE_TIME and done.size() < 9:
+		await process_frame
+		clock += step
+		# Girado a mano: que no vuelva solo a su lugar.
+		back.turn(0.0)
+		var routine := back.routine
+		var rider := back.rider
+		if routine.act != last_act:
+			last_act = routine.act
+			act_time = 0.0
+		act_time += step
+		var in_air := rider.state_machine.current_name == &"airborne"
+		if in_air:
+			air_time = maxf(air_time, 0.0) + step
+			land_time = -1.0
+		elif air_time >= 0.0:
+			air_time = -1.0
+			land_time = 0.0
+		elif land_time >= 0.0:
+			land_time += step
+		var what := ""
+		if routine.act == MenuSurfer.Act.CRUISE and act_time >= 1.2 and land_time < 0.0:
+			what = "1_andando"
+		elif routine.act == MenuSurfer.Act.CARVE and act_time >= 0.6:
+			what = "2_curva"
+		elif routine.act == MenuSurfer.Act.DRIFT and act_time >= 0.6:
+			what = "3_derrape"
+		elif routine.act == MenuSurfer.Act.JUMP and not in_air and act_time >= 0.26 and air_time < 0.0:
+			what = "4_salto_agachado"
+		elif in_air and air_time >= 0.5:
+			what = "7_salto_bajando"
+		elif in_air and air_time >= 0.3:
+			what = "6_salto_truco"
+		elif in_air and air_time >= 0.1:
+			what = "5_salto_despega"
+		elif land_time >= 0.5:
+			what = "9_festejo"
+		elif land_time >= 0.12:
+			what = "8_salto_cae"
+		if what != "" and not done.has(what):
+			done[what] = true
+			RenderingServer.render_loop_enabled = true
 			await process_frame
-			clock += root.get_process_delta_time()
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(out.path_join("rutina_%s_%s.png" % [view, what]))
+			print("captura: rutina_%s_%s (a los %.1f s)" % [view, what, clock])
+			RenderingServer.render_loop_enabled = false
+			clock += step
+	RenderingServer.render_loop_enabled = true
+	menu.queue_free()
+	await _frames(3)
 
 
 ## La pantalla de la partida de cada modo: cada pestaña, y algunas filas.
@@ -102,7 +179,7 @@ func _setups() -> void:
 	for mode in GameSettings.MODE_NAMES.size():
 		menu.go_setup(mode)
 		await _frames(3)
-		var tag := String(MenuPhotos.MODES[mode])
+		var tag := String(MODE_TAGS[mode])
 		var setup := menu.setup
 		for t in setup.tab_names().size():
 			setup.tab = t

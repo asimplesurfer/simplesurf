@@ -104,7 +104,7 @@ var tubes: TubeDirector
 func _ready() -> void:
 	add_to_group("race_manager")
 	course = get_node(course_path) as Course
-	# De fondo en el menú no toca los mandos (los maneja el menú).
+	# Una partida para mirar (ver RaceConfig.backdrop) no toca los mandos.
 	if not config.backdrop:
 		_setup_input()
 	_setup_gates()
@@ -159,7 +159,7 @@ func _ready() -> void:
 	for r in racers:
 		r.controls_locked = true
 	if config.backdrop:
-		# De fondo en el menú: sin sonido de carrera y ya largada.
+		# Para mirar: sin sonido de carrera y ya largada.
 		skip_countdown.call_deferred()
 		return
 	var audio := get_node_or_null("/root/AudioManager")
@@ -779,8 +779,8 @@ func is_wrong_way(r: Rider) -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	# En la demo, cualquier tecla, botón o toque vuelve al menú (de fondo en el
-	# menú no: las teclas son del menú).
+	# En la demo, cualquier tecla, botón o toque vuelve al menú (en una partida
+	# para mirar, no: ver RaceConfig.backdrop).
 	if is_demo() and not config.backdrop and is_any_press(event):
 		get_viewport().set_input_as_handled()
 		if not CharacterSelect.is_touch(event):

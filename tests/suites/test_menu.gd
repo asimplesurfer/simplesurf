@@ -341,14 +341,13 @@ func _test_narrow_panels() -> void:
 	GameSettings.own_characters = saved_own
 
 
-## El menú principal: los cinco modos en sus tres estilos de prueba, y el
+## El menú principal: los cinco modos en una lista sobre el mar, y el
 ## recorrido de cada modo (los de una sola persona no preguntan cuántos juegan).
 func _test_main_menu() -> void:
 	print("Menú principal:")
-	var saved := [GameSettings.player_count, GameSettings.game_mode, GameSettings.menu_style]
+	var saved := [GameSettings.player_count, GameSettings.game_mode]
 	GameSettings.player_count = 3
 	GameSettings.game_mode = GameSettings.GameMode.RACE
-	GameSettings.menu_style = MainMenu.Style.SEA
 	var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
 	menu.auto_start = false
 	root.add_child(menu)
@@ -357,27 +356,25 @@ func _test_main_menu() -> void:
 	var main := menu.menu
 	_check(main != null and main.shown_modes() == GameSettings.MODE_NAMES.size() and main.shown_modes() == 5,
 		"se ven los cinco modos (%d)" % main.shown_modes())
-	_check(main.find_child("StyleSwitch", true, false) != null, "está el botón de prueba para cambiar de menú")
-	# Q / E pasan de un estilo a otro (y queda guardado).
-	var seen := [main.style]
-	for i in 2:
-		await _key(KEY_E)
-		seen.append(main.style)
-		_check(main.shown_modes() == 5, "en el estilo \"%s\" también están los cinco" % MainMenu.STYLE_NAMES[main.style])
-	_check(seen == [MainMenu.Style.SEA, MainMenu.Style.MATCH, MainMenu.Style.CARDS] and GameSettings.menu_style == MainMenu.Style.CARDS,
-		"E pasa por los tres menús de prueba y queda guardado el último (%s)" % str(seen))
+	_check(main.find_child("StyleSwitch", true, false) == null and main.find_child("Cards", true, false) == null,
+		"ya no están los menús de prueba ni su cartel")
+	var words: Array[String] = []
+	for l in main.find_children("*", "Label", true, false):
+		words.append((l as Label).text)
+	_check("Q" in words and "E" in words and "girar" in words, "las ayudas dicen con qué se gira al surfista (%s)" % str(words))
+	# Q / E giran al surfista del fondo: en el menú no cambian nada.
 	await _key(KEY_E)
-	_check(main.style == MainMenu.Style.SEA, "y después del tercero vuelve el primero")
 	await _key(KEY_Q)
-	_check(main.style == MainMenu.Style.CARDS, "Q va para el otro lado")
-	# En las tarjetas se mueve de costado; en las listas, para arriba y abajo.
-	await _key(KEY_RIGHT)
-	_check(main.mode == GameSettings.GameMode.TIME_TRIAL, "en las tarjetas, derecha pasa al modo siguiente")
-	await _key(KEY_Q)
-	await _key(KEY_Q)
+	_check(menu.screen == "title" and menu.menu == main and main.mode == GameSettings.GameMode.RACE and main.shown_modes() == 5,
+		"Q y E no cambian el menú")
+	# Los modos van en una lista: para arriba y para abajo.
 	await _key(KEY_DOWN)
-	_check(main.style == MainMenu.Style.SEA and main.mode == GameSettings.GameMode.TRICKS, "en la lista, abajo pasa al modo siguiente")
+	_check(main.mode == GameSettings.GameMode.TIME_TRIAL, "abajo pasa al modo siguiente")
+	await _key(KEY_RIGHT)
+	_check(main.mode == GameSettings.GameMode.TIME_TRIAL, "de costado no cambia de modo")
+	await _key(KEY_DOWN)
 	await _key(KEY_UP)
+	_check(main.mode == GameSettings.GameMode.TIME_TRIAL, "y arriba, al anterior")
 	# Contrarreloj es de una sola persona: directo al surfista, con un panel.
 	await _key(KEY_SPACE)
 	_check(GameSettings.game_mode == GameSettings.GameMode.TIME_TRIAL and menu.screen == "players" and menu.cards.size() == 1,
@@ -393,7 +390,6 @@ func _test_main_menu() -> void:
 	await _key(KEY_ENTER)
 	_check(GameSettings.game_mode == GameSettings.GameMode.SUMO and menu.choosing_count and menu.screen == "title",
 		"el sumo pregunta cuántos juegan")
-	_check(main.find_child("StyleSwitch", true, false) == null, "ahí ya no está el botón de prueba")
 	await _key(KEY_LEFT)
 	_check(GameSettings.player_count == 2, "izquierda y derecha cambian cuántos juegan")
 	await _key(KEY_ESCAPE)
@@ -409,12 +405,17 @@ func _test_main_menu() -> void:
 	for l in menu.menu.find_children("*", "Label", true, false):
 		caps.append((l as Label).text)
 	_check("A" in caps and "B" in caps and not ("ESPACIO" in caps), "con un mando, las ayudas dicen A y B (%s)" % str(caps))
+	await _key(KEY_ESCAPE)
+	await _pad(3, JOY_BUTTON_DPAD_DOWN)
+	caps.clear()
+	for l in menu.menu.find_children("*", "Label", true, false):
+		caps.append((l as Label).text)
+	_check("PALANCA DER." in caps and not ("Q" in caps), "y que se gira con la palanca derecha (%s)" % str(caps))
 	menu.queue_free()
 	await process_frame
 	InputSetup.clear_assignments()
 	GameSettings.player_count = saved[0]
 	GameSettings.game_mode = saved[1]
-	GameSettings.menu_style = saved[2]
 
 
 ## La pantalla de la partida: cada modo muestra solo lo suyo, las vueltas se
@@ -477,12 +478,9 @@ func _test_match_setup() -> void:
 	for i in GameSettings.TIME_NAMES.size():
 		if MenuPhotos.time(i) == null:
 			missing.append("hora %d" % i)
-	for i in GameSettings.MODE_NAMES.size():
-		if MenuPhotos.mode(i) == null:
-			missing.append("modo %d" % i)
 	if MenuPhotos.open_sea() == null:
 		missing.append("mar abierto")
-	_check(missing.is_empty(), "hay foto de cada mapa, clima, hora y modo (faltan: %s)" % str(missing))
+	_check(missing.is_empty(), "hay foto de cada mapa, clima y hora (faltan: %s)" % str(missing))
 	_check(MenuPhotos.map("un_mapa_que_no_existe") == null, "un mapa sin foto no rompe nada")
 
 	# La carrera: moverse por la grilla elige el mapa, y la vista lo muestra.
@@ -594,13 +592,12 @@ func _test_match_setup() -> void:
 	GameSettings.time_of_day = saved[6]
 
 
-## El fondo 3D del menú principal: el mar con el surfista del J1, o una
-## carrera de bots sin HUD, sin sonido y sin final; apagado fuera del menú
-## principal y afuera antes de abrir una partida.
+## El fondo 3D del menú principal: el mar de verdad con el surfista del J1
+## andando solo (dobla, derrapa, salta con trucos y no se cae), que se puede
+## girar; apagado fuera del menú principal y afuera antes de abrir una partida.
 func _test_backdrop() -> void:
 	print("Fondo del menú:")
-	var saved := [GameSettings.game_mode, GameSettings.menu_style, GameSettings.player_count]
-	GameSettings.menu_style = MainMenu.Style.SEA
+	var saved := [GameSettings.game_mode, GameSettings.player_count, Rider.trick_style]
 	GameSettings.game_mode = GameSettings.GameMode.RACE
 	GameSettings.player_count = 1
 	CharacterSelect.backdrops = true
@@ -612,51 +609,93 @@ func _test_backdrop() -> void:
 	_check(back != null and back.world == null, "el menú aparece antes que su fondo")
 	for i in 8:
 		await process_frame
-	_check(back.built() and back.kind == MenuBackdrop.Kind.SEA and back.world != null and back.world.get_node_or_null("Water") is Water,
+	_check(back.built() and back.world != null and back.world.get_node_or_null("Water") is Water,
 		"un par de cuadros después está el mar de verdad")
-	_check(back.world.get_node_or_null("MenuSurfer") != null and back.world.get_node_or_null("Session") == null,
-		"con el surfista del J1 flotando, y sin partida")
-	var riders_in_group := 0
-	for r in get_nodes_in_group("riders"):
-		riders_in_group += 1
-	_check(riders_in_group == 0, "en el mar no hay ningún surfista jugando")
-	# Las tarjetas: el mismo mar, sin surfista.
-	menu.menu.shift_style(-1)
-	for i in 4:
-		await process_frame
-	_check(menu.menu.style == MainMenu.Style.CARDS and back.kind == MenuBackdrop.Kind.SEA and back.world.get_node_or_null("MenuSurfer") == null,
-		"las tarjetas van sobre el mismo mar, sin el surfista")
-	# La partida de fondo.
-	menu.menu.shift_style(-1)
-	for i in 8:
-		await process_frame
-	var race := back.world.get_node_or_null("RaceManager") as RaceManager if back.world else null
-	_check(menu.menu.style == MainMenu.Style.MATCH and back.kind == MenuBackdrop.Kind.MATCH and race != null,
-		"el otro estilo arma una carrera de fondo")
-	var people := 0
-	for slot in race.config.slots:
-		if (slot as RacerSlot).kind != RacerSlot.Kind.BOT:
-			people += 1
-	_check(back.racers().size() == GameSettings.BACKDROP_BOTS and race.config.backdrop and people == 0,
-		"de %d bots solos (%d)" % [GameSettings.BACKDROP_BOTS, back.racers().size()])
+	var rider := back.rider
+	var routine := back.routine
+	_check(rider != null and routine != null and rider.get_node("Controller") == routine and not rider.is_human,
+		"con un surfista de verdad, manejado por su rutina")
+	_check(rider.visual.character.to_dict() == GameSettings.character_for(0).to_dict(), "que es el surfista del J1")
+	_check(back.world.get_node_or_null("Session") == null and back.world.get_node_or_null("Views") == null
+		and back.world.find_children("*", "Hud", true, false).is_empty(),
+		"sin partida, sin HUD y sin vistas de jugadores")
 	var signs := 0
 	for label in back.world.find_children("*", "Label3D", true, false):
 		if (label as Label3D).visible:
 			signs += 1
-	_check(signs == 0, "sin los carteles del mapa (%d a la vista)" % signs)
-	_check(back.world.find_children("*", "Hud", true, false).is_empty() and back.world.get_node_or_null("Views") == null,
-		"sin HUD ni vistas de jugadores")
+	_check(signs == 0, "sin carteles (%d a la vista)" % signs)
 	var audio := root.get_node("AudioManager")
-	_check(not audio._in_race, "y el juego sigue en \"menú\" (los bots no suenan)")
-	await _wait(2.5)
-	var moving := 0
-	for r in back.racers():
-		if r.speed > 2.0:
-			moving += 1
-	_check(moving == back.racers().size(), "los bots largan sin cuenta regresiva (%d andando)" % moving)
-	# Cualquier tecla sigue siendo del menú (no corta la carrera de fondo).
+	_check(not audio._in_race, "y el juego sigue en \"menú\" (el surfista no suena)")
+	# La rutina: anda y, cada tanto, dobla fuerte, derrapa o salta con truco.
+	routine.set_seed(7)
+	var seen := {"jumps": 0, "tricks": 0, "drifts": 0, "falls": 0, "carve": 0.0, "far": 0.0, "slow": 99.0}
+	rider.jumped.connect(func() -> void: seen.jumps += 1)
+	rider.trick_landed.connect(func(_spins: int) -> void:
+		if rider.last_landing_clean:
+			seen.tricks += 1
+	)
+	rider.drift_started.connect(func(_side: int) -> void: seen.drifts += 1)
+	rider.fell.connect(func() -> void: seen.falls += 1)
+	for i in 26 * 6:
+		await _wait(1.0 / 6.0)
+		if routine.act == MenuSurfer.Act.CARVE:
+			seen.carve = maxf(seen.carve, absf(rider.steer_amount))
+		seen.far = maxf(seen.far, Vector2(rider.position.x, rider.position.z).length())
+		seen.slow = minf(seen.slow, rider.speed)
+	_check(routine.acts_done >= 4, "en 26 segundos hizo varias cosas (%d)" % routine.acts_done)
+	_check(seen.jumps >= 1 and seen.tricks >= 1, "saltó y clavó trucos (%d saltos, %d clavados)" % [seen.jumps, seen.tricks])
+	_check(seen.drifts >= 1, "derrapó (%d)" % seen.drifts)
+	_check(seen.carve > 0.7, "y dobló fuerte, de las curvas que levantan agua (%.2f)" % seen.carve)
+	_check(seen.falls == 0 and seen.slow > 3.0, "sin caerse ni quedarse parado (lo más lento: %.1f m/s)" % seen.slow)
+	_check(seen.far < 400.0, "y sin irse lejos: da vueltas por el lugar (%.0f m)" % seen.far)
+	var cam := back.world.get_node("MenuCamera") as Camera3D
+	var gap := Vector2(cam.global_position.x - rider.position.x, cam.global_position.z - rider.position.z).length()
+	_check(absf(gap - MenuBackdrop.DISTANCE) < 1.0, "la cámara lo acompaña de cerca (a %.1f m)" % gap)
+	# Con cualquiera de los estilos de trucos cae parado.
+	for style: Rider.TrickStyle in [Rider.TrickStyle.TERMINAR, Rider.TrickStyle.SOLTAR, Rider.TrickStyle.LIMPIO_JUSTO]:
+		Rider.trick_style = style
+		var before: int = seen.tricks
+		var waited := 0.0
+		while not routine._can_start(rider) and waited < 6.0:
+			await _wait(0.1)
+			waited += 0.1
+		routine._start(MenuSurfer.Act.JUMP, rider)
+		await _wait(2.6)
+		_check(seen.tricks == before + 1 and seen.falls == 0 and not rider.is_fallen(),
+			"clava el truco con los trucos en el estilo %d" % style)
+	Rider.trick_style = saved[2]
+	# Se lo puede girar: con Q / E...
+	_check(is_zero_approx(back.turned()) and is_zero_approx(menu.turn_axis()), "sin tocar nada, no está girado")
+	var press := InputEventKey.new()
+	press.physical_keycode = KEY_E
+	press.keycode = KEY_E
+	press.pressed = true
+	Input.parse_input_event(press)
+	menu._idle_time = 5.0
+	for i in 6:
+		await process_frame
+	_check(is_equal_approx(menu.turn_axis(), 1.0) and back.turned() > 0.1, "manteniendo E gira (%.2f rad)" % back.turned())
+	_check(menu._idle_time < 0.2, "y girarlo cuenta como tocar algo (la demo espera)")
+	var release := press.duplicate() as InputEventKey
+	release.pressed = false
+	Input.parse_input_event(release)
+	await process_frame
+	# ...y arrastrando sobre el mar (no sobre la lista de modos).
+	var turned := back.turned()
+	menu._input(_mouse_button(Vector2(900.0, 300.0), true))
+	menu._input(_mouse_motion(Vector2(950.0, 300.0), Vector2(50.0, 0.0)))
+	_check(is_equal_approx(back.turned(), turned + 50.0 * CharacterSelect.DRAG_TURN), "arrastrando sobre el mar también (%.2f rad)" % back.turned())
+	menu._input(_mouse_button(Vector2(950.0, 300.0), false))
+	turned = back.turned()
+	menu._input(_mouse_button(Vector2(200.0, 300.0), true))
+	menu._input(_mouse_motion(Vector2(260.0, 300.0), Vector2(60.0, 0.0)))
+	menu._input(_mouse_button(Vector2(260.0, 300.0), false))
+	_check(is_equal_approx(back.turned(), turned), "arrastrando sobre la lista, no")
+	await _wait(MenuBackdrop.TURN_HOLD + 4.5)
+	_check(absf(back.turned()) < 0.02, "suelto, a los segundos vuelve solo a su lugar (%.3f rad)" % back.turned())
+	# Las teclas siguen siendo del menú.
 	await _key(KEY_DOWN)
-	_check(menu.screen == "title" and menu.menu.mode == GameSettings.GameMode.TIME_TRIAL and is_instance_valid(race),
+	_check(menu.screen == "title" and menu.menu.mode == GameSettings.GameMode.TIME_TRIAL and is_instance_valid(rider),
 		"las teclas siguen manejando el menú")
 	# En los surfistas el fondo queda armado pero apagado.
 	menu.go_players()
@@ -665,13 +704,39 @@ func _test_backdrop() -> void:
 	menu.go_title()
 	await process_frame
 	_check(back.visible and back.world.process_mode != Node.PROCESS_MODE_DISABLED, "y vuelve con el menú principal")
+	_check(back.rider == rider, "con el mismo surfista, que sigue andando (no se rehace)")
+	# Si el J1 cambia de surfista, el del fondo también (y sigue desde donde iba).
+	var other := CharacterData.from_dict(GameSettings.character_for(0).to_dict())
+	other.skin_index = 1 if other.skin_index != 1 else 2
+	var where := rider.position
+	back.set_surfer(other)
+	_check(back.rider != null and back.rider != rider and back.rider.visual.character == other
+		and back.rider.position.distance_to(where) < 0.5, "al cambiar de surfista se arma el nuevo en el mismo lugar")
+	rider = back.rider
 	# Al abrir una partida, se va.
 	menu.start_race()
-	_check(back.world == null and not is_instance_valid(race) or (race != null and race.is_queued_for_deletion()),
-		"al abrir una partida el fondo se saca")
+	_check(back.world == null and back.rider == null and not is_instance_valid(rider), "al abrir una partida el fondo se saca")
+	_check(get_nodes_in_group("riders").is_empty(), "y no queda ningún surfista suelto")
 	menu.queue_free()
 	for i in 3:
 		await process_frame
 	GameSettings.game_mode = saved[0]
-	GameSettings.menu_style = saved[1]
-	GameSettings.player_count = saved[2]
+	GameSettings.player_count = saved[1]
+
+
+func _mouse_button(at: Vector2, pressed: bool) -> InputEventMouseButton:
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = pressed
+	ev.position = at
+	ev.global_position = at
+	return ev
+
+
+func _mouse_motion(at: Vector2, relative: Vector2) -> InputEventMouseMotion:
+	var ev := InputEventMouseMotion.new()
+	ev.position = at
+	ev.global_position = at
+	ev.relative = relative
+	ev.button_mask = MOUSE_BUTTON_MASK_LEFT
+	return ev

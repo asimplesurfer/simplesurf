@@ -123,7 +123,6 @@ func _reset_settings() -> void:
 	GameSettings.game_mode = GameSettings.GameMode.RACE
 	GameSettings.race_laps = 0
 	GameSettings.free_open_sea = true
-	GameSettings.menu_style = 0
 	Engine.time_scale = 1.0
 	for action in InputMap.get_actions():
 		if String(action).begins_with("p1_") or String(action).begins_with("p2_"):
