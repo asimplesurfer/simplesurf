@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
-## Contrarreloj: solo J1, olas siempre iguales, mejores tiempos y fantasma.
+## Contrarreloj: solo J1, el mismo mar en cada intento, mejores tiempos y
+## fantasma.
 
 
 func run() -> void:
@@ -20,7 +21,7 @@ func run() -> void:
 	c.hair_index = 14
 	c.hat_index = 9
 	var run1 := await _run_trial(3.0)
-	var waves1: Array = run1[1]
+	var waves1: Dictionary = run1[1]
 	var entry := TimeTrial.records_of(TrackMap.for_layout(config.layout))
 	_check((entry.get("top", []) as Array).size() == 1, "guarda el tiempo")
 	_check(entry.has("ghost") and int(entry.ghost.character.hair) == 14, "guarda el fantasma con el personaje que hizo el récord")
@@ -28,8 +29,8 @@ func run() -> void:
 	c.hair_index = 2
 	c.hat_index = 0
 	var run2 := await _run_trial(3.0, true)
-	var waves2: Array = run2[1]
-	_check(waves1.size() >= 1 and waves1 == waves2, "las olas salen en los mismos lugares en cada intento (%d)" % waves1.size())
+	var waves2: Dictionary = run2[1]
+	_check(waves1.size() >= 1 and waves1 == waves2, "el mar es el mismo en cada intento (%d olas)" % waves1.size())
 	_check(run2[2], "aparece el fantasma, se mueve y no choca con nadie")
 	_check(run2[3] == 14, "el fantasma tiene el personaje del récord, aunque se haya cambiado")
 	_check(run2[4], "el HUD muestra el tiempo y el récord")
@@ -71,7 +72,8 @@ func run() -> void:
 	menu.queue_free()
 	await process_frame
 
-	_test_fixed_sets()
+	await _test_sea_and_ghost()
+	_test_sea()
 	_test_identity()
 	_test_shape()
 	_test_settings()
@@ -85,7 +87,7 @@ func run() -> void:
 
 
 ## Un intento de `seconds` segundos, terminado a la fuerza. Devuelve
-## [tiempo, centros de las primeras olas, fantasma ok, pelo del fantasma, hud ok].
+## [tiempo, el mar al final (ver _sea_now), fantasma ok, pelo del fantasma, hud ok].
 func _run_trial(seconds: float, check_ghost: bool = false) -> Array:
 	var m: Node = load("res://main.tscn").instantiate()
 	for child in m.get_children():
@@ -97,7 +99,7 @@ func _run_trial(seconds: float, check_ghost: bool = false) -> Array:
 	var race := m.get_node("RaceManager") as RaceManager
 	_set_action(&"p1_down", false)
 	race.skip_countdown()
-	var waves: Array = []
+	var waves := {}
 	var ghost_ok := false
 	var start_pos := Vector3.ZERO
 	var t := 0.0
@@ -110,7 +112,7 @@ func _run_trial(seconds: float, check_ghost: bool = false) -> Array:
 			start_pos = race.time_trial.ghost.position
 		if check_ghost and is_nan(mid_gap) and t > 1.5:
 			mid_gap = race.time_trial.gap()
-	waves = (m.get_node("WaveManager") as WaveManager).fixed_spawned.slice(0, 3)
+	waves = _sea_now(m)
 	var hair := -1
 	var hud_ok := false
 	if check_ghost:
@@ -138,27 +140,163 @@ func _run_trial(seconds: float, check_ghost: bool = false) -> Array:
 	return [time, waves, ghost_ok, hair, hud_ok]
 
 
-## Olas fijas en series: más olas y más grandes que en la carrera, siempre iguales.
-func _test_fixed_sets() -> void:
-	var course := Course.new()
-	course.map = TrackMap.for_layout(0)
-	var a := WaveManager.new()
-	var b := WaveManager.new()
-	a._build_fixed(course, 1000.0)
-	b._build_fixed(course, 1000.0)
-	_check(a._fixed == b._fixed, "las olas fijas son siempre las mismas")
+## Las olas del mar que están en el agua: id -> [centro, edad, vida] (redondeados).
+func _sea_now(m: Node) -> Dictionary:
+	var wm := m.get_node("WaveManager") as WaveManager
+	var out := {}
+	for id in wm._sea_swells:
+		var sw: Swell = wm._sea_swells[id]
+		out[id] = [snappedf(sw.center.x, 0.01), snappedf(sw.center.y, 0.01), snappedf(sw.age, 0.01), snappedf(sw.lifetime, 0.01)]
+	return out
+
+
+## Lo que preguntaba quien juega: si el fantasma va adelante, ¿salta olas que
+## están? Un récord a toda velocidad y otro intento frenando (el fantasma se
+## adelanta): el mar es el mismo (las olas no esperan al corredor) y, cada vez
+## que el fantasma iba por el agua en su récord, ahora va justo sobre el agua,
+## también arriba de las olas.
+func _test_sea_and_ghost() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TimeTrial.SAVE_PATH))
+	var fast := await _run_sea_trial(SEA_SECONDS, false)
+	var slow := await _run_sea_trial(SEA_SECONDS, true)
+	var a: Dictionary = fast.sea
+	var b: Dictionary = slow.sea
+	var common := 0
+	var same := true
+	for id in a:
+		if b.has(id):
+			common += 1
+			same = same and a[id] == b[id]
+	_check(common >= 2 and same,
+		"el mar es el mismo aunque se vaya a otra velocidad: las olas no esperan al corredor (%d en común)" % common)
+	_check(float(slow.lead) > 15.0, "frenando, el fantasma va adelante (%.0f m)" % float(slow.lead))
+	_check(float(slow.wave) > 1.5 and float(slow.err) < 0.35,
+		"el fantasma adelante va sobre el agua, también sobre las olas (ola de %.1f m; se separa %.2f m)" % [float(slow.wave), float(slow.err)])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TimeTrial.SAVE_PATH))
+
+
+## Cuánto dura cada intento de _test_sea_and_ghost (s): que el fantasma pase
+## por varias olas.
+const SEA_SECONDS := 8.0
+
+
+## Un intento para _test_sea_and_ghost (frenando o no). Devuelve el mar al
+## final (sea), cuánto se separó del agua el fantasma andando sobre ella (err,
+## m), la ola más alta que tuvo debajo (wave, m) y cuánto adelante quedó
+## (lead, m).
+func _run_sea_trial(seconds: float, brake: bool) -> Dictionary:
+	var m: Node = load("res://main.tscn").instantiate()
+	for child in m.get_children():
+		if child is GameSession:
+			(child as GameSession).config = RaceConfig.time_trial()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var race := m.get_node("RaceManager") as RaceManager
+	var water := m.get_node("Water") as Water
+	_set_action(&"p1_down", brake)
+	race.skip_countdown()
+	var err := 0.0
+	var wave := 0.0
+	var t := 0.0
+	while t < seconds:
+		await process_frame
+		t += 1.0 / 60.0
+		var g := race.time_trial.ghost
+		if g == null or not g.is_inside_tree() or not g.grounded or race.race_time < 0.3:
+			continue
+		err = maxf(err, absf(g.position.y - water.height_at(g.position.x, g.position.z)))
+		wave = maxf(wave, water.swell_height_at(g.position.x, g.position.z))
+	_set_action(&"p1_down", false)
+	var lead := 0.0
+	var ghost := race.time_trial.ghost
+	if ghost and ghost.is_inside_tree():
+		lead = ghost.position.distance_to(race.racers[0].position)
+	var out := {"sea": _sea_now(m), "err": err, "wave": wave, "lead": lead}
+	race._finish(race.racers[0])
+	await process_frame
+	m.queue_free()
+	await process_frame
+	await process_frame
+	return out
+
+
+## El mar sin el juego andando: siempre el mismo, en series que crecen, los
+## vecinos se turnan, en la largada no pasa ninguna ola por debajo y nunca se
+## pasa mucho rato sin una ola adelante (en ningún mapa, a ninguna velocidad).
+func _test_sea() -> void:
+	var tropical := TrackMap.all()[TrackMap.index_of("tropical")]
+	var a := FixedSea.build(tropical.id, 1378.0, 10.0)
+	var b := FixedSea.build(tropical.id, 1378.0, 10.0)
+	_check(a.slots.size() > 10 and a.slots == b.slots, "el mar de un mapa es siempre el mismo")
 	var big := 0
 	var total_amp := 0.0
-	for f in a._fixed:
-		total_amp += float(f[3])
-		if float(f[3]) >= WaveManager.FIXED_LAST_AMP.x:
+	var alternate := a.slots.size() % 2 == 0
+	for i in a.slots.size():
+		total_amp += float(a.slots[i][1])
+		if float(a.slots[i][1]) >= FixedSea.LAST_AMP.x:
 			big += 1
-	var avg := total_amp / maxf(a._fixed.size(), 1)
-	_check(a._fixed.size() >= 25, "hay muchas olas (%d en 1 km)" % a._fixed.size())
-	_check(avg > 4.0 and big >= 8, "y son grandes (promedio %.1f m, %d de las grandes)" % [avg, big])
-	course.free()
-	a.free()
-	b.free()
+		var next: Array = a.slots[(i + 1) % a.slots.size()]
+		alternate = alternate and is_equal_approx(absf(float(next[6]) - float(a.slots[i][6])), FixedSea.CYCLE * 0.5)
+	var avg := total_amp / a.slots.size()
+	_check(avg > 4.0 and big >= 8, "las olas son grandes (promedio %.1f m, %d de las grandes)" % [avg, big])
+	_check(alternate, "las olas vecinas se turnan (nacen medio ciclo corridas)")
+	var worst := 0.0
+	var worst_map := ""
+	var start_wave := 0.0
+	for map in TrackMap.all():
+		var lap := map.make_track().length()
+		var start := wrapf(RaceManager.START_ANGLE, 0.0, TAU) / TAU * lap
+		var sea := FixedSea.build(map.id, lap, start)
+		# La altura de las olas en la largada, durante la cuenta (sin contar
+		# cuánto crecieron: a lo sumo esto).
+		var t := -3.0
+		while t <= 0.0:
+			var h := 0.0
+			for w in sea.waves_at(t):
+				var slot: Array = sea.slots[w[3]]
+				var d := sea.ahead_of(start, w[1], lap * 0.5)
+				h += float(slot[1]) * exp(-pow(d / (float(slot[1]) * float(slot[3])), 2.0))
+			start_wave = maxf(start_wave, h)
+			t += 0.05
+		var speeds: Array[Callable] = [
+			func(_t: float) -> float: return 9.0,
+			func(_t: float) -> float: return 13.0,
+			func(_t: float) -> float: return 17.0,
+			# Cambiando: turbo, frenadas...
+			func(tt: float) -> float: return [9.0, 13.0, 17.0, 11.0, 15.0][int(tt / 2.0) % 5],
+		]
+		for speed in speeds:
+			var gap := _longest_without_wave(sea, start, lap * map.laps, speed)
+			if gap > worst:
+				worst = gap
+				worst_map = map.id
+	_check(start_wave < 0.1, "en la cuenta regresiva no pasa ninguna ola por la largada (%.2f m)" % start_wave)
+	_check(worst <= 3.5, "nunca más de 3,5 s sin una ola adelante (lo peor: %.1f s, en %s)" % [worst, worst_map])
+
+
+## Lo más que pasa (s) sin una ola adelante (de 10 a 95 m, como
+## WaveManager.has_wave_ahead, y que le queden al menos 3 s) alguien que larga
+## en `start` y va a `speed` (función del reloj) por `total` metros.
+func _longest_without_wave(sea: FixedSea, start: float, total: float, speed: Callable) -> float:
+	var dt := 0.1
+	var x := 0.0
+	var t := 0.0
+	var gap := 0.0
+	var worst := 0.0
+	while x < total:
+		var ahead := false
+		var at := fposmod(start + x, sea.lap_m)
+		for w in sea.waves_at(t):
+			var rel := sea.ahead_of(at, w[1], 30.0)
+			if rel > 10.0 and rel < 95.0 and sea.life_left(w) > 3.0:
+				ahead = true
+				break
+		gap = 0.0 if ahead else gap + dt
+		worst = maxf(worst, gap)
+		x += float(speed.call(t)) * dt
+		t += dt
+	return worst
 
 
 func _record(time: float) -> Dictionary:

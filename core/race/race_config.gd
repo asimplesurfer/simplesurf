@@ -186,8 +186,8 @@ static func sandbox() -> RaceConfig:
 	return config
 
 
-## Contrarreloj: J1 solo, en el mapa elegido, de día y con olas grandes que
-## salen siempre en los mismos lugares (así los tiempos se pueden comparar).
+## Contrarreloj: J1 solo, en el mapa elegido, de día y con el mismo mar en cada
+## intento (ver FixedSea: así los tiempos se pueden comparar).
 static func time_trial() -> RaceConfig:
 	var config := create(1, 0, 0)
 	config.mode = Mode.TIME_TRIAL

@@ -54,6 +54,7 @@ res://
 │   ├── ring_looks/                 # cómo se ve el círculo: mini rulo, delfines, arco natural (RingLook)
 │   ├── obstacle.gd                 # tira al rider (por coordenadas de pista)
 │   ├── wave_manager.gd             # modos CONSTANT_LEFT y SURGES
+│   ├── fixed_sea.gd                # contrarreloj: el mar con reloj, igual en cada intento
 │   ├── wave.gd                     # zona que lanza al aire
 │   └── water/
 │       ├── wave_definition.gd      # parámetros de ola compartidos shader/script
