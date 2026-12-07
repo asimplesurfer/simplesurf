@@ -7,18 +7,8 @@ extends Control
 ## vas; los rivales, puntos de su color. Se marcan los próximos controles (el
 ## que viene, fuerte; el que sigue, tenue) y la meta a cuadros.
 ##
-## Por ahora hay 3 estilos para probar en carrera: la J pasa al siguiente
-## (ver STYLES).
-##
 ## La pone la HUD arriba a la izquierda. Sin pista (el modo libre en mar
 ## abierto) no se ve.
-
-enum Style { THREADS, SINGLE, RELIEF }
-## Nombre de cada estilo (en el orden de Style): se muestra al cambiar con la J.
-const STYLES: Array[String] = ["Hilos", "Un hilo", "Relieve"]
-## El estilo elegido (se recuerda entre carreras).
-static var style: int = Style.THREADS
-static var _switched_frame: int = -1
 
 const INK := Color(0.05, 0.13, 0.2)
 ## Tamaño máximo (px) del mapa, y el margen para que los trazos no se corten.
@@ -49,8 +39,8 @@ var _map_off := Vector2.ZERO
 ## Las líneas ya proyectadas (no cambian durante la carrera).
 var _centers_px: Array[PackedVector2Array] = []
 var _edges_px: Array[PackedVector2Array] = []
-## Para qué estilo y tamaño está armado.
-var _built_style: int = -1
+## Si ya está armado, y para qué tamaño.
+var _built: bool = false
 var _built_compact: bool = false
 var _px: float = 1.0
 ## Tu flecha: dónde está y hacia dónde apunta (en _process, para los tests).
@@ -63,24 +53,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## Pasa al estilo siguiente (la J). Con varias pantallas, cada minimapa recibe
-## la tecla: se cambia una sola vez por cuadro.
-static func next_style() -> void:
-	if Engine.get_process_frames() == _switched_frame:
-		return
-	_switched_frame = Engine.get_process_frames()
-	style = (style + 1) % STYLES.size()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or key.physical_keycode != KEY_J or not visible:
-		return
-	next_style()
-	if hud:
-		hud.show_message("Minimapa %d/%d: %s" % [style + 1, STYLES.size(), STYLES[style]], Color.WHITE)
-
-
 func _process(_delta: float) -> void:
 	if _course == null or not is_instance_valid(_course):
 		_course = GameSession.find_in_scene(self, &"course") as Course
@@ -90,11 +62,11 @@ func _process(_delta: float) -> void:
 			visible = false
 			return
 		_read_course()
-		_built_style = -1
+		_built = false
 	visible = not _centers.is_empty()
 	if not visible:
 		return
-	if _built_style != style or _built_compact != compact:
+	if not _built or _built_compact != compact:
 		_build()
 	var me := _me()
 	if me:
@@ -214,7 +186,7 @@ func _pt(w: Vector2) -> Vector2:
 ## Arma la proyección: el mapa entero (bordes incluidos) metido en MAX_SIZE,
 ## quieto, y las líneas ya pasadas a px.
 func _build() -> void:
-	_built_style = style
+	_built = true
 	_built_compact = compact
 	_px = COMPACT if compact else 1.0
 	var lo := Vector2(INF, INF)
@@ -252,30 +224,13 @@ func _me() -> Rider:
 
 
 func _draw() -> void:
-	if _centers.is_empty() or _built_style < 0:
+	if _centers.is_empty() or not _built:
 		return
-	match style:
-		Style.SINGLE:
-			# Una sola línea fina por el medio: lo mínimo posible.
-			for line in _centers_px:
-				draw_polyline(line, Color(INK, 0.45), 4.6 * _px, true)
-			for line in _centers_px:
-				draw_polyline(line, Color.WHITE, 2.4 * _px, true)
-		Style.RELIEF:
-			# El borde oscuro apenas corrido para abajo: hilos en relieve.
-			for edge in _edges_px:
-				var low := PackedVector2Array()
-				for p in edge:
-					low.append(p + Vector2(0, 2.4) * _px)
-				draw_polyline(low, Color(INK, 0.55), 3.6 * _px, true)
-			for edge in _edges_px:
-				draw_polyline(edge, Color.WHITE, 2.6 * _px, true)
-		_:
-			# Hilos: los dos bordes finitos, con su sombrita oscura.
-			for edge in _edges_px:
-				draw_polyline(edge, Color(INK, 0.45), 4.4 * _px, true)
-			for edge in _edges_px:
-				draw_polyline(edge, Color.WHITE, 2.2 * _px, true)
+	# Hilos: los bordes finitos, con su sombrita oscura.
+	for edge in _edges_px:
+		draw_polyline(edge, Color(INK, 0.45), 4.4 * _px, true)
+	for edge in _edges_px:
+		draw_polyline(edge, Color.WHITE, 2.2 * _px, true)
 	_draw_finish()
 	_draw_gates()
 	_draw_racers()
@@ -326,8 +281,8 @@ func _draw_racers() -> void:
 			continue
 		var p := _pt(Vector2(r.global_position.x, r.global_position.z))
 		var col: Color = RaceReplay.COLORS[i % RaceReplay.COLORS.size()]
-		draw_circle(p, 4.4 * _px, col, true, -1.0, true)
-		draw_arc(p, 4.4 * _px, 0.0, TAU, 20, INK, 2.0 * _px, true)
+		draw_circle(p, 4.2 * _px, col, true, -1.0, true)
+		draw_arc(p, 4.2 * _px, 0.0, TAU, 20, INK, 0.9 * _px, true)
 	if not _me_ready:
 		return
 	var shape := PackedVector2Array()
@@ -336,4 +291,4 @@ func _draw_racers() -> void:
 	draw_colored_polygon(shape, RaceReplay.ME)
 	var edge := shape.duplicate()
 	edge.append(edge[0])
-	draw_polyline(edge, INK, 2.4 * _px, true)
+	draw_polyline(edge, INK, 1.0 * _px, true)

@@ -1,7 +1,6 @@
 extends SceneTree
 ## Capturas del HUD de carrera: la cuenta regresiva, la pantalla entera y el
-## minimapa en cada uno de sus estilos (ver TrackMinimap.STYLES), con los
-## corredores repartidos por la pista.
+## minimapa de hilos, con los corredores repartidos por la pista.
 ## Uso: xvfb-run godot --path . --rendering-driver opengl3 --resolution 1920x1080
 ##        --fixed-fps 60 --script res://tools/shot_hud.gd -- carpeta [dia|atardecer|noche] [sol|tormenta] [mapa]
 
@@ -35,16 +34,11 @@ func _run() -> void:
 	var track := race.course.track
 	var me := race.humans()[0]
 	var a0 := track.angle_of(me.global_position)
-	# (Se carga acá: nombrarlo arriba hace que se arme antes que sus clases.)
-	var minimap: GDScript = load("res://ui/hud/track_minimap.gd")
-	for i in (minimap.get("STYLES") as Array).size():
-		minimap.set("style", i)
-		for f in 3:
-			_spread(race, a0)
-			await process_frame
-		await _save(out.path_join("estilo_%02d.png" % (i + 1)), Rect2i(0, 0, 500, 420))
-		if i == 0:
-			await _save(out.path_join("pantalla.png"))
+	for f in 3:
+		_spread(race, a0)
+		await process_frame
+	await _save(out.path_join("minimapa.png"), Rect2i(0, 0, 500, 420))
+	await _save(out.path_join("pantalla.png"))
 	print("LISTO ", out)
 	quit()
 

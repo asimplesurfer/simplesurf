@@ -2,14 +2,12 @@ extends "res://tests/test_base.gd"
 ## El HUD de carrera: la cuenta regresiva arriba (como el contador de trucos,
 ## contorno 8), sin los carteles del handicap ni del rebufo, el puesto grande,
 ## y el minimapa de hilos: la pista entera siempre a la vista, quieta (ni se
-## mueve ni gira), con la flecha del jugador girando según su rumbo real, y
-## sus 3 estilos (la J pasa al siguiente).
+## mueve ni gira), con la flecha del jugador girando según su rumbo real.
 
 
 func run() -> void:
 	print("HUD de carrera (cuenta regresiva, puesto y minimapa):")
 	GameSettings.time_of_day = GameSettings.TimeOfDay.DAY
-	TrackMinimap.style = TrackMinimap.Style.THREADS
 
 	var config := RaceConfig.create(1, 3, 1)
 	_main = load("res://main.tscn").instantiate()
@@ -75,21 +73,9 @@ func run() -> void:
 		"tu flecha apunta según tu rumbo real (%.2f y %.2f)" % [minimap._me_ang, want])
 	var inside := Rect2(Vector2.ZERO, minimap.custom_minimum_size).grow(1.0).has_point(minimap._me_px)
 	_check(inside, "tu flecha está adentro del mapa (%s)" % minimap._me_px)
-
-	# La J pasa al estilo siguiente (y vuelve al primero después del último).
-	var shown := []
-	for i in TrackMinimap.STYLES.size():
-		shown.append(TrackMinimap.style)
-		await _key(KEY_J)
-		await process_frame
-		_check(minimap._built_style == TrackMinimap.style
-			and minimap.custom_minimum_size.x <= TrackMinimap.MAX_SIZE.x + 1.0
-			and _whole_track_inside(minimap),
-			"el minimapa '%s' se arma con la pista entera (%s)" % [TrackMinimap.STYLES[minimap._built_style], minimap.custom_minimum_size])
-	_check(shown == range(TrackMinimap.STYLES.size()) and TrackMinimap.style == TrackMinimap.Style.THREADS,
-		"con la J pasan los %d minimapas y vuelve al primero (%s)" % [TrackMinimap.STYLES.size(), str(shown)])
-	_check(hud._message.visible and hud._message.text.begins_with("Minimapa 1/%d" % TrackMinimap.STYLES.size()),
-		"al cambiar dice cuál es (%s)" % hud._message.text)
+	_check(minimap.custom_minimum_size.x <= TrackMinimap.MAX_SIZE.x + 1.0
+		and minimap.custom_minimum_size.y <= TrackMinimap.MAX_SIZE.y + 1.0,
+		"el minimapa no se pasa del tamaño máximo (%s)" % minimap.custom_minimum_size)
 	await _end()
 
 
@@ -121,6 +107,5 @@ func _all_labels(node: Node) -> Array:
 
 
 func _end() -> void:
-	TrackMinimap.style = TrackMinimap.Style.THREADS
 	_main.queue_free()
 	await process_frame
