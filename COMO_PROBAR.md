@@ -66,10 +66,14 @@ Si el teclado no responde, haz clic dentro del juego.
    las flechas y ESPACIO / A. En Carrera, Sumo y Libre después se dice **cuántos
    juegan** (de 1 a 4; ESC / B vuelve a los modos). Contrarreloj y Trucos son de una
    sola persona: pasan directo al surfista.
-   - Por ahora hay **tres menús principales de prueba**, para elegir uno: "Mar y
-     surfista", "Partida de fondo" y "Tarjetas". Se pasa de uno a otro con Q / E
-     (LB / RB) o haciendo clic abajo a la derecha, donde dice MENÚ DE PRUEBA. Queda
-     guardado el último que se vio.
+   - Arriba de la lista va el **logo** ("simple SURF", en blanco): es un dibujo en
+     vector, así que se ve nítido en cualquier pantalla.
+   - De fondo está el mar del juego con **tu surfista andando solo**: va doblando
+     suave y cada tanto hace una curva cerrada que levanta agua, un derrape o un
+     salto con truco (si lo clava, festeja mirando a la cámara).
+   - **Se lo puede girar** para verlo de todos lados: Q / E, la palanca derecha del
+     mando, o arrastrando con el mouse (o el dedo) sobre el mar. Al soltarlo, a los
+     pocos segundos vuelve solo a su lugar. Mientras se lo gira no arranca la demo.
 2. **Elegí tu surfista**: cada jugador se
    une con ESPACIO / A, elige un surfista de la grilla con las flechas y marca ¡LISTO!
    (ENTER / Start). Cuando todos están listos se pasa a la partida del modo elegido.

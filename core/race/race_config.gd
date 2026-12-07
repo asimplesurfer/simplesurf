@@ -28,8 +28,9 @@ enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS, SUMO }
 ## ganar para llevarse la partida.
 @export var sumo_map: int = 0
 @export var sumo_wins: int = 3
-## La partida es el fondo del menú principal (ver MenuBackdrop): corren bots
-## solos, sin cuenta regresiva, sin sonido, sin teclas y sin final.
+## Una partida para mirar, sin nadie jugando (las fotos de los menús: ver
+## tools/shot_menu_photos.gd): sin cuenta regresiva, sin sonido, sin teclas y
+## sin final.
 @export var backdrop: bool = false
 
 
@@ -181,8 +182,8 @@ static func demo() -> RaceConfig:
 	return config
 
 
-## La carrera que se ve de fondo en el menú principal: bots solos en el mapa
-## de la demo, de día y con sol, que no termina nunca (ver `backdrop`).
+## Una carrera para mirar (las fotos de los menús): bots solos en el mapa de
+## la demo, de día y con sol, que no termina nunca (ver `backdrop`).
 static func menu_backdrop() -> RaceConfig:
 	var config := create(0, GameSettings.BACKDROP_BOTS, GameSettings.BACKDROP_LEVEL)
 	config.mode = Mode.DEMO

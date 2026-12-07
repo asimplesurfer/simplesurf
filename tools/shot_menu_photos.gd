@@ -1,8 +1,8 @@
 extends SceneTree
 ## Saca del juego las fotos que usan los menús y las guarda en assets/menu/:
 ## cada mapa visto desde el aire (maps/<id>.jpg), los mapas del sumo y de los
-## trucos (sumo/<id>.jpg, tricks/<id>.jpg), el mar abierto (maps/_mar.jpg), el
-## clima y la hora (ambience/...) y una de cada modo (modes/...).
+## trucos (sumo/<id>.jpg, tricks/<id>.jpg), el mar abierto (maps/_mar.jpg) y
+## el clima y la hora (ambience/...).
 ##
 ## Hay que volver a correrla cuando cambia un mapa o se agrega uno (un mapa
 ## sin foto muestra el dibujo de su recorrido: ver MenuPhotos).
@@ -10,9 +10,9 @@ extends SceneTree
 ## Uso (con pantalla, o con xvfb-run):
 ##   xvfb-run -a -s "-screen 0 1280x800x24" godot --path . --rendering-driver opengl3 \
 ##     --resolution 1280x800 --fixed-fps 60 --script res://tools/shot_menu_photos.gd -- [qué] [carpeta]
-## `qué`: mapas, sumo, trucos, mar, ambiente, modos (sin nada: todo; varios
-## separados por comas; "mapas:tropical" saca solo ese mapa). `carpeta`: dónde
-## guardarlas (por defecto, assets/menu del proyecto).
+## `qué`: mapas, sumo, trucos, mar, ambiente (sin nada: todo; varios separados
+## por comas; "mapas:tropical" saca solo ese mapa). `carpeta`: dónde guardarlas
+## (por defecto, assets/menu del proyecto).
 ## Después: godot --headless --path . --import (las fotos nuevas, con
 ## compress/mode=1 y mipmaps/generate=true en su .import, como las demás).
 
@@ -40,7 +40,7 @@ func _run() -> void:
 	var only := what.split(",", false)
 	GameSettings.load_settings()
 	CharacterSelect.someone_played = true
-	for part in ["maps", "sumo", "tricks", "ambience", "modes"]:
+	for part in ["maps", "sumo", "tricks", "ambience"]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_dir + "/" + part))
 	var some_maps: Array[String] = []
 	for o in only:
@@ -60,8 +60,6 @@ func _run() -> void:
 		await _sea_photo()
 	if only.is_empty() or only.has("ambiente"):
 		await _ambience_photos()
-	if only.is_empty() or only.has("modos"):
-		await _mode_photos()
 	quit()
 
 
@@ -157,68 +155,6 @@ func _ambience_photos() -> void:
 		await _close()
 
 
-# ---------------------------------------------------------------- modos
-
-## Una foto de cada modo. Los bots no hacen siempre lo mismo: conviene sacar
-## varias y quedarse con la mejor.
-func _mode_photos() -> void:
-	# Carrera: el grupo recién largado, de atrás y un poco arriba.
-	var config := RaceConfig.menu_backdrop()
-	await _open("res://main.tscn", "RaceManager", config, ["Views", "Results"], false)
-	var race := _scene.get_node("RaceManager") as RaceManager
-	await _settle(330)
-	await _snap(race.racers, 11.0, 4.2, 0.5, "modes/race.jpg")
-	await _close()
-
-	# Contrarreloj: uno solo, de costado, en el Anillo.
-	config = RaceConfig.menu_backdrop()
-	config.layout = TrackMap.find("classic")
-	config.slots.resize(1)
-	await _open("res://main.tscn", "RaceManager", config, ["Views", "Results"], false)
-	race = _scene.get_node("RaceManager") as RaceManager
-	await _settle(150)
-	await _snap(race.racers, 7.0, 2.2, -1.2, "modes/time_trial.jpg")
-	await _close()
-
-	# Trucos: un surfista en el aire, en la mitad de un truco (un bot de
-	# carrera: en el modo trucos no hay bots).
-	config = RaceConfig.menu_backdrop()
-	config.slots.resize(1)
-	await _open("res://main.tscn", "RaceManager", config, ["Views", "Results"], false)
-	race = _scene.get_node("RaceManager") as RaceManager
-	await _settle(200)
-	race.racers[0].preview_trick(2)
-	await _settle(45)
-	await _snap(race.racers, 5.5, 0.4, -0.8, "modes/tricks.jpg")
-	Engine.time_scale = 1.0
-	await _close()
-
-	# Sumo: el corral desde arriba, recién empezada la ronda.
-	config = RaceConfig.sumo(6)
-	for slot in config.slots:
-		(slot as RacerSlot).kind = RacerSlot.Kind.BOT
-	config.backdrop = true
-	await _open("res://sumo.tscn", "Session", config, ["Views", "Results"])
-	_cam.fov = 40.0
-	_look(Vector3(15.0, 17.0, 27.0), Vector3(0.0, 0.5, 2.0))
-	await _settle(300)
-	await _save("modes/sumo.jpg", SMALL)
-	await _close()
-
-	# Libre: el mar abierto del menú principal, con su surfista.
-	_scene = null
-	var back := MenuBackdrop.new()
-	back.subject_side = 0.0
-	back.set_surfer(GameSettings.character_for(0))
-	root.add_child(back)
-	back.show_kind(MenuBackdrop.Kind.SEA, true)
-	for i in 80:
-		await process_frame
-	await _save("modes/free.jpg", SMALL)
-	back.queue_free()
-	await process_frame
-
-
 # ---------------------------------------------------------------- piezas
 
 ## Abre una escena del juego con esa configuración, sin lo que no hace falta
@@ -309,32 +245,6 @@ func _aerial(center: Vector2, half: Vector2, fill: float = 0.92, elevation: floa
 	_look(target + away * dist, target)
 
 
-## La cámara sigue al grupo: a `back` m detrás, `up` m arriba y girada
-## `around` radianes alrededor de ellos.
-func _chase(riders: Array, back: float, up: float, around: float) -> void:
-	var center := Vector3.ZERO
-	var heading := 0.0
-	for r: Rider in riders:
-		center += r.global_position
-		heading = r.heading
-	center /= maxi(riders.size(), 1)
-	_focus.position = center
-	var forward := Vector3(-sin(heading), 0.0, -cos(heading))
-	var from := (-forward).rotated(Vector3.UP, around)
-	_cam.fov = 50.0
-	_look(center + from * back + Vector3.UP * up, center + Vector3.UP * 1.3)
-
-
-## Apunta la cámara al grupo (ver _chase), congela la partida y saca la foto.
-func _snap(riders: Array, back: float, up: float, around: float, file: String) -> void:
-	_chase(riders, back, up, around)
-	await _settle(2)
-	paused = true
-	_chase(riders, back, up, around)
-	await _save(file, SMALL)
-	paused = false
-
-
 func _look(eye: Vector3, target: Vector3) -> void:
 	_cam.look_at_from_position(eye, target, Vector3.UP)
 
@@ -354,9 +264,8 @@ func _settle(frames: int = SETTLE) -> void:
 ## Guarda lo que se ve, recortado a 16:10 y achicado a `size`.
 func _save(file: String, size: Vector2i) -> void:
 	# Los carteles de los puntos de control son para el que corre.
-	if _scene:
-		for label in _scene.find_children("*", "Label3D", true, false):
-			(label as Label3D).visible = false
+	for label in _scene.find_children("*", "Label3D", true, false):
+		(label as Label3D).visible = false
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()

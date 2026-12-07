@@ -30,6 +30,10 @@ const SANDBOX_SCENE := "res://sandbox.tscn"
 const TRICKS_SCENE := "res://tricks.tscn"
 const SUMO_SCENE := "res://sumo.tscn"
 const IDLE_DEMO_TIME := 10.0
+## Girar al surfista del menú principal: desde cuánto cuenta la palanca
+## derecha y cuántos radianes gira por cada píxel que se arrastra.
+const TURN_DEADZONE := 0.25
+const DRAG_TURN := 0.008
 const SEA_SHADER := preload("res://ui/shaders/menu_sea.gdshader")
 ## Ancho de la pantalla (menos los márgenes) y espacio entre los paneles de
 ## los jugadores.
@@ -138,6 +142,8 @@ var _stick_armed: Dictionary = {}
 var _bg: ColorRect
 ## Lo último que se tocó fue un mando (las ayudas nombran sus botones).
 var _pad: bool = false
+## Se está arrastrando sobre el mar del menú principal (gira al surfista).
+var _dragging: bool = false
 
 
 func _ready() -> void:
@@ -180,6 +186,7 @@ func _build() -> void:
 	cards.clear()
 	menu = null
 	setup = null
+	_dragging = false
 	_thumbs = ThumbRenderer.new()
 	add_child(_thumbs)
 	match screen:
@@ -209,19 +216,16 @@ func _build() -> void:
 func _build_title() -> void:
 	menu = MainMenu.new()
 	menu.name = "MainMenu"
-	menu.style = clampi(GameSettings.menu_style, 0, MainMenu.STYLE_NAMES.size() - 1)
 	menu.mode = GameSettings.game_mode
 	menu.step = MainMenu.Step.COUNT if choosing_count else MainMenu.Step.MODES
 	menu.pad = _pad
 	menu.mode_chosen.connect(choose_mode)
 	menu.count_chosen.connect(go_players)
-	menu.style_changed.connect(_on_style_changed)
 	add_child(menu)
 
 
-## El fondo 3D acompaña al menú principal: el mar (con el surfista del J1 en
-## el estilo "Mar y surfista") o la carrera de bots. En las otras pantallas
-## queda armado pero apagado.
+## El fondo 3D acompaña al menú principal: el mar, con el surfista del J1
+## andando. En las otras pantallas queda armado pero apagado.
 func _sync_backdrop() -> void:
 	if backdrop == null:
 		return
@@ -229,16 +233,23 @@ func _sync_backdrop() -> void:
 		backdrop.set_active(false)
 		return
 	backdrop.set_active(true)
-	var match_style := menu.style == MainMenu.Style.MATCH
-	backdrop.subject_side = 0.42 if menu.style != MainMenu.Style.CARDS else 0.0
-	backdrop.set_surfer(GameSettings.character_for(0) if menu.style == MainMenu.Style.SEA else null)
-	backdrop.show_kind(MenuBackdrop.Kind.MATCH if match_style else MenuBackdrop.Kind.SEA)
+	backdrop.set_surfer(GameSettings.character_for(0))
+	backdrop.open()
 
 
-func _on_style_changed() -> void:
-	GameSettings.menu_style = menu.style
-	GameSettings.save_settings()
-	_sync_backdrop()
+## Hacia dónde se está girando al surfista del fondo: Q / E, o la palanca
+## derecha de cualquier mando (-1 a 1; 0 si no se toca nada).
+func turn_axis() -> float:
+	var axis := 0.0
+	if Input.is_physical_key_pressed(KEY_E):
+		axis += 1.0
+	if Input.is_physical_key_pressed(KEY_Q):
+		axis -= 1.0
+	for device in Input.get_connected_joypads():
+		var stick := Input.get_joy_axis(device, JOY_AXIS_RIGHT_X)
+		if absf(stick) > TURN_DEADZONE and absf(stick) > absf(axis):
+			axis = stick
+	return axis
 
 
 ## Se eligió el modo: los de una sola persona pasan directo al surfista; en
@@ -649,6 +660,7 @@ func _input(event: InputEvent) -> void:
 		_note_device(event is InputEventJoypadButton or event is InputEventJoypadMotion)
 	elif event is InputEventMouseMotion and not is_touch(event) and (event as InputEventMouseMotion).relative.length() > 2.0:
 		someone_played = true
+	_drag_backdrop(event)
 	var read := _read(event)
 	if read.is_empty():
 		return
@@ -662,6 +674,21 @@ func _input(event: InputEvent) -> void:
 			_players_action(device, action)
 		_:
 			_setup_action(action)
+
+
+## En el menú principal, arrastrando sobre el mar (a la derecha de la lista)
+## se gira al surfista del fondo.
+func _drag_backdrop(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button and button.button_index == MOUSE_BUTTON_LEFT:
+		_dragging = (
+			button.pressed and screen == "title" and menu != null and backdrop != null
+			and button.position.x > menu.list_right()
+		)
+	var motion := event as InputEventMouseMotion
+	if motion and _dragging and backdrop and screen == "title":
+		backdrop.turn(motion.relative.x * DRAG_TURN)
+		_idle_time = 0.0
 
 
 ## Las ayudas de los menús nombran las teclas o los botones del mando, según
@@ -696,12 +723,6 @@ func _title_action(action: String) -> void:
 			if choosing_count:
 				choosing_count = false
 				menu.set_step(MainMenu.Step.MODES)
-		"tab_prev":
-			if not choosing_count:
-				menu.shift_style(-1)
-		"tab_next":
-			if not choosing_count:
-				menu.shift_style(1)
 
 
 ## Lo que se tocó en la pantalla de la partida (la maneja cualquiera).
@@ -738,6 +759,12 @@ static func is_touch(event: InputEvent) -> bool:
 func _process(delta: float) -> void:
 	# Con el fondo 3D a la vista, el mar dibujado de atrás no hace falta.
 	_bg.visible = backdrop == null or not backdrop.covering()
+	# Girar al surfista del fondo cuenta como tocar algo (la demo espera).
+	if screen == "title" and backdrop:
+		var axis := turn_axis()
+		if axis != 0.0:
+			backdrop.spin(axis, delta)
+			_idle_time = 0.0
 	if someone_played:
 		if _demo_label:
 			_demo_label.text = ""

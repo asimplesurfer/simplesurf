@@ -973,6 +973,20 @@ func jump() -> void:
 	jumped.emit()
 
 
+## Despega con esa velocidad hacia arriba (m/s) sin pasar por el botón de
+## salto: así no depende de cómo tenga puesto el salto el jugador. Puede hacer
+## trucos. (Lo usa el surfista del menú principal: ver MenuSurfer.)
+func launch(up_speed: float) -> void:
+	vertical_speed = up_speed
+	jump_charge = 0.0
+	grounded = false
+	can_trick = true
+	did_pop = false
+	wave_air_time = -1.0
+	jumped.emit()
+	state_machine.transition_to(&"airborne")
+
+
 ## "Atraviesa la ola" (animación y chapuzón) cuando la cara del modelo entra al
 ## agua de una ola grande tal como se dibuja (no los pies ni el cuerpo), de pie
 ## o en el aire. Caído o nadando no cuenta.
