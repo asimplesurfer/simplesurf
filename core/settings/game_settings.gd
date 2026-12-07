@@ -106,7 +106,7 @@ static func load_settings() -> void:
 		sumo_map = clampi(int(cfg.get_value("sumo", "map", 0)), 0, SumoMaps.MAPS.size() - 1)
 		sumo_riders = clampi(int(cfg.get_value("sumo", "riders", 4)), SumoMaps.MIN_RIDERS, SumoMaps.MAX_RIDERS)
 		music_choice = clampi(int(cfg.get_value("audio", "music", MUSIC_SHUFFLE)), 0, MUSIC_SHUFFLE)
-		water_look = clampi(int(cfg.get_value("video", "water_look", WaterLooks.DEFAULT)), 0, WaterLooks.count() - 1)
+		water_look = WaterLooks.index_of(str(cfg.get_value("video", "water", "")))
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 1.0)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 1.0)), 0.0, 1.0)
 		for i in InputSetup.MAX_PLAYERS:
@@ -142,7 +142,7 @@ static func save_settings() -> void:
 	cfg.set_value("sumo", "map", sumo_map)
 	cfg.set_value("sumo", "riders", sumo_riders)
 	cfg.set_value("audio", "music", music_choice)
-	cfg.set_value("video", "water_look", water_look)
+	cfg.set_value("video", "water", WaterLooks.name_of(water_look))
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	for i in characters:
