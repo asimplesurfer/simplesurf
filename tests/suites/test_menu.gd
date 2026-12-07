@@ -358,6 +358,17 @@ func _test_main_menu() -> void:
 		"se ven los cinco modos (%d)" % main.shown_modes())
 	_check(main.find_child("StyleSwitch", true, false) == null and main.find_child("Cards", true, false) == null,
 		"ya no están los menús de prueba ni su cartel")
+	# El logo es un dibujo en vector (no pierde calidad en pantallas grandes),
+	# arriba de la lista de modos.
+	var logo := main.find_child("Logo", true, false) as TextureRect
+	_check(logo != null and logo.texture is DPITexture, "arriba va el logo, en vector")
+	if logo:
+		_check(logo.size.x > 300.0 and logo.size.x <= MainMenu.LIST_WIDTH and logo.size.y > 120.0,
+			"y entra en el ancho de la lista (%.0f x %.0f)" % [logo.size.x, logo.size.y])
+		var first := main.find_child("List", true, false).get_child(2) as Control
+		_check(logo.global_position.x == MainMenu.LIST_LEFT and logo.global_position.y >= 0.0
+			and logo.global_position.y + logo.size.y <= first.global_position.y,
+			"alineado con la lista y sin pisar los modos")
 	var words: Array[String] = []
 	for l in main.find_children("*", "Label", true, false):
 		words.append((l as Label).text)

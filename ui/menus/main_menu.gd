@@ -16,6 +16,9 @@ enum Step { MODES, COUNT }
 const LIST_LEFT := 76.0
 const LIST_WIDTH := 400.0
 const SHADE_WIDTH := 720.0
+## El logo (assets/menu/logo.svg, importado como DPITexture: un vector que el
+## motor vuelve a dibujar a la resolución de la pantalla).
+const LOGO: Texture2D = preload("res://assets/menu/logo.svg")
 
 var step: Step = Step.MODES
 ## El modo que tiene el cursor.
@@ -156,7 +159,7 @@ func _build_list() -> void:
 	box.add_theme_constant_override("separation", 6)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(box)
-	box.add_child(_left(_logo(66)))
+	box.add_child(_logo())
 	box.add_child(MenuKit.gap(22.0))
 	if step == Step.COUNT:
 		box.add_child(_left(MenuKit.title(String(GameSettings.MODE_NAMES[mode]).to_upper(), 34, MenuKit.YELLOW)))
@@ -221,10 +224,16 @@ func _count_hints() -> HBoxContainer:
 	], 14)
 
 
-func _logo(font_size: int) -> Label:
-	var l := MenuKit.title("SimpleSurf", font_size, MenuKit.YELLOW)
-	l.name = "Logo"
-	return l
+## El logo: un dibujo en vector (se dibuja nítido a cualquier tamaño de
+## pantalla), con su sombra suave incluida.
+func _logo() -> TextureRect:
+	var r := TextureRect.new()
+	r.name = "Logo"
+	r.texture = LOGO
+	r.stretch_mode = TextureRect.STRETCH_KEEP
+	r.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
 
 
 func _note(words: String) -> Label:
