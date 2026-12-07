@@ -224,10 +224,26 @@ func preview_next_trick() -> void:
 	_preview_index += 1
 
 
-## Teclas generales. Devuelve true si la usó. En carrera solo la pausa y el
-## contador de FPS: las teclas de prueba (cambiar de jugadores, visor de
-## trucos, cámara lenta, volver al menú de golpe) quedan para el modo libre.
-const RACE_KEYS: Array[Key] = [KEY_ESCAPE, KEY_P]
+## La versión siguiente del agua (tecla N; ver WaterLooks): se ve al instante,
+## queda guardada y arriba aparece cuál es.
+func next_water_look() -> void:
+	GameSettings.water_look = (GameSettings.water_look + 1) % WaterLooks.count()
+	GameSettings.save_settings()
+	var water := find_in_scene(self, &"water") as Water
+	if water:
+		water.set_look(GameSettings.water_look)
+	var parent := get_parent()
+	var views := parent.get_node_or_null("Views") as SplitScreen if parent else null
+	if views:
+		for hud in views.huds:
+			hud.show_center(WaterLooks.label(GameSettings.water_look), Color.WHITE, 2.5)
+
+
+## Teclas generales. Devuelve true si la usó. En carrera solo la pausa, el
+## contador de FPS y la versión del agua: las teclas de prueba (cambiar de
+## jugadores, visor de trucos, cámara lenta, volver al menú de golpe) quedan
+## para el modo libre.
+const RACE_KEYS: Array[Key] = [KEY_ESCAPE, KEY_P, KEY_N]
 
 
 func _handle_common_key(key: InputEventKey) -> bool:
@@ -251,6 +267,9 @@ func _handle_common_key(key: InputEventKey) -> bool:
 		KEY_P:
 			# Contador de FPS en el HUD (para ver si anda lento).
 			Hud.show_fps = not Hud.show_fps
+		KEY_N:
+			# Prueba: la versión siguiente del agua.
+			next_water_look()
 		_:
 			return false
 	return true
