@@ -82,6 +82,8 @@ func _ready() -> void:
 	waves.apply_to(_material)
 	# Los colores del agua de día (la base de todos los climas: ver WaterPalette).
 	WaterPalette.apply_to_water(_material, WaterPalette.DAY, Callable(), palette)
+	# La versión del agua elegida (ver WaterLooks).
+	WaterLooks.apply(_material, GameSettings.water_look)
 
 	_plane = _build_mesh()
 
@@ -100,6 +102,12 @@ func set_palette(water: String) -> void:
 	palette = water if WaterPalette.WATERS.has(water) else WaterPalette.SEA
 	if _material:
 		WaterPalette.apply_to_water(_material, WaterPalette.DAY, Callable(), palette)
+
+
+## Cambia la versión del agua (ver WaterLooks): se ve al instante.
+func set_look(index: int) -> void:
+	if _material:
+		WaterLooks.apply(_material, index)
 
 
 ## El material del agua (la tormenta le cambia colores y olitas).
@@ -699,7 +707,7 @@ var _land := PackedByteArray()
 ## Metros hasta la orilla en cada celda (0 = orilla, 255 = SHORE_REACH o más):
 ## el shader pinta con esto el mar bajito y la espuma de la playa (shore_mask).
 ## El mismo valor que SHORE_REACH del shader.
-const SHORE_REACH := 30.0
+const SHORE_REACH := 40.0
 var _shore := PackedByteArray()
 var _land_w: int = 0
 var _land_h: int = 0
