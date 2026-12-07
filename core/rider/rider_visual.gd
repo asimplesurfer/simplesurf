@@ -81,6 +81,9 @@ var _water_colors: Dictionary = {}
 ## Tiempo que queda de la animación de atravesar la ola (agachado, brazos sobre la cabeza).
 var duck_time: float = 0.0
 const DUCK_DURATION := 0.45
+## Si no es null (un Vector3 del mundo), la cabeza mira hacia ahí en vez de a
+## los rivales (el surfista del menú principal mira a la cámara al festejar).
+var look_point: Variant = null
 
 
 func _ready() -> void:
@@ -569,8 +572,11 @@ static func _wobble(t: float, amount: float) -> Transform3D:
 
 
 ## Hacia dónde mirar: al rival más cercano (si está cerca y no atrás del
-## todo), o un poco hacia la curva.
+## todo), o un poco hacia la curva. Con `look_point`, hacia ese punto.
 func _look_target() -> float:
+	if look_point != null:
+		var to := _body.to_local(look_point as Vector3)
+		return clampf(atan2(to.x, to.z), -1.0, 1.0)
 	var best := 7.0
 	var target := -rider.steer_amount * 0.3
 	for other in get_tree().get_nodes_in_group("riders"):

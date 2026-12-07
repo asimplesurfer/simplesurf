@@ -1,7 +1,7 @@
 class_name MenuPhotos
 extends RefCounted
-## Las fotos de los menús: los mapas desde el aire, el clima, la hora y los
-## modos de juego. Son imágenes guardadas en assets/menu (las saca del juego
+## Las fotos de los menús: los mapas desde el aire, el clima y la hora. Son
+## imágenes guardadas en assets/menu (las saca del juego
 ## tools/shot_menu_photos.gd), así el menú no tiene que armar ningún mapa para
 ## mostrarlas. Si falta una (un mapa nuevo al que todavía no se le sacó la
 ## foto), devuelven null y el menú dibuja el recorrido (RouteSketch).
@@ -9,7 +9,6 @@ extends RefCounted
 const FOLDER := "res://assets/menu/"
 const WEATHER := ["sunny", "storm"]
 const TIMES := ["sunny", "sunset", "night"]
-const MODES := ["race", "time_trial", "tricks", "sumo", "free"]
 ## El mar abierto del modo libre.
 const OPEN_SEA := "maps/_mar"
 
@@ -48,6 +47,3 @@ static func weather(index: int) -> Texture2D:
 static func time(index: int) -> Texture2D:
 	return photo("ambience/" + TIMES[clampi(index, 0, TIMES.size() - 1)])
 
-
-static func mode(index: int) -> Texture2D:
-	return photo("modes/" + MODES[clampi(index, 0, MODES.size() - 1)])

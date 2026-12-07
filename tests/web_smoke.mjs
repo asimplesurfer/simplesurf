@@ -99,18 +99,22 @@ await sleep(2500);
 await tap('Escape');
 await sleep(500);
 await shot('0_menu');
-// Los otros dos menús de prueba (E pasa al siguiente): la partida de fondo y
-// las tarjetas. Con dibujarlos alcanza: si un shader no compila, se ve en la
-// consola. El tercer E vuelve al primero.
-await tap('KeyE');
-await sleep(4000);
-await frames('0_menu_partida_de_fondo', 3);
-await tap('KeyE');
-await sleep(3000);
-await frames('0_menu_tarjetas', 3);
-await tap('KeyE');
-await sleep(2000);
-await frames('0_menu_otra_vez', 2);
+// El surfista del fondo anda solo y cada tanto dobla fuerte, derrapa o salta:
+// unos segundos para que haga algo (y se dibujen su estela y sus
+// salpicaduras: si un shader no compila, se ve en la consola).
+await sleep(7000);
+await frames('0_menu_surfista', 3);
+// Se lo gira manteniendo E...
+await page.keyboard.down('KeyE');
+await sleep(900);
+await page.keyboard.up('KeyE');
+await frames('0_menu_girado', 2);
+// ...y arrastrando sobre el mar.
+await page.mouse.move(700, 300);
+await page.mouse.down();
+await page.mouse.move(820, 300, { steps: 6 });
+await page.mouse.up();
+await frames('0_menu_arrastrado', 2);
 // ESPACIO: Carrera -> cuántos juegan (1) -> tarjetas.
 await tap('Space');
 await sleep(500);

@@ -1,7 +1,6 @@
-// Mide los cuadros por segundo en el navegador: en el menú principal (con cada
-// uno de sus tres estilos de prueba: el mar, la partida de fondo y las
-// tarjetas) y en varias carreras seguidas, para detectar si el juego se pone
-// más lento de una partida a la otra.
+// Mide los cuadros por segundo en el navegador: en el menú principal (con el
+// surfista del fondo andando, y girándolo) y en varias carreras seguidas,
+// para detectar si el juego se pone más lento de una partida a la otra.
 // No falla: solo imprime los números (en CI el navegador dibuja por software,
 // así que importa la comparación, no el valor absoluto).
 //
@@ -54,15 +53,6 @@ function report(label, r) {
   );
 }
 
-// Cuánto tarda el juego en volver a dibujar después de tocar `key` (lo que
-// se traba el menú mientras arma su fondo).
-async function hitch(key) {
-  const t0 = Date.now();
-  await tap(key);
-  const worst = (await fps(2500)).worst;
-  return { worst, total: Date.now() - t0 };
-}
-
 await page.goto(url);
 await page.waitForSelector('canvas');
 await sleep(12000);
@@ -70,14 +60,14 @@ await sleep(12000);
 await page.mouse.click(480, 8);
 await sleep(6000);
 
-// El menú principal, con cada estilo (E pasa al siguiente).
-const styles = ['mar y surfista', 'partida de fondo', 'tarjetas'];
-for (let i = 0; i < styles.length; i++) {
-  report(`menú "${styles[i]}"`, await fps(5000));
-  const h = await hitch('KeyE');
-  console.log(`  al pasar al siguiente: peor cuadro ${h.worst.toFixed(0)} ms`);
-  await sleep(5000);
+// El menú principal: tres medidas seguidas (el surfista va haciendo cosas:
+// anda, dobla fuerte, derrapa, salta) y una girándolo.
+for (let i = 1; i <= 3; i++) {
+  report(`menú (${i})`, await fps(5000));
 }
+await page.keyboard.down('KeyE');
+report('menú girando al surfista', await fps(3000));
+await page.keyboard.up('KeyE');
 
 for (let race = 1; race <= 3; race++) {
   // Menú: ESPACIO (Carrera), ESPACIO (1 jugador), ESPACIO (se une el

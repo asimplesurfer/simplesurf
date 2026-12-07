@@ -57,8 +57,6 @@ static var game_mode: GameMode = GameMode.RACE
 static var race_laps: int = 0
 ## Modo libre: en el mar abierto (true) o adentro del mapa elegido.
 static var free_open_sea: bool = true
-## Menú principal: cuál de los estilos de prueba se ve (ver CharacterSelect).
-static var menu_style: int = 0
 ## Cuántas personas juegan (pantalla dividida). Se elige en el menú (y en el
 ## modo libre, con las teclas 1 / 2).
 static var player_count: int = 1
@@ -94,7 +92,7 @@ const DEMO_MAP := "tropical"
 const DEMO_WEATHER := Weather.STORM
 const DEMO_BOTS := 2
 const DEMO_LEVEL := 4
-## La carrera de fondo del menú principal (ver RaceConfig.menu_backdrop).
+## La carrera de las fotos de los menús (ver RaceConfig.menu_backdrop).
 const BACKDROP_BOTS := 3
 const BACKDROP_LEVEL := 2
 ## Personaje de cada jugador (índice -> CharacterData): con el que juega.
@@ -131,7 +129,6 @@ static func load_settings() -> void:
 		game_mode = clampi(int(cfg.get_value("gameplay", "mode", GameMode.RACE)), 0, MODE_NAMES.size() - 1) as GameMode
 		race_laps = clampi(int(cfg.get_value("gameplay", "laps", 0)), 0, MAX_LAPS)
 		free_open_sea = bool(cfg.get_value("gameplay", "free_open_sea", true))
-		menu_style = maxi(int(cfg.get_value("menu", "style", 0)), 0)
 		trick_map = clampi(int(cfg.get_value("tricks", "map", 0)), 0, TrickMaps.MAPS.size() - 1)
 		trick_time = clampi(int(cfg.get_value("tricks", "time", 1)), 0, TRICK_TIMES.size() - 1)
 		sumo_map = clampi(int(cfg.get_value("sumo", "map", 0)), 0, SumoMaps.MAPS.size() - 1)
@@ -171,7 +168,6 @@ static func save_settings() -> void:
 	cfg.set_value("gameplay", "mode", game_mode)
 	cfg.set_value("gameplay", "laps", race_laps)
 	cfg.set_value("gameplay", "free_open_sea", free_open_sea)
-	cfg.set_value("menu", "style", menu_style)
 	cfg.set_value("tricks", "map", trick_map)
 	cfg.set_value("tricks", "time", trick_time)
 	cfg.set_value("sumo", "map", sumo_map)
