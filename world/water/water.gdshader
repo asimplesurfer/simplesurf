@@ -50,8 +50,19 @@ uniform vec3 reef_color : source_color = vec3(0.33, 0.78, 0.76);
 const vec2 MID_START = vec2(70.0, 150.0);
 uniform vec3 fog_tint : source_color = vec3(0.93, 0.9, 0.96);
 
-uniform vec3 deep_color : source_color = vec3(0.03, 0.2, 0.34);
-uniform vec3 shallow_color : source_color = vec3(0.08, 0.35, 0.48);
+// Mar hondo y mar bajito (cerca de la orilla, ver shore_mask).
+uniform vec3 deep_color : source_color = vec3(0.02, 0.26, 0.5);
+uniform vec3 shallow_color : source_color = vec3(0.1, 0.6, 0.66);
+// Metros hasta la orilla más cercana, sobre el mismo rectángulo que land_mask
+// (land_rect): 0 = orilla, 1 = SHORE_REACH m o más (ver Water.set_land).
+uniform sampler2D shore_mask : filter_linear, repeat_disable;
+const float SHORE_REACH = 30.0;
+// La playa baja en pendiente desde el borde de la isla y se mete en el mar
+// (ver BeachMesh): el agua la toca a unos WATERLINE.x m del borde, y por cada
+// metro que sube el agua, la orilla se corre WATERLINE.y m hacia la isla.
+const vec2 WATERLINE = vec2(2.7, 3.0);
+// Hasta cuántos metros de la orilla el mar es bajito.
+const float SHALLOW_REACH = 20.0;
 uniform vec3 foam_color : source_color = vec3(0.93, 0.98, 1.0);
 uniform float foam_height = 0.42;
 uniform vec3 wave_color : source_color = vec3(0.14, 0.55, 0.6);
@@ -105,6 +116,18 @@ float rain_layer(vec2 p, float t, float cell, float seed) {
 	return max(ring, splash);
 }
 
+// 0 en la orilla, 1 en mar abierto (a SHORE_REACH m o más de la tierra).
+float shore_at(vec2 p) {
+	if (land_rect.z <= 0.0) {
+		return 1.0;
+	}
+	vec2 uv = (p - land_rect.xy) / land_rect.zw;
+	if (uv.x <= 0.0 || uv.y <= 0.0 || uv.x >= 1.0 || uv.y >= 1.0) {
+		return 1.0;
+	}
+	return texture(shore_mask, uv).r;
+}
+
 void vertex() {
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float h;
@@ -154,8 +177,15 @@ void fragment() {
 	// En el tubo hay agua de costado y dada vuelta: se suma la altura, así la
 	// textura no se estira en las paredes y se ve igual que en el resto.
 	vec2 wp = v_world.xz + vec2(v_world.y) * 0.8 * v_tube;
-	// Color base: valles profundos, crestas claras.
-	vec3 col = mix(deep_color, shallow_color, smoothstep(-0.5, 0.5, v_height));
+	// Mar bajito cerca de la orilla, hondo lejos.
+	// Metros hasta donde el agua toca la arena (la orilla sube y baja por la
+	// playa con las olas).
+	float shore = shore_at(v_world.xz);
+	float shore_d = shore * SHORE_REACH - WATERLINE.x + WATERLINE.y * v_world.y;
+	float low = shore < 1.0 ? 1.0 - smoothstep(0.0, SHALLOW_REACH, shore_d) : 0.0;
+	low *= low;
+	// Color base: hondo o bajito, y las crestas un poco más claras.
+	vec3 col = mix(deep_color, shallow_color, max(low * 0.85, smoothstep(-0.5, 0.5, v_height) * 0.25));
 	// Manchas suaves de color (el mar no es de un solo tono).
 	float patches = fx_noise(wp * 0.035 + vec2(t * 0.01, 0.0));
 	col = mix(col, col * vec3(0.85, 1.05, 1.08), patches * 0.5);
@@ -181,15 +211,18 @@ void fragment() {
 	float n1 = fx_noise(wp * 0.9 + vec2(t * 0.35, t * 0.2));
 	float n2 = fx_noise(wp * 2.3 - vec2(t * 0.25, t * 0.4));
 	float grain = n1 * 0.65 + n2 * 0.35;
-	float crest = smoothstep(foam_height - 0.05, foam_height + 0.2, v_height);
-	// Solo en algunas zonas (que se mueven despacio), así no se ve un patrón.
-	crest *= smoothstep(0.22, 0.6, fx_noise(wp * 0.025 + vec2(t * 0.03, -t * 0.02)));
-	float foam = crest * smoothstep(0.62, 0.8, grain + crest * 0.25);
+	// Brillos suaves pegados a la superficie (sin bordes marcados): pasan
+	// rápido al avanzar, así se siente la velocidad.
+	col += shallow_color * smoothstep(0.45, 0.85, grain) * 0.16 * (1.0 - clamp(v_body, 0.0, 1.0));
+	// Espuma solo donde pasa algo: en la ola que rompe...
 	float lip = clamp(v_lip, 0.0, 1.0);
-	foam = max(foam, lip * smoothstep(0.15, 0.45, grain + lip * 0.5));
-	// Vetas finas de espuma que flotan en el agua (marcan el movimiento).
-	float streak = smoothstep(0.78, 0.82, fx_noise(wp * vec2(0.18, 0.6) + vec2(t * 0.05, 0.0)));
-	foam = max(foam, streak * 0.35 * (1.0 - v_body));
+	float foam = lip * smoothstep(0.15, 0.45, grain + lip * 0.5);
+	// ...y un borde fino donde el agua toca la arena.
+	float rim = 0.0;
+	if (shore < 1.0) {
+		rim = 1.0 - smoothstep(0.3, 1.0, shore_d + (grain - 0.5) * 1.2);
+		foam = max(foam, rim);
+	}
 	// Tubo: el agua sube por la pared, pasa por el techo y sale por la punta
 	// del labio (y por afuera también corre hacia la punta): vetas finas a lo
 	// largo de ese camino, que se mueven hacia la punta.
@@ -225,7 +258,7 @@ void fragment() {
 		float out_inner = 1.0 - smoothstep(track_band.z - 16.0, track_band.z - 0.5, d);
 		float out_outer = smoothstep(track_band.w + 0.5, track_band.w + 16.0, d);
 		outside = max(out_inner, out_outer);
-		col = mix(col, outside_color, outside * outside_strength);
+		col = mix(col, outside_color, outside * outside_strength * (1.0 - low * 0.85));
 	} else if (track_mask_rect.z > 0.0) {
 		vec2 uv = (v_world.xz - track_mask_rect.xy) / track_mask_rect.zw;
 		float inside = 0.0;
@@ -234,8 +267,10 @@ void fragment() {
 		}
 		// La máscara ya trae el degradado (ver Water.set_track_path).
 		outside = 1.0 - smoothstep(0.0, 1.0, inside);
-		col = mix(col, outside_color, outside * outside_strength);
+		col = mix(col, outside_color, outside * outside_strength * (1.0 - low * 0.85));
 	}
+	// La espuma de la orilla queda blanca también fuera de la pista.
+	col = mix(col, foam_color, rim * 0.9);
 
 	vec3 to_far = v_world - CAMERA_POSITION_WORLD;
 	float far_d = length(to_far.xz);
