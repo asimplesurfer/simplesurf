@@ -66,6 +66,8 @@ Si el teclado no responde, haz clic dentro del juego.
    las flechas y ESPACIO / A. En Carrera, Sumo y Libre después se dice **cuántos
    juegan** (de 1 a 4; ESC / B vuelve a los modos). Contrarreloj y Trucos son de una
    sola persona: pasan directo al surfista.
+   - Arriba de la lista va el **logo** ("simple SURF", en blanco): es un dibujo en
+     vector, así que se ve nítido en cualquier pantalla.
    - De fondo está el mar del juego con **tu surfista andando solo**: va doblando
      suave y cada tanto hace una curva cerrada que levanta agua, un derrape o un
      salto con truco (si lo clava, festeja mirando a la cámara).
