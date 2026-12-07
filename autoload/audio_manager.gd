@@ -155,6 +155,9 @@ func play_for(rider: Rider, sfx_name: String, volume_db: float = 0.0, pitch: flo
 		return false
 	if rider.is_human:
 		return play(sfx_name, volume_db, pitch)
+	# En el menú (la carrera de fondo, ver MenuBackdrop) los bots no suenan.
+	if not _in_race:
+		return false
 	var listeners: Array[Rider] = []
 	var everyone: Array[Rider] = []
 	for node in get_tree().get_nodes_in_group("riders"):

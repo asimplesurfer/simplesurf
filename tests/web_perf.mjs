@@ -1,7 +1,9 @@
-// Mide los cuadros por segundo en el navegador en varias carreras seguidas,
-// para detectar si el juego se pone más lento de una partida a la otra.
+// Mide los cuadros por segundo en el navegador: en el menú principal (con cada
+// uno de sus tres estilos de prueba: el mar, la partida de fondo y las
+// tarjetas) y en varias carreras seguidas, para detectar si el juego se pone
+// más lento de una partida a la otra.
 // No falla: solo imprime los números (en CI el navegador dibuja por software,
-// así que importa la comparación entre carreras, no el valor absoluto).
+// así que importa la comparación, no el valor absoluto).
 //
 // Uso: node tests/web_perf.mjs <url>
 import { chromium } from 'playwright';
@@ -16,11 +18,13 @@ page.on('console', (msg) => {
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function tap(key) {
-  await page.keyboard.down(key);
-  await sleep(60);
-  await page.keyboard.up(key);
-  await sleep(150);
+async function tap(key, times = 1) {
+  for (let i = 0; i < times; i++) {
+    await page.keyboard.down(key);
+    await sleep(60);
+    await page.keyboard.up(key);
+    await sleep(150);
+  }
 }
 
 async function fps(ms) {
@@ -50,17 +54,42 @@ function report(label, r) {
   );
 }
 
+// Cuánto tarda el juego en volver a dibujar después de tocar `key` (lo que
+// se traba el menú mientras arma su fondo).
+async function hitch(key) {
+  const t0 = Date.now();
+  await tap(key);
+  const worst = (await fps(2500)).worst;
+  return { worst, total: Date.now() - t0 };
+}
+
 await page.goto(url);
 await page.waitForSelector('canvas');
 await sleep(12000);
-await page.mouse.click(480, 270);
-await sleep(2500);
-report('menú', await fps(4000));
+// Arriba al medio: ahí el menú principal no tiene nada para elegir.
+await page.mouse.click(480, 8);
+await sleep(6000);
+
+// El menú principal, con cada estilo (E pasa al siguiente).
+const styles = ['mar y surfista', 'partida de fondo', 'tarjetas'];
+for (let i = 0; i < styles.length; i++) {
+  report(`menú "${styles[i]}"`, await fps(5000));
+  const h = await hitch('KeyE');
+  console.log(`  al pasar al siguiente: peor cuadro ${h.worst.toFixed(0)} ms`);
+  await sleep(5000);
+}
 
 for (let race = 1; race <= 3; race++) {
-  // Menú: ENTER (armar la partida) y ENTER (¡a surfear!).
-  await tap('Enter');
+  // Menú: ESPACIO (Carrera), ESPACIO (1 jugador), ESPACIO (se une el
+  // teclado), ENTER (listo) y ENTER (¡a surfear!).
+  await tap('Space');
   await sleep(600);
+  await tap('Space');
+  await sleep(1500);
+  await tap('Space');
+  await sleep(600);
+  await tap('Enter');
+  await sleep(1000);
   await tap('Enter');
   await sleep(7000);
   report(`carrera ${race} (al empezar)`, await fps(6000));
@@ -69,7 +98,12 @@ for (let race = 1; race <= 3; race++) {
     await sleep(20000);
     report(`carrera ${race} (30 s después)`, await fps(6000));
   }
+  // Pausa y "Volver al menú" (la cuarta opción).
   await tap('Escape');
-  await sleep(2500);
+  await sleep(1500);
+  await tap('ArrowDown', 3);
+  await tap('Enter');
+  await sleep(6000);
+  report(`menú después de la carrera ${race}`, await fps(3000));
 }
 await browser.close();

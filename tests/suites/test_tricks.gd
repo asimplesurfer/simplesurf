@@ -1513,23 +1513,25 @@ func _test_menu() -> void:
 	menu.auto_start = false
 	root.add_child(menu)
 	await process_frame
-	menu.go_setup()
+	var saved_mode := GameSettings.game_mode
+	var saved_count := GameSettings.player_count
+	_check("Trucos" in GameSettings.MODE_NAMES, "los trucos son uno de los modos del menú principal")
+	GameSettings.player_count = 3
+	menu.choose_mode(GameSettings.GameMode.TRICKS)
 	await process_frame
-	var found := false
-	for b in menu.find_children("*", "Button", true, false):
-		if (b as Button).text == "Modo trucos":
-			found = true
-	_check(found, "en Armá la partida hay un botón Modo trucos")
+	_check(menu.screen == "players" and menu.cards.size() == 1,
+		"es de una sola persona: al elegirlo va directo al surfista, sin preguntar cuántos juegan")
+	GameSettings.player_count = saved_count
 	menu.go_tricks()
 	await process_frame
-	_check(menu.screen == "tricks", "Modo trucos abre su pantalla")
-	var labels: Array[String] = []
-	for b in menu.find_children("*", "Button", true, false):
-		labels.append((b as Button).text)
-	_check("Isla" in labels and "2 minutos" in labels, "se elige el mapa y el tiempo (%s)" % str(labels))
+	_check(menu.screen == "setup" and menu.setup.mode == GameSettings.GameMode.TRICKS, "Modo trucos abre su pantalla")
+	var labels: Array = menu.setup.map_names()
+	var times: Array = menu.setup.find_row("Tiempo").names
+	_check("Isla" in labels and "2 minutos" in times, "se elige el mapa y el tiempo (%s, %s)" % [str(labels), str(times)])
 	var asked := [false]
 	menu.tricks_requested.connect(func() -> void: asked[0] = true)
 	menu.start_tricks()
 	_check(asked[0] and menu.started_config.mode == RaceConfig.Mode.TRICKS, "¡A surfear! arranca el modo trucos")
+	GameSettings.game_mode = saved_mode
 	menu.queue_free()
 	await process_frame

@@ -1,7 +1,7 @@
 extends "res://tests/test_base.gd"
-## Modo libre dentro de un mapa: con 0 bots, "Modo libre" abre el mapa elegido
-## para recorrerlo (sin carrera), con olas, tormenta y boyas que se pueden
-## atravesar (F).
+## Modo libre dentro de un mapa: eligiendo un mapa (y no el mar abierto), el
+## modo libre lo abre para recorrerlo (sin carrera), con olas, tormenta y boyas
+## que se pueden atravesar (F).
 
 
 func run() -> void:
@@ -15,50 +15,64 @@ func _test_menu_choice() -> void:
 	menu.auto_start = false
 	root.add_child(menu)
 	await process_frame
-	var saved := GameSettings.bot_count
-	GameSettings.bot_count = 0
+	var saved_sea := GameSettings.free_open_sea
+	var saved_mode := GameSettings.game_mode
+	GameSettings.free_open_sea = false
 	menu.start_sandbox()
-	_check(menu.started_config.mode == RaceConfig.Mode.EXPLORE, "con 0 bots: modo libre dentro del mapa elegido")
+	_check(menu.started_config.mode == RaceConfig.Mode.EXPLORE, "modo libre en un mapa: dentro del mapa elegido")
 	_check(menu.started_config.layout == GameSettings.track_layout, "en el mapa del menú")
-	GameSettings.bot_count = 2
+	GameSettings.free_open_sea = true
 	menu.start_sandbox()
-	_check(menu.started_config.mode == RaceConfig.Mode.SANDBOX, "con bots: el modo libre de siempre (mar abierto)")
-	GameSettings.bot_count = saved
+	_check(menu.started_config.mode == RaceConfig.Mode.SANDBOX, "modo libre en el mar abierto: el de siempre")
 	# Elegir un mapa en la lista deja exactamente ese (antes pasaba al siguiente).
 	var saved_layout := GameSettings.track_layout
 	for want in [TrackMap.count() - 1, 0, mini(2, TrackMap.count() - 1)]:
 		GameSettings.track_layout = TrackMap.index_of("tropical")
 		menu.set_track_layout(want)
 		_check(GameSettings.track_layout == want, "elegir el mapa %d en el menú deja ese mapa" % want)
-	# Con flechas o mando: el mapa con el foco es el que se juega; pasar por
-	# otras filas no cambia nada.
+	# La pantalla del modo libre: el mar abierto y todos los mapas; moverse
+	# por la grilla elige.
+	GameSettings.track_layout = TrackMap.index_of("tropical")
+	menu.go_setup(GameSettings.GameMode.FREE)
+	await process_frame
+	var setup := menu.setup
+	_check(setup.map_names().size() == TrackMap.count() + 1 and setup.map_names()[0] == "Mar abierto",
+		"en el modo libre se elige el mar abierto o cualquier mapa (%s)" % str(setup.map_names()))
+	_check(setup.zone == MatchSetup.Zone.GRID and GameSettings.free_open_sea, "arranca parado en el mar abierto")
+	setup.move(Vector2i(1, 0))
+	_check(not GameSettings.free_open_sea and GameSettings.track_layout == 0, "moverse a un mapa lo elige")
+	setup.start()
+	_check(menu.started_config.mode == RaceConfig.Mode.EXPLORE and menu.started_config.layout == 0,
+		"y el modo libre se juega adentro de ese mapa")
+	setup.move(Vector2i(-1, 0))
+	setup.start()
+	_check(GameSettings.free_open_sea and menu.started_config.mode == RaceConfig.Mode.SANDBOX,
+		"de vuelta en el mar abierto, se juega ahí")
+	# La carrera: el mapa con el cursor es el que se juega; pasar por otras
+	# filas no cambia nada.
 	GameSettings.track_layout = TrackMap.index_of("tropical")
 	var level := GameSettings.bot_level
-	menu.go_setup()
+	var waves := GameSettings.wave_mode
+	menu.go_setup(GameSettings.GameMode.RACE)
 	await process_frame
-	await process_frame
-	var tiles: Array[Button] = []
-	var level_tiles: Array[Button] = []
-	for row in menu.find_children("*", "HBoxContainer", true, false):
-		var l := row.get_child(0) as Label
-		if l and l.text in ["Mapa", "Dificultad"]:
-			for c in row.get_children():
-				if c is Button:
-					(tiles if l.text == "Mapa" else level_tiles).append(c)
-	level_tiles[(level + 1) % level_tiles.size()].grab_focus()
-	await process_frame
-	_check(GameSettings.bot_level == level, "llegar a otra fila no cambia lo elegido ahí")
-	tiles[0].grab_focus()
-	await process_frame
-	await process_frame
-	_check(menu.get_viewport().gui_get_focus_owner() == tiles[1] and GameSettings.track_layout == 1,
-		"al llegar a la fila de mapas, el foco cae en el mapa elegido")
-	tiles[2].grab_focus()
-	await process_frame
+	setup = menu.setup
+	setup.shift_tab(1)
+	for i in 3:
+		setup.move(Vector2i(0, 1))
+	for i in 2:
+		setup.move(Vector2i(0, -1))
+	_check(GameSettings.bot_level == level and GameSettings.wave_mode == waves and setup.zone == MatchSetup.Zone.ROWS,
+		"pasar por las filas no cambia lo elegido ahí")
+	setup.shift_tab(-1)
+	_check(setup.zone == MatchSetup.Zone.GRID and GameSettings.track_layout == 1,
+		"al volver a los mapas, el cursor está en el mapa elegido")
+	setup.move(Vector2i(1, 0))
 	menu.start_race()
-	_check(GameSettings.track_layout == 2 and menu.started_config.layout == 2, "mover el foco a otro mapa lo elige y se juega ese")
+	_check(GameSettings.track_layout == 2 and menu.started_config.layout == 2, "mover el cursor a otro mapa lo elige y se juega ese")
 	GameSettings.track_layout = saved_layout
 	GameSettings.bot_level = level
+	GameSettings.free_open_sea = saved_sea
+	GameSettings.game_mode = saved_mode
 	menu.queue_free()
 	await process_frame
 

@@ -219,7 +219,7 @@ func _menu() -> void:
 	menu.auto_start = false
 	root.add_child(menu)
 	await process_frame
-	menu.go_setup()
+	menu.go_setup(GameSettings.GameMode.RACE)
 	await _wait(0.3)
 	await _shot("menu_1_armar")
 	menu.go_sumo()

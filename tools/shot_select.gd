@@ -42,6 +42,8 @@ func _run() -> void:
 
 func _open(count: int) -> CharacterSelect:
 	CharacterSelect.someone_played = true
+	CharacterSelect.backdrops = false
+	GameSettings.game_mode = GameSettings.GameMode.RACE
 	GameSettings.player_count = count
 	var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
 	menu.auto_start = false
