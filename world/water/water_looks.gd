@@ -8,7 +8,7 @@ extends RefCounted
 ## valores (ver los "uniform" de las versiones ahí):
 ## - "tile": cuántos metros cubre la textura de ondas en cada capa (sin esto,
 ##   no hay ondas). "strength": cuánto inclinan la luz. "speed": m/s.
-## - "mirror": cuánto espeja el cielo. "toon": dibujo animado.
+## - "mirror": cuánto espeja el cielo.
 ## - "clear": se ve la arena a través del agua en la orilla (usa el shader
 ##   con transparencia, water_clear.gdshader).
 ## - "vivid": cuánto más vivo y más claro es el mar hondo. "deep" y "shallow":
@@ -27,19 +27,17 @@ static var _ripples: Texture2D
 const SHALLOW := Vector3(0.35, 0.78, 0.86)
 
 const LOOKS: Array[Dictionary] = [
-	{"name": "Ondas finas", "tile": Vector2(5.0, 13.0), "strength": 0.26, "rough": 0.24, "spec": 0.4},
-	{"name": "Limpia", "rough": 0.55, "spec": 0.25},
-	{"name": "Ondas grandes", "tile": Vector2(14.0, 37.0), "strength": 0.42, "speed": 0.5, "rough": 0.26, "spec": 0.45},
-	{"name": "Espejo", "tile": Vector2(7.0, 19.0), "strength": 0.18, "mirror": 1.0, "rough": 0.16, "spec": 0.5},
-	{"name": "Acuarela", "tile": Vector2(30.0, 71.0), "strength": 0.55, "speed": 0.6, "rough": 1.0, "spec": 0.0},
-	{"name": "Dibujo", "toon": 1.0, "tile": Vector2(3.0, 7.0), "strength": 0.0, "rough": 1.0, "spec": 0.0},
-	{"name": "Cristalina", "clear": 1.0, "tile": Vector2(5.0, 13.0), "strength": 0.26, "rough": 0.24, "spec": 0.4},
-	{"name": "Cristalina dibujo", "clear": 1.0, "toon": 1.0, "tile": Vector2(3.0, 7.0), "strength": 0.0,
-		"rough": 1.0, "spec": 0.0},
-	{"name": "Caribe", "tile": Vector2(5.0, 13.0), "strength": 0.26, "rough": 0.24, "spec": 0.4,
-		"vivid": Vector2(1.45, 1.55), "deep": Vector3(0.75, 1.1, 1.0), "shallow": Vector3(0.35, 0.95, 0.95), "reach": 34.0},
+	# La oficial por ahora: el color de "Caribe" con la orilla transparente y
+	# el medio espejo de "Laguna", y las ondas entre las dos.
+	{"name": "Laguna caribe", "clear": 1.0, "tile": Vector2(5.5, 14.5), "strength": 0.24, "mirror": 0.5,
+		"rough": 0.23, "spec": 0.4, "vivid": Vector2(1.45, 1.55), "deep": Vector3(0.75, 1.1, 1.0),
+		"shallow": Vector3(0.35, 0.95, 0.95), "reach": 34.0},
 	{"name": "Laguna", "clear": 1.0, "tile": Vector2(6.0, 16.0), "strength": 0.22, "mirror": 0.5, "rough": 0.22,
 		"spec": 0.4, "vivid": Vector2(1.35, 1.45), "shallow": Vector3(0.35, 0.9, 0.92), "reach": 30.0},
+	{"name": "Caribe", "tile": Vector2(5.0, 13.0), "strength": 0.26, "rough": 0.24, "spec": 0.4,
+		"vivid": Vector2(1.45, 1.55), "deep": Vector3(0.75, 1.1, 1.0), "shallow": Vector3(0.35, 0.95, 0.95), "reach": 34.0},
+	{"name": "Ondas finas", "tile": Vector2(5.0, 13.0), "strength": 0.26, "rough": 0.24, "spec": 0.4},
+	{"name": "Cristalina", "clear": 1.0, "tile": Vector2(5.0, 13.0), "strength": 0.26, "rough": 0.24, "spec": 0.4},
 	{"name": "La de antes", "old": true},
 ]
 ## La que se ve si nadie eligió.
@@ -54,7 +52,16 @@ static func name_of(index: int) -> String:
 	return str(LOOKS[posmod(index, LOOKS.size())].name)
 
 
-## Cartel al cambiar: "Agua 2/11: Limpia".
+## Cuál tiene ese nombre (la elegida se guarda por nombre, así sacar o
+## reordenar versiones no la cambia); si ya no está, la que sale por defecto.
+static func index_of(look_name: String) -> int:
+	for i in LOOKS.size():
+		if str(LOOKS[i].name) == look_name:
+			return i
+	return DEFAULT
+
+
+## Cartel al cambiar: "Agua 2/6: Laguna".
 static func label(index: int) -> String:
 	var i := posmod(index, LOOKS.size())
 	return "Agua %d/%d: %s" % [i + 1, LOOKS.size(), name_of(i)]
@@ -82,7 +89,6 @@ static func apply(mat: ShaderMaterial, index: int) -> void:
 	mat.set_shader_parameter("ripple_strength", float(look.get("strength", 0.0)))
 	mat.set_shader_parameter("ripple_speed", float(look.get("speed", 0.3)))
 	mat.set_shader_parameter("look_mirror", float(look.get("mirror", 0.0)))
-	mat.set_shader_parameter("look_toon", float(look.get("toon", 0.0)))
 	mat.set_shader_parameter("look_clear", clear)
 	mat.set_shader_parameter("look_vivid", look.get("vivid", Vector2(1.25, 1.3)))
 	mat.set_shader_parameter("tint_deep", look.get("deep", Vector3.ONE))

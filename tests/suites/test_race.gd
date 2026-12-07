@@ -89,10 +89,18 @@ func _test_water_looks(hud0: Hud) -> void:
 	var names := {}
 	for i in WaterLooks.count():
 		names[WaterLooks.name_of(i)] = true
-	_check(names.size() == WaterLooks.count() and WaterLooks.count() >= 11, "hay 10 versiones nuevas y la de antes, cada una con su nombre (%d)" % WaterLooks.count())
+	_check(names.size() == WaterLooks.count() and WaterLooks.count() >= 2, "cada versión tiene su nombre (%d)" % WaterLooks.count())
 	var mat := _water.shader_material()
 	var start := GameSettings.water_look
-	_check(start == WaterLooks.DEFAULT and float(mat.get_shader_parameter("look_new")) == 1.0, "se arranca con la primera versión nueva")
+	_check(
+		start == WaterLooks.DEFAULT and WaterLooks.name_of(start) == "Laguna caribe" and float(mat.get_shader_parameter("look_new")) == 1.0,
+		"se arranca con la oficial, \"Laguna caribe\" (%s)" % WaterLooks.name_of(start)
+	)
+	# La elegida se guarda por nombre: sacar o reordenar versiones no la cambia.
+	var by_name := true
+	for i in WaterLooks.count():
+		by_name = by_name and WaterLooks.index_of(WaterLooks.name_of(i)) == i
+	_check(by_name and WaterLooks.index_of("una que ya no está") == WaterLooks.DEFAULT, "la elegida se busca por nombre; si ya no está, sale la oficial")
 	var nkey := InputEventKey.new()
 	nkey.physical_keycode = KEY_N
 	nkey.pressed = true
@@ -117,6 +125,12 @@ func _test_water_looks(hud0: Hud) -> void:
 	_check(clear_ok, "las que dejan ver la arena usan el shader con transparencia, y las demás no")
 	_check(old_seen, "una de las versiones es el agua de antes")
 	_check(GameSettings.water_look == start, "después de la última vuelve a la primera")
+	# De noche, la luna se refleja en el agua nueva (y de día y con tormenta no).
+	_check(
+		float(WaterPalette.values(WaterPalette.NIGHT).moon_glint) == 1.0 and float(WaterPalette.values(WaterPalette.DAY).moon_glint) == 0.0
+		and float(WaterPalette.values(WaterPalette.SUNSET).moon_glint) == 0.0 and float(WaterPalette.values(WaterPalette.STORM).moon_glint) == 0.0,
+		"de noche la luna se refleja en el agua (de día, al atardecer y con tormenta no)"
+	)
 	# Los colores del clima siguen puestos al cambiar de shader.
 	_check(mat.get_shader_parameter("deep_color") != null and mat.get_shader_parameter("land_mask") != null, "al cambiar de versión no se pierden los colores ni las orillas")
 

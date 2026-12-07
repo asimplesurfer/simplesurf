@@ -87,8 +87,9 @@ uniform float ripple_strength = 0.4;
 uniform float ripple_speed = 0.3;
 // Cuánto espeja el cielo (0 = como siempre; 1 = casi un espejo).
 uniform float look_mirror = 0.0;
-// 1 = dibujo animado: colores en escalones y destellos de bordes duros.
-uniform float look_toon = 0.0;
+// De noche (1; lo pone el clima, ver WaterPalette): la luna se refleja en las
+// ondas y el mar espeja más el cielo. Solo en el agua nueva.
+uniform float moon_glint = 0.0;
 // Cuánto se ve la arena a través del agua en la orilla (solo con WATER_CLEAR).
 uniform float look_clear = 0.0;
 // Color: cuánto más vivo (x) y más claro (y) es el mar hondo, y por cuánto se
@@ -112,6 +113,12 @@ const vec2 WATERLINE = vec2(2.7, 3.0);
 // Hasta cuántos metros de la orilla se ve la arena a través del agua (la
 // playa sigue bajo el agua unos metros más: ver BeachMesh).
 const float CLEAR_REACH = 4.0;
+// De noche: cuánto se aviva el mar hondo (ver vivid), el color de la luna en
+// el agua y el del cielo que espeja el mar.
+const vec2 NIGHT_VIVID = vec2(0.8, 0.95);
+const vec3 MOON_COLOR = vec3(0.78, 0.86, 1.0);
+const vec3 MOON_SKY = vec3(0.62, 0.66, 0.78);
+const float NIGHT_FRESNEL = 2.8;
 
 varying float v_height;
 // 0..1: cuerpo de una ola grande (para el color turquesa de la ola).
@@ -156,10 +163,12 @@ float shore_at(vec2 p) {
 	return texture(shore_mask, uv).r;
 }
 
-// El color más vivo y más claro (look_vivid).
+// El color más vivo y más claro (look_vivid). De noche no: con la luz azul
+// de la luna daba un azul eléctrico parejo; queda azul marino.
 vec3 vivid(vec3 c) {
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
-	return max(mix(vec3(l), c, look_vivid.x), vec3(0.0)) * look_vivid.y;
+	vec2 v = mix(look_vivid, NIGHT_VIVID, moon_glint);
+	return max(mix(vec3(l), c, v.x), vec3(0.0)) * v.y;
 }
 
 void vertex() {
@@ -219,6 +228,7 @@ void fragment() {
 	float low = 0.0;
 	float rim = 0.0;
 	float shore_d = 1000.0;
+	vec3 moon_light = vec3(0.0);
 	if (look_new < 0.5) {
 		// --- El agua de antes.
 		// Color base: valles profundos, crestas claras.
@@ -268,27 +278,18 @@ void fragment() {
 		low = near_shore * near_shore;
 		// Las ondas: dos capas de la misma textura, de distinto tamaño y rumbo.
 		vec2 rip = vec2(0.0);
-		vec2 rip_h = vec2(0.5);
 		if (ripple_tile.x > 0.0) {
 			vec2 drift = vec2(0.8, 0.6) * (t * ripple_speed);
 			vec4 ra = texture(ripple_tex, (wp + drift) / ripple_tile.x);
 			vec4 rb = texture(ripple_tex, (vec2(wp.y, -wp.x) - drift * 0.7) / ripple_tile.y + vec2(0.37, 0.11));
 			vec2 nb = rb.xy * 2.0 - 1.0;
 			rip = (ra.xy * 2.0 - 1.0 + vec2(-nb.y, nb.x)) * ripple_strength * (1.0 - v_tube);
-			rip_h = vec2(ra.a, rb.a);
 		}
-		vec3 deep = vivid(deep_color) * tint_deep;
+		vec3 deep = vivid(deep_color) * mix(tint_deep, vec3(1.0), moon_glint);
 		vec3 shal = reef_color * tint_shallow;
-		if (look_toon > 0.5) {
-			// Dibujo animado: tres escalones de color, con el borde apenas ondulado.
-			float k = near_shore + (rip_h.y - 0.5) * 0.16;
-			col = mix(deep, mix(deep, shal, 0.5), smoothstep(0.24, 0.26, k));
-			col = mix(col, shal, smoothstep(0.64, 0.66, k));
-		} else {
-			col = mix(deep, shal, low * 0.9);
-			// Las crestas de las olitas, apenas más claras.
-			col = mix(col, shal, smoothstep(-0.5, 0.5, v_height) * 0.08);
-		}
+		col = mix(deep, shal, low * 0.9);
+		// Las crestas de las olitas, apenas más claras.
+		col = mix(col, shal, smoothstep(-0.5, 0.5, v_height) * 0.08);
 		// Olas grandes: igual que siempre (más oscura mientras crece, cuerpo
 		// turquesa y luz que atraviesa la cresta).
 		col = mix(col, rising_color, v_grow * 0.55);
@@ -301,14 +302,31 @@ void fragment() {
 		NORMAL = normalize((VIEW_MATRIX * vec4(nr, 0.0)).xyz);
 		vec3 eye = normalize(CAMERA_POSITION_WORLD - v_world);
 		float facing = clamp(dot(nr, eye), 0.0, 1.0);
-		fresnel = pow(1.0 - facing, mix(4.0, 3.0, look_mirror)) * (1.0 - 0.6 * v_tube);
+		// De noche el mar espeja más y desde más arriba: lejos queda claro,
+		// del color de la luna, y cerca oscuro (si no, se ve plano).
+		float fresnel_pow = mix(mix(4.0, 3.0, look_mirror), NIGHT_FRESNEL, moon_glint);
+		fresnel = pow(1.0 - facing, fresnel_pow) * (1.0 - 0.6 * v_tube);
+		vec3 r = reflect(-eye, nr);
 		vec3 sky = sky_tint;
 		if (look_mirror > 0.0) {
 			// Espejo: hacia el horizonte refleja el color del horizonte de ese lado.
-			vec3 r = reflect(-eye, nr);
 			sky = mix(sky_tint, mix(horizon_at(r.xz), sky_tint, smoothstep(0.0, 0.22, r.y)), look_mirror);
 		}
-		col = mix(col, sky, clamp(fresnel * mix(sky_reflect, 0.8, look_mirror) + 0.04 * look_mirror, 0.0, 1.0));
+		sky = mix(sky, MOON_SKY, moon_glint * 0.75);
+		float mirror = fresnel * mix(sky_reflect, 0.8, look_mirror) + 0.04 * look_mirror;
+		col = mix(col, sky, clamp(mix(mirror, fresnel * 0.75, moon_glint), 0.0, 1.0));
+		if (moon_glint > 0.0) {
+			// La luna en las ondas: un camino de destellos hacia donde está. Con
+			// una luna "baja" en esa misma dirección, el camino se estira hasta
+			// el horizonte (alta como está, el reflejo caería al lado de la tabla).
+			vec2 az = normalize(sun_dir.xz + vec2(0.0001));
+			vec3 low_moon = normalize(vec3(az.x, 0.3, az.y));
+			float aim = max(dot(r, low_moon), 0.0);
+			float glint = pow(aim, 140.0) + pow(aim, 14.0) * 0.07;
+			// Y un brillo tenue en las ondas que miran de costado, todo alrededor.
+			glint += pow(1.0 - facing, 5.0) * 0.07;
+			moon_light = MOON_COLOR * glint * moon_glint * (1.0 - v_tube);
+		}
 		if (v_tube > 0.0) {
 			col = mix(col, mix(wave_color, glow_color, 0.2), v_tube * 0.2);
 		}
@@ -322,14 +340,8 @@ void fragment() {
 			float grain = n1 * 0.65 + n2 * 0.35;
 			foam = lip * smoothstep(0.15, 0.45, grain + lip * 0.5);
 			float edge = shore_d + (grain - 0.5) * 1.2;
-			rim = look_toon > 0.5 ? step(edge, 0.75) : 1.0 - smoothstep(0.3, 1.0, edge);
+			rim = 1.0 - smoothstep(0.3, 1.0, edge);
 			foam = max(foam, rim);
-		}
-		if (look_toon > 0.5) {
-			// Destellos de dibujo animado: pocos, chicos y de bordes duros, donde
-			// se juntan las crestas de las dos capas de ondas.
-			float fleck = smoothstep(0.52, 0.535, rip_h.x * rip_h.y) * (1.0 - clamp(v_body, 0.0, 1.0));
-			foam = max(foam, fleck * mix(0.35, 1.0, sun_glitter) * mix(0.3, 1.0, sun_specular));
 		}
 	}
 	// Tubo: el agua sube por la pared, pasa por el techo y sale por la punta
@@ -443,6 +455,8 @@ void fragment() {
 	// adentro no quedan en sombra, como en una ola de verdad).
 	BACKLIGHT = col * v_tube * 0.9;
 	EMISSION = vec3(sparkle * 0.7 * (1.0 - haze));
+	// La luna en el agua (la espuma la tapa).
+	EMISSION += moon_light * (1.0 - clamp(foam, 0.0, 1.0)) * (1.0 - haze);
 	float spot = 0.0;
 	if (light_holes_rect.z > 0.0) {
 		// Más fuerte en el medio de la mancha; la espuma la tapa un poco.
