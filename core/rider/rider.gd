@@ -256,6 +256,22 @@ const BUMP_TURN := 0.5
 ## Al decidir quién choca a quién: cuánto pesa estar doblando hacia el otro
 ## (además de hacia dónde apunta).
 const BUMP_STEER_WEIGHT := 0.35
+## Modo sumo (ver SumoMatch): los choques son de pelea. Al caído también se lo
+## choca (y sale despedido más lejos: FALLEN_SHOVE), y un choque de frente,
+## parejo, empuja a los dos (ver _clash_pair) en vez de mandar a volar a uno
+## solo. En los demás modos queda en false: todo como siempre.
+var sumo_bumps: bool = false
+## Modo sumo: al caído, el empujón le llega multiplicado por esto.
+const FALLEN_SHOVE := 1.4
+## Modo sumo: si la diferencia entre cuánto apunta uno al otro (ver _aim_at)
+## es menor que esto, el choque es parejo y el empujón se reparte.
+const CLASH_BAND := 0.6
+## Modo sumo: velocidad de choque máxima que cuenta para el empujón (m/s). Un
+## choque de frente a fondo llega a 26; sin tope, saldrían los dos del corral.
+const CLASH_MAX_CLOSING := 18.0
+## Modo sumo: ya está afuera de la ronda. No choca con nadie ni lo tira un
+## derrape (queda en el agua, mirando, hasta la ronda siguiente).
+var sidelined: bool = false
 ## true mientras el turbo está empujando (para efectos visuales).
 var turbo_active: bool = false
 ## true cuando ya cruzó la meta (festeja).
@@ -578,12 +594,17 @@ func _bump_riders() -> void:
 		_bump_cooldown[k] = float(_bump_cooldown[k]) - get_physics_process_delta_time()
 		if _bump_cooldown[k] <= 0.0:
 			_bump_cooldown.erase(k)
-	# Adentro del tubo no se choca (van todos a la misma velocidad).
-	if is_fallen() or in_tube():
+	# Adentro del tubo no se choca (van todos a la misma velocidad). Caído
+	# tampoco, salvo en el modo sumo (ver sumo_bumps).
+	var down := is_fallen()
+	if sidelined or in_tube() or (down and not sumo_bumps):
 		return
 	for node in get_tree().get_nodes_in_group("riders"):
 		var other := node as Rider
-		if other == null or other == self or other.is_fallen() or other.in_tube() or other.get_instance_id() < get_instance_id():
+		if other == null or other == self or other.sidelined or other.in_tube() or other.get_instance_id() < get_instance_id():
+			continue
+		var other_down := other.is_fallen()
+		if other_down and (down or not other.sumo_bumps):
 			continue
 		# Solo los de la misma partida (en los tests puede haber varias abiertas).
 		if other.water != water:
@@ -623,7 +644,15 @@ func _bump_riders() -> void:
 		# hacia él), aunque vaya más lento: el otro sale empujado y gira.
 		var a_in := _aim_at(n)
 		var b_in := other._aim_at(-n)
-		if a_in >= b_in:
+		if sumo_bumps:
+			# Al caído lo choca el que está parado, siempre.
+			if down:
+				_shove_pair(other, self, -n, minf(closing, CLASH_MAX_CLOSING))
+			elif other_down:
+				_shove_pair(self, other, n, minf(closing, CLASH_MAX_CLOSING))
+			else:
+				_clash_pair(self, other, n, minf(closing, CLASH_MAX_CLOSING), a_in - b_in)
+		elif a_in >= b_in:
 			_shove_pair(self, other, n, closing)
 		else:
 			_shove_pair(other, self, -n, closing)
@@ -639,7 +668,8 @@ func _aim_at(n: Vector3) -> float:
 
 
 static func _shove_pair(hitter: Rider, victim: Rider, n: Vector3, closing: float) -> void:
-	victim.shove += n * closing * BUMP_VICTIM
+	var fallen_mult := FALLEN_SHOVE if victim.sumo_bumps and victim.is_fallen() else 1.0
+	victim.shove += n * closing * BUMP_VICTIM * fallen_mult
 	hitter.shove -= n * closing * BUMP_HITTER
 	# El chocado gira hacia donde sale despedido (si lo chocan de la derecha,
 	# hacia la izquierda).
@@ -648,6 +678,28 @@ static func _shove_pair(hitter: Rider, victim: Rider, n: Vector3, closing: float
 	victim.heading -= side * BUMP_TURN * strength
 	victim.bumped.emit(n, strength)
 	hitter.bumped_other.emit(victim)
+
+
+## Modo sumo: choque entre dos parados. `lead` es cuánto más apunta `a` a `b`
+## que `b` a `a` (ver _aim_at). Si uno le apunta claramente al otro (de costado,
+## de atrás), es como siempre: el otro se lleva todo el empujón. Si van los dos
+## de frente, parejo, el empujón se reparte y salen los dos para atrás.
+static func _clash_pair(a: Rider, b: Rider, n: Vector3, closing: float, lead: float) -> void:
+	# 1: `a` choca a `b`. 0: `b` choca a `a`. En el medio, se reparte.
+	var k := clampf(0.5 + lead / (2.0 * CLASH_BAND), 0.0, 1.0)
+	var strength := clampf(closing / 10.0, 0.0, 1.0)
+	var to_b := lerpf(BUMP_HITTER, BUMP_VICTIM, k)
+	var to_a := lerpf(BUMP_HITTER, BUMP_VICTIM, 1.0 - k)
+	b.shove += n * closing * to_b
+	a.shove -= n * closing * to_a
+	b.heading -= signf(n.dot(b.right())) * BUMP_TURN * strength * k
+	a.heading -= signf((-n).dot(a.right())) * BUMP_TURN * strength * (1.0 - k)
+	if k >= 0.5:
+		b.bumped.emit(n, strength * k)
+		a.bumped_other.emit(b)
+	if k <= 0.5:
+		a.bumped.emit(-n, strength * (1.0 - k))
+		b.bumped_other.emit(a)
 
 
 ## Transform con que se dibuja: entre el paso de física anterior y el actual

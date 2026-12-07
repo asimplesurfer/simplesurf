@@ -11,6 +11,8 @@ extends Control
 ##    carrera (o el modo libre). Cada jugador juega con el dispositivo con el
 ##    que se unió.
 ## 4. Modo trucos (desde "Armá la partida"): elegir el mapa y el tiempo.
+## 5. Modo sumo (desde "Armá la partida"): elegir el mapa, cuántos surfistas
+##    hay en el corral (las personas más los bots que falten) y la dificultad.
 ## Sin tocar nada 10 s arranca la demo (carrera de bots). Apenas alguien usa
 ## el juego (teclado, mouse o mando) la demo ya no arranca sola.
 
@@ -19,12 +21,15 @@ signal start_requested
 signal sandbox_requested
 ## Eligió el modo trucos.
 signal tricks_requested
+## Eligió el modo sumo.
+signal sumo_requested
 ## La configuración de la última partida que se abrió desde este menú.
 var started_config: RaceConfig
 
 const RACE_SCENE := "res://main.tscn"
 const SANDBOX_SCENE := "res://sandbox.tscn"
 const TRICKS_SCENE := "res://tricks.tscn"
+const SUMO_SCENE := "res://sumo.tscn"
 const YELLOW := Palette.BUTTER
 const PANEL_BG := Palette.UI_PANEL
 const IDLE_DEMO_TIME := 10.0
@@ -108,7 +113,7 @@ const SLIDER_ENDS := {
 
 ## Si es false, no cambia de escena al empezar (para tests); solo emite la señal.
 var auto_start: bool = true
-## Pantalla actual: "title", "players", "setup" o "tricks".
+## Pantalla actual: "title", "players", "setup", "tricks" o "sumo".
 var screen: String = "title"
 ## En el título: false = botón JUGAR, true = elegir cuántos juegan.
 var choosing_count: bool = false
@@ -175,6 +180,8 @@ func _build() -> void:
 			_build_players()
 		"tricks":
 			_build_tricks()
+		"sumo":
+			_build_sumo()
 		_:
 			_build_setup()
 	_demo_label = _label("", 16, Palette.UI_SOFT_TEXT)
@@ -413,6 +420,9 @@ func _build_setup() -> void:
 	_setup_row(box, "Hora", _capitalized(GameSettings.TIME_NAMES), GameSettings.time_of_day,
 		func(i: int) -> void: GameSettings.time_of_day = i as GameSettings.TimeOfDay)
 	_setup_row(box, "Música", GameSettings.music_names(), GameSettings.music_choice, set_music)
+	# La ayuda va en su propio renglón: con los botones de todos los modos, al
+	# lado ya no entra en la pantalla.
+	root.add_child(_label("ESPACIO / A: elegir · ENTER / Start: ¡a surfear! · ESC: volver", 16, Color.WHITE))
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 16)
 	root.add_child(bar)
@@ -420,9 +430,9 @@ func _build_setup() -> void:
 	back.custom_minimum_size = Vector2(170.0, 48.0)
 	back.pressed.connect(go_players)
 	bar.add_child(back)
-	var hint := _label("ESPACIO / A: elegir · ENTER / Start: ¡a surfear! · ESC: volver", 16, Color.WHITE)
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(hint)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(gap)
 	var free := _button("Modo libre", 22)
 	free.custom_minimum_size = Vector2(170.0, 48.0)
 	free.pressed.connect(start_sandbox)
@@ -431,6 +441,10 @@ func _build_setup() -> void:
 	tricks.custom_minimum_size = Vector2(170.0, 48.0)
 	tricks.pressed.connect(go_tricks)
 	bar.add_child(tricks)
+	var sumo := _button("Modo sumo", 22)
+	sumo.custom_minimum_size = Vector2(170.0, 48.0)
+	sumo.pressed.connect(go_sumo)
+	bar.add_child(sumo)
 	var trial := _button("Contrarreloj", 22)
 	trial.custom_minimum_size = Vector2(170.0, 48.0)
 	trial.pressed.connect(start_time_trial)
@@ -483,6 +497,53 @@ func _build_tricks() -> void:
 	var go := _button("¡A surfear!", 28)
 	go.custom_minimum_size = Vector2(220.0, 52.0)
 	go.pressed.connect(start_tricks)
+	bar.add_child(go)
+	for b in bar.get_children():
+		if b is Button:
+			(b as Button).focus_entered.connect(func() -> void: _focus_row = null)
+	_focus_row = null
+	first.grab_focus.call_deferred()
+
+
+## Modo sumo: el mapa, cuántos surfistas hay en el corral (las personas más
+## los bots que hagan falta para llegar) y la dificultad de los bots.
+func _build_sumo() -> void:
+	var root := _root_box()
+	root.add_child(_label("Modo sumo", 40, YELLOW))
+	var box := VBoxContainer.new()
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 10)
+	root.add_child(_panel(box))
+	box.add_child(_label("Sacá a los demás del corral: el último que queda adentro gana la ronda.\n"
+		+ "Chocalos para empujarlos, o voltealos con el derrape y rematalos. El primero que gana %d rondas, gana."
+		% SumoMaps.WINS, 20, Color.WHITE))
+	var first := _setup_row(box, "Mapa", SumoMaps.names(), GameSettings.sumo_map,
+		func(i: int) -> void: GameSettings.sumo_map = i)
+	# De 2 a 8 en el corral, nunca menos que las personas que juegan.
+	var least := maxi(SumoMaps.MIN_RIDERS, GameSettings.player_count)
+	GameSettings.sumo_riders = clampi(GameSettings.sumo_riders, least, SumoMaps.MAX_RIDERS)
+	var counts := []
+	for n in range(least, SumoMaps.MAX_RIDERS + 1):
+		counts.append(str(n))
+	_setup_row(box, "Surfistas", counts, GameSettings.sumo_riders - least,
+		func(i: int) -> void: GameSettings.sumo_riders = least + i, 104.0)
+	var levels: Array = AIDifficulty.NAMES.duplicate()
+	levels.append(AIDifficulty.MIXED_NAME)
+	_setup_row(box, "Bots", levels, GameSettings.bot_level,
+		func(i: int) -> void: GameSettings.bot_level = i)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 16)
+	root.add_child(bar)
+	var back := _button("Volver", 22)
+	back.custom_minimum_size = Vector2(170.0, 48.0)
+	back.pressed.connect(go_setup)
+	bar.add_child(back)
+	var hint := _label("ESPACIO / A: elegir · ENTER / Start: ¡a pelear! · ESC: volver", 16, Color.WHITE)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(hint)
+	var go := _button("¡A pelear!", 28)
+	go.custom_minimum_size = Vector2(220.0, 52.0)
+	go.pressed.connect(start_sumo)
 	bar.add_child(go)
 	for b in bar.get_children():
 		if b is Button:
@@ -626,6 +687,12 @@ func go_tricks() -> void:
 	_build()
 
 
+func go_sumo() -> void:
+	GameSettings.save_settings()
+	screen = "sumo"
+	_build()
+
+
 func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
 	InputSetup.refresh_player_devices()
 
@@ -649,6 +716,12 @@ func start_sandbox() -> void:
 func start_tricks() -> void:
 	GameSettings.save_settings()
 	_launch(TRICKS_SCENE, RaceConfig.tricks(), tricks_requested)
+
+
+## Modo sumo: las personas y los bots que falten, en el corral (ver SumoMatch).
+func start_sumo() -> void:
+	GameSettings.save_settings()
+	_launch(SUMO_SCENE, RaceConfig.sumo(), sumo_requested)
 
 
 ## Contrarreloj: J1 solo contra su mejor tiempo (el fantasma), mismas olas.
@@ -767,6 +840,9 @@ func _input(event: InputEvent) -> void:
 	if screen == "tricks":
 		_tricks_input(event)
 		return
+	if screen == "sumo":
+		_sumo_input(event)
+		return
 	var read := _read(event)
 	if read.is_empty():
 		return
@@ -815,6 +891,20 @@ func _tricks_input(event: InputEvent) -> void:
 		"start":
 			get_viewport().set_input_as_handled()
 			start_tricks()
+		"back":
+			get_viewport().set_input_as_handled()
+			go_setup()
+
+
+## Modo sumo: ENTER / Start arranca; ESC / B vuelve a "Armá la partida".
+func _sumo_input(event: InputEvent) -> void:
+	var read := _read(event)
+	if read.is_empty():
+		return
+	match read[1]:
+		"start":
+			get_viewport().set_input_as_handled()
+			start_sumo()
 		"back":
 			get_viewport().set_input_as_handled()
 			go_setup()

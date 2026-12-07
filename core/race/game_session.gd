@@ -116,9 +116,8 @@ func spawn_rider(slot: RacerSlot, position: Vector3, heading: float, initial_sta
 		var old := rider.get_node("Controller")
 		rider.remove_child(old)
 		old.free()
-		var ai := AIController.new()
+		var ai := _make_bot(slot)
 		ai.name = "Controller"
-		ai.difficulty = slot.difficulty
 		rider.add_child(ai)
 	rider.position = position
 	rider.rotation.y = heading
@@ -126,6 +125,15 @@ func spawn_rider(slot: RacerSlot, position: Vector3, heading: float, initial_sta
 	parent.add_child(rider)
 	racers.append(rider)
 	return rider
+
+
+## El que maneja a un bot: por defecto, el bot de carrera (AIController). Cada
+## modo puede poner el suyo (el sumo usa SumoBot, que no comparte nada con el
+## de carrera más que los controles: los dos devuelven un RiderInput).
+func _make_bot(slot: RacerSlot) -> BaseController:
+	var ai := AIController.new()
+	ai.difficulty = slot.difficulty
+	return ai
 
 
 ## Para que cada modo ajuste el surfista antes de que entre a la escena.

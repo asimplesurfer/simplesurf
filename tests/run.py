@@ -24,7 +24,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARTS = 3
 
-HUD = "hud finish pause feel fallen explore checkpoints time_trial tricks trick_events sandbox race bots"
+HUD = "hud finish pause feel fallen explore checkpoints time_trial tricks trick_events sumo sandbox race bots"
 MAPS = "maps branches checkpoints explore edge_aim fallen time_trial bots menu eights"
 
 # Carpeta (o archivo) -> grupos que la prueban. Gana la regla más larga que
@@ -46,12 +46,12 @@ RULES = {
     "ui/race/": HUD,
     "ui/shaders/": HUD,
     "ui/split_screen/": HUD + " maps",
-    "ui/menus/": "menu characters bots memory explore pause sandbox time_trial tricks trick_events input",
+    "ui/menus/": "menu characters bots memory explore pause sandbox time_trial tricks trick_events sumo input",
     # Personajes.
     "characters/": "characters menu bots race feel memory",
     "assets/models/hair/": "characters",
     # Bots.
-    "ai/": "bots branches checkpoints maps race memory eights",
+    "ai/": "bots branches checkpoints maps race memory eights sumo",
     # Mapas y sus piezas.
     "world/pieces/": MAPS,
     "world/course/": MAPS,
@@ -65,7 +65,7 @@ RULES = {
     "core/camera/": "race feel finish rider_states sandbox tricks trick_events",
     "core/visual/": "race feel finish rider_states sandbox tricks trick_events characters",
     "core/input/": "input menu race fallen pause",
-    "core/controllers/": "input menu race fallen pause bots",
+    "core/controllers/": "input menu race fallen pause bots sumo",
     # El tubo está apagado (TUBO.md): su grupo no está en la corrida.
     "world/tube/": "",
     # Lo que no cambia el juego, o lo prueba otro paso del CI.

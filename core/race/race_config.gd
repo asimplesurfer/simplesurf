@@ -10,8 +10,9 @@ extends Resource
 ## contrarreloj (solo J1 contra su fantasma, con las mismas olas siempre).
 ## EXPLORE: modo libre dentro del mapa elegido (sin bots, sin carrera; ver
 ## ExploreMode). TRICKS: modo trucos (puntos por trucos contra reloj, ver
-## TrickAttack).
-enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS }
+## TrickAttack). SUMO: modo sumo (sacar a los demás de un corral de boyas, por
+## rondas; ver SumoMatch).
+enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS, SUMO }
 
 @export var mode: Mode = Mode.RACE
 ## El mapa: su lugar en la lista de mapas (TrackMap.for_layout).
@@ -23,6 +24,10 @@ enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS }
 ## Modo trucos: el mapa (su lugar en TrickMaps.MAPS) y cuánto dura (s).
 @export var trick_map: int = 0
 @export var trick_seconds: int = 120
+## Modo sumo: el mapa (su lugar en SumoMaps.MAPS) y cuántas rondas hay que
+## ganar para llevarse la partida.
+@export var sumo_map: int = 0
+@export var sumo_wins: int = 3
 
 
 ## Una configuración nueva arranca con el mapa y el clima elegidos en el menú.
@@ -209,6 +214,24 @@ static func tricks() -> RaceConfig:
 	config.time_of_day = GameSettings.TimeOfDay.DAY
 	config.trick_map = GameSettings.trick_map
 	config.trick_seconds = GameSettings.trick_seconds()
+	return config
+
+
+## Modo sumo: las personas de siempre más los bots que hagan falta para llegar
+## a `total` surfistas en el corral (de 2 a SumoMaps.MAX_RIDERS), en el mapa
+## elegido, de día y sin tormenta.
+static func sumo(total: int = -1) -> RaceConfig:
+	if total < 0:
+		total = GameSettings.sumo_riders
+	var people := GameSettings.player_count
+	total = clampi(total, maxi(people, SumoMaps.MIN_RIDERS), SumoMaps.MAX_RIDERS)
+	var config := create(people, total - people, GameSettings.bot_level)
+	config.mode = Mode.SUMO
+	config.laps = 1
+	config.weather = GameSettings.Weather.SUNNY
+	config.time_of_day = GameSettings.TimeOfDay.DAY
+	config.sumo_map = GameSettings.sumo_map
+	config.sumo_wins = SumoMaps.WINS
 	return config
 
 
