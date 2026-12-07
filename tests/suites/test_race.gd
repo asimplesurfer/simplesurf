@@ -131,6 +131,14 @@ func _test_water_looks(hud0: Hud) -> void:
 		and float(WaterPalette.values(WaterPalette.SUNSET).moon_glint) == 0.0 and float(WaterPalette.values(WaterPalette.STORM).moon_glint) == 0.0,
 		"de noche la luna se refleja en el agua (de día, al atardecer y con tormenta no)"
 	)
+	# De día el agua nueva se pasaba de clara vista desde arriba: el ajuste es
+	# solo de pleno día (el atardecer, la noche y la tormenta quedan como estaban).
+	_check(
+		float(WaterPalette.values(WaterPalette.DAY).daylight) == 1.0 and float(mat.get_shader_parameter("daylight")) == 1.0
+		and float(WaterPalette.values(WaterPalette.SUNSET).daylight) == 0.0 and float(WaterPalette.values(WaterPalette.NIGHT).daylight) == 0.0
+		and float(WaterPalette.values(WaterPalette.STORM).daylight) == 0.0,
+		"el ajuste del agua de pleno día no toca el atardecer, la noche ni la tormenta"
+	)
 	# Los colores del clima siguen puestos al cambiar de shader.
 	_check(mat.get_shader_parameter("deep_color") != null and mat.get_shader_parameter("land_mask") != null, "al cambiar de versión no se pierden los colores ni las orillas")
 
