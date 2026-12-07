@@ -319,6 +319,9 @@ func _ready() -> void:
 		)
 		# Sin nitro: los trucos dan puntos.
 		_nitro_box.visible = false
+	var sumo := session as SumoMatch
+	if sumo:
+		_connect_sumo(sumo)
 	if race:
 		race.countdown_tick.connect(_on_countdown_tick)
 		race.lap_started.connect(_on_lap_started)
@@ -369,6 +372,45 @@ func _connect_rider() -> void:
 			show_message("Salto: " + mode_name, Color.WHITE)
 			_update_help()
 		)
+
+
+## Modo sumo (ver SumoMatch): la cuenta regresiva y los avisos (quedaste
+## afuera, sacaste a alguien, quién ganó la ronda, el corral se achica, muerte
+## súbita). La ronda, las rondas ganadas y cuántos quedan van donde va la
+## vuelta en la carrera (ver _update_sumo).
+func _connect_sumo(sumo: SumoMatch) -> void:
+	sumo.countdown_tick.connect(_on_countdown_tick)
+	sumo.rider_out.connect(func(r: Rider, by: Rider) -> void:
+		if r == rider:
+			show_center("¡AFUERA!", BAD_COLOR, 2.2)
+		elif by == rider:
+			show_message("¡Lo sacaste!", PROMPT_COLOR)
+		else:
+			show_message("%s quedó afuera" % r.display_name, Color.WHITE)
+	)
+	sumo.round_ended.connect(func(who: Rider) -> void:
+		if who == null:
+			show_center("Nadie gana la ronda", Color.WHITE, 2.4)
+		elif who == rider:
+			show_center("¡Ganaste la ronda!", PROMPT_COLOR, 2.4)
+		else:
+			show_center("Ronda para %s" % who.display_name, Color.WHITE, 2.4)
+	)
+	sumo.corral_shrinking.connect(func() -> void: show_message("¡El corral se achica!", PROMPT_COLOR))
+	sumo.sudden_death_started.connect(func() -> void: show_center("¡MUERTE SÚBITA!", BAD_COLOR, 2.0))
+
+
+## Modo sumo: arriba a la izquierda, la ronda, las rondas que ganó y cuántos
+## quedan adentro del corral. Sin puesto.
+func _update_sumo(sumo: SumoMatch) -> void:
+	_place_label.visible = false
+	_lap_label.visible = true
+	var lines := "RONDA %d\nGANADAS %d/%d\nQUEDAN %d" % [
+		sumo.round_number, sumo.wins_of(rider), sumo.config.sumo_wins, sumo.alive.size()]
+	if rider.sidelined:
+		lines += "\nESTÁS AFUERA"
+	_lap_label.text = lines
+	_center_label.visible = _center_time > 0.0
 
 
 ## La carrera, si la partida es una carrera (en el modo libre, null).
@@ -604,6 +646,8 @@ func _process(delta: float) -> void:
 
 	if session is TrickAttack:
 		_update_tricks(delta)
+	elif session is SumoMatch:
+		_update_sumo(session as SumoMatch)
 	elif free_ride:
 		_place_label.visible = false
 		_lap_label.visible = false

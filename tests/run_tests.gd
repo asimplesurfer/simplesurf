@@ -30,6 +30,7 @@ const SUITES := [
 	"res://tests/suites/test_time_trial.gd",
 	"res://tests/suites/test_tricks.gd",
 	"res://tests/suites/test_trick_events.gd",
+	"res://tests/suites/test_sumo.gd",
 	"res://tests/suites/test_feel.gd",
 	"res://tests/suites/test_rider_states.gd",
 	"res://tests/suites/test_pause.gd",

@@ -60,6 +60,10 @@ const TRICK_TIMES: Array[int] = [60, 120, 180, 300]
 const TRICK_TIME_NAMES := ["1 minuto", "2 minutos", "3 minutos", "5 minutos"]
 static var trick_map: int = 0
 static var trick_time: int = 1
+## Modo sumo: el mapa elegido (su lugar en SumoMaps.MAPS) y cuántos surfistas
+## hay en el corral en total (personas más bots).
+static var sumo_map: int = 0
+static var sumo_riders: int = 4
 ## La demo siempre es igual: dos bots en Imposible, en Tropical con tormenta
 ## (ver RaceConfig.demo; el modo de la partida va en su RaceConfig, no acá).
 const DEMO_MAP := "tropical"
@@ -96,6 +100,8 @@ static func load_settings() -> void:
 		bot_level = clampi(int(cfg.get_value("gameplay", "bot_level", 1)), 0, AIDifficulty.MIXED)
 		trick_map = clampi(int(cfg.get_value("tricks", "map", 0)), 0, TrickMaps.MAPS.size() - 1)
 		trick_time = clampi(int(cfg.get_value("tricks", "time", 1)), 0, TRICK_TIMES.size() - 1)
+		sumo_map = clampi(int(cfg.get_value("sumo", "map", 0)), 0, SumoMaps.MAPS.size() - 1)
+		sumo_riders = clampi(int(cfg.get_value("sumo", "riders", 4)), SumoMaps.MIN_RIDERS, SumoMaps.MAX_RIDERS)
 		music_choice = clampi(int(cfg.get_value("audio", "music", MUSIC_SHUFFLE)), 0, MUSIC_SHUFFLE)
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 1.0)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 1.0)), 0.0, 1.0)
@@ -129,6 +135,8 @@ static func save_settings() -> void:
 	cfg.set_value("gameplay", "bot_level", bot_level)
 	cfg.set_value("tricks", "map", trick_map)
 	cfg.set_value("tricks", "time", trick_time)
+	cfg.set_value("sumo", "map", sumo_map)
+	cfg.set_value("sumo", "riders", sumo_riders)
 	cfg.set_value("audio", "music", music_choice)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
