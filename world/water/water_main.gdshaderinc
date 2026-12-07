@@ -90,6 +90,9 @@ uniform float look_mirror = 0.0;
 // De noche (1; lo pone el clima, ver WaterPalette): la luna se refleja en las
 // ondas y el mar espeja más el cielo. Solo en el agua nueva.
 uniform float moon_glint = 0.0;
+// De día (1; lo pone el clima: al atardecer, de noche y con tormenta es 0): el
+// agua nueva se pasaba de clara desde arriba. Ver DAY_OUT_REACH.
+uniform float daylight = 0.0;
 // Cuánto se ve la arena a través del agua en la orilla (solo con WATER_CLEAR).
 uniform float look_clear = 0.0;
 // Color: cuánto más vivo (x) y más claro (y) es el mar hondo, y por cuánto se
@@ -113,6 +116,13 @@ const vec2 WATERLINE = vec2(2.7, 3.0);
 // Hasta cuántos metros de la orilla se ve la arena a través del agua (la
 // playa sigue bajo el agua unos metros más: ver BeachMesh).
 const float CLEAR_REACH = 4.0;
+// De día (daylight): cuánto se acorta el turquesa de la orilla en la pista,
+// hasta cuántos metros llega fuera de la pista, cuánto se baja su color y
+// cuánto el reflejo del cielo.
+const float DAY_REACH = 0.6;
+const float DAY_OUT_REACH = 9.0;
+const float DAY_SHALLOW = 0.8;
+const float DAY_MIRROR = 0.6;
 // De noche: cuánto se aviva el mar hondo (ver vivid), el color de la luna en
 // el agua y el del cielo que espeja el mar.
 const vec2 NIGHT_VIVID = vec2(0.8, 0.95);
@@ -229,6 +239,27 @@ void fragment() {
 	float rim = 0.0;
 	float shore_d = 1000.0;
 	vec3 moon_light = vec3(0.0);
+	// Cuánto es agua de afuera de la pista (1 = afuera), con un borde suave.
+	// has_track: si el mapa marcó la pista.
+	float outside = 1.0;
+	float has_track = 0.0;
+	if (track_band.w > 0.0) {
+		float d = distance(v_world.xz, track_band.xy);
+		// Degradado de TRACK_FADE metros entre el agua de la pista y la de afuera.
+		float out_inner = 1.0 - smoothstep(track_band.z - 16.0, track_band.z - 0.5, d);
+		float out_outer = smoothstep(track_band.w + 0.5, track_band.w + 16.0, d);
+		outside = max(out_inner, out_outer);
+		has_track = 1.0;
+	} else if (track_mask_rect.z > 0.0) {
+		vec2 uv = (v_world.xz - track_mask_rect.xy) / track_mask_rect.zw;
+		float inside = 0.0;
+		if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
+			inside = texture(track_mask, uv).r;
+		}
+		// La máscara ya trae el degradado (ver Water.set_track_path).
+		outside = 1.0 - smoothstep(0.0, 1.0, inside);
+		has_track = 1.0;
+	}
 	if (look_new < 0.5) {
 		// --- El agua de antes.
 		// Color base: valles profundos, crestas claras.
@@ -274,7 +305,13 @@ void fragment() {
 		// Metros hasta donde el agua toca la arena (la orilla sube y baja por
 		// la playa con las olas).
 		shore_d = shore < 1.0 ? shore * SHORE_REACH - WATERLINE.x + WATERLINE.y * v_world.y : 1000.0;
-		float near_shore = 1.0 - smoothstep(0.0, shallow_reach, shore_d);
+		// De día, fuera de la pista el turquesa es solo un borde junto a la
+		// playa: así, desde arriba (en un salto), la pista se distingue del
+		// resto del mar, que queda azul.
+		// Y en la pista llega menos lejos: el medio del canal queda azul.
+		float reach = mix(shallow_reach, shallow_reach * DAY_REACH, daylight);
+		reach = mix(reach, min(reach, DAY_OUT_REACH), outside * has_track * daylight);
+		float near_shore = 1.0 - smoothstep(0.0, reach, shore_d);
 		low = near_shore * near_shore;
 		// Las ondas: dos capas de la misma textura, de distinto tamaño y rumbo.
 		vec2 rip = vec2(0.0);
@@ -286,7 +323,9 @@ void fragment() {
 			rip = (ra.xy * 2.0 - 1.0 + vec2(-nb.y, nb.x)) * ripple_strength * (1.0 - v_tube);
 		}
 		vec3 deep = vivid(deep_color) * mix(tint_deep, vec3(1.0), moon_glint);
-		vec3 shal = reef_color * tint_shallow;
+		// De día el sol pega de lleno: con el turquesa tan claro, de lejos (con
+		// la bruma y el reflejo del cielo) el mar se veía blanco.
+		vec3 shal = reef_color * tint_shallow * mix(1.0, DAY_SHALLOW, daylight);
 		col = mix(deep, shal, low * 0.9);
 		// Las crestas de las olitas, apenas más claras.
 		col = mix(col, shal, smoothstep(-0.5, 0.5, v_height) * 0.08);
@@ -310,10 +349,12 @@ void fragment() {
 		vec3 sky = sky_tint;
 		if (look_mirror > 0.0) {
 			// Espejo: hacia el horizonte refleja el color del horizonte de ese lado.
-			sky = mix(sky_tint, mix(horizon_at(r.xz), sky_tint, smoothstep(0.0, 0.22, r.y)), look_mirror);
+			// (De día no: el horizonte es casi blanco y el mar lejano quedaba blanco.)
+			sky = mix(sky_tint, mix(horizon_at(r.xz), sky_tint, smoothstep(0.0, 0.22, r.y)), look_mirror * (1.0 - daylight));
 		}
 		sky = mix(sky, MOON_SKY, moon_glint * 0.75);
 		float mirror = fresnel * mix(sky_reflect, 0.8, look_mirror) + 0.04 * look_mirror;
+		mirror *= mix(1.0, DAY_MIRROR, daylight);
 		col = mix(col, sky, clamp(mix(mirror, fresnel * 0.75, moon_glint), 0.0, 1.0));
 		if (moon_glint > 0.0) {
 			// La luna en las ondas: un camino de destellos hacia donde está. Con
@@ -374,25 +415,8 @@ void fragment() {
 		sparkle *= (1.0 - clamp(foam, 0.0, 1.0)) * (0.3 + fresnel * 1.5);
 	}
 
-	// Fuera de la pista, el agua más oscura (con un borde suave).
-	float outside = 1.0;
-	if (track_band.w > 0.0) {
-		float d = distance(v_world.xz, track_band.xy);
-		// Degradado de TRACK_FADE metros entre el agua de la pista y la de afuera.
-		float out_inner = 1.0 - smoothstep(track_band.z - 16.0, track_band.z - 0.5, d);
-		float out_outer = smoothstep(track_band.w + 0.5, track_band.w + 16.0, d);
-		outside = max(out_inner, out_outer);
-		col = mix(col, outside_color, outside * outside_strength * (1.0 - low * 0.85));
-	} else if (track_mask_rect.z > 0.0) {
-		vec2 uv = (v_world.xz - track_mask_rect.xy) / track_mask_rect.zw;
-		float inside = 0.0;
-		if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
-			inside = texture(track_mask, uv).r;
-		}
-		// La máscara ya trae el degradado (ver Water.set_track_path).
-		outside = 1.0 - smoothstep(0.0, 1.0, inside);
-		col = mix(col, outside_color, outside * outside_strength * (1.0 - low * 0.85));
-	}
+	// Fuera de la pista, el agua más oscura.
+	col = mix(col, outside_color, outside * has_track * outside_strength * (1.0 - low * 0.85));
 	// La espuma de la orilla queda blanca también fuera de la pista.
 	col = mix(col, foam_color, rim * 0.9);
 
