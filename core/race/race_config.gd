@@ -28,6 +28,9 @@ enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS, SUMO }
 ## ganar para llevarse la partida.
 @export var sumo_map: int = 0
 @export var sumo_wins: int = 3
+## La partida es el fondo del menú principal (ver MenuBackdrop): corren bots
+## solos, sin cuenta regresiva, sin sonido, sin teclas y sin final.
+@export var backdrop: bool = false
 
 
 ## Una configuración nueva arranca con el mapa y el clima elegidos en el menú.
@@ -178,6 +181,19 @@ static func demo() -> RaceConfig:
 	return config
 
 
+## La carrera que se ve de fondo en el menú principal: bots solos en el mapa
+## de la demo, de día y con sol, que no termina nunca (ver `backdrop`).
+static func menu_backdrop() -> RaceConfig:
+	var config := create(0, GameSettings.BACKDROP_BOTS, GameSettings.BACKDROP_LEVEL)
+	config.mode = Mode.DEMO
+	config.backdrop = true
+	config.layout = TrackMap.find(GameSettings.DEMO_MAP)
+	config.weather = GameSettings.Weather.SUNNY
+	config.time_of_day = GameSettings.TimeOfDay.DAY
+	config.laps = 100000
+	return config
+
+
 ## Modo libre: solo las personas, sin bots; el clima arranca como en el menú.
 static func sandbox() -> RaceConfig:
 	var config := create(GameSettings.player_count, 0, 0)
@@ -246,4 +262,7 @@ func is_time_trial() -> bool:
 ## Configuración según lo elegido en el menú (GameSettings).
 static func from_settings() -> RaceConfig:
 	var bots := mini(GameSettings.bot_count, GameSettings.max_bots_for(GameSettings.track_layout))
-	return create(GameSettings.player_count, bots, GameSettings.bot_level)
+	var config := create(GameSettings.player_count, bots, GameSettings.bot_level)
+	# Las vueltas que se eligieron en el menú (si no, las del mapa).
+	config.laps = GameSettings.race_laps_now()
+	return config

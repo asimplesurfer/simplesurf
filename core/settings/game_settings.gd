@@ -19,6 +19,21 @@ const WEATHER_NAMES := ["soleado", "tormenta"]
 enum TimeOfDay { DAY, SUNSET, NIGHT }
 const TIME_NAMES := ["día", "atardecer", "noche"]
 
+## Los modos de juego, en el orden del menú principal. SOLO: los que juega
+## una sola persona (no preguntan cuántos juegan).
+enum GameMode { RACE, TIME_TRIAL, TRICKS, SUMO, FREE }
+const MODE_NAMES := ["Carrera", "Contrarreloj", "Trucos", "Sumo", "Libre"]
+const MODE_TEXTS := [
+	"Corré contra bots o contra tus amigos.",
+	"Vos solo contra tu mejor tiempo.",
+	"Sumá puntos con trucos antes de que se acabe el tiempo.",
+	"Sacá a los demás del corral.",
+	"Paseá y practicá sin apuro.",
+]
+const MODE_SOLO := [false, true, true, false, false]
+## Lo más que se puede elegir de vueltas en una carrera.
+const MAX_LAPS := 30
+
 const PATH := "user://settings.cfg"
 const JUMP_MODE_NAMES := ["mantener para cargar", "tocar para saltar"]
 
@@ -35,6 +50,15 @@ static var wave_mode: WaveMode = WaveMode.SURGES
 static var track_layout: int = TrackMap.default_index()
 static var weather: Weather = Weather.SUNNY
 static var time_of_day: TimeOfDay = TimeOfDay.DAY
+## El modo elegido en el menú principal.
+static var game_mode: GameMode = GameMode.RACE
+## Vueltas de la carrera: 0 = las del mapa (cada mapa dice las suyas); si no,
+## las que se eligieron para el mapa de ahora (al cambiar de mapa vuelve a 0).
+static var race_laps: int = 0
+## Modo libre: en el mar abierto (true) o adentro del mapa elegido.
+static var free_open_sea: bool = true
+## Menú principal: cuál de los estilos de prueba se ve (ver CharacterSelect).
+static var menu_style: int = 0
 ## Cuántas personas juegan (pantalla dividida). Se elige en el menú (y en el
 ## modo libre, con las teclas 1 / 2).
 static var player_count: int = 1
@@ -70,6 +94,9 @@ const DEMO_MAP := "tropical"
 const DEMO_WEATHER := Weather.STORM
 const DEMO_BOTS := 2
 const DEMO_LEVEL := 4
+## La carrera de fondo del menú principal (ver RaceConfig.menu_backdrop).
+const BACKDROP_BOTS := 3
+const BACKDROP_LEVEL := 2
 ## Personaje de cada jugador (índice -> CharacterData): con el que juega.
 static var characters: Dictionary = {}
 ## El surfista que armó cada jugador a su gusto (índice -> Dictionary, ver
@@ -101,6 +128,10 @@ static func load_settings() -> void:
 		wave_mode = clampi(int(cfg.get_value("gameplay", "wave_mode", WaveMode.SURGES)), 0, 1) as WaveMode
 		bot_count = clampi(int(cfg.get_value("gameplay", "bot_count", 1)), 0, TrackMap.MAX_BOTS)
 		bot_level = clampi(int(cfg.get_value("gameplay", "bot_level", 1)), 0, AIDifficulty.MIXED)
+		game_mode = clampi(int(cfg.get_value("gameplay", "mode", GameMode.RACE)), 0, MODE_NAMES.size() - 1) as GameMode
+		race_laps = clampi(int(cfg.get_value("gameplay", "laps", 0)), 0, MAX_LAPS)
+		free_open_sea = bool(cfg.get_value("gameplay", "free_open_sea", true))
+		menu_style = maxi(int(cfg.get_value("menu", "style", 0)), 0)
 		trick_map = clampi(int(cfg.get_value("tricks", "map", 0)), 0, TrickMaps.MAPS.size() - 1)
 		trick_time = clampi(int(cfg.get_value("tricks", "time", 1)), 0, TRICK_TIMES.size() - 1)
 		sumo_map = clampi(int(cfg.get_value("sumo", "map", 0)), 0, SumoMaps.MAPS.size() - 1)
@@ -137,6 +168,10 @@ static func save_settings() -> void:
 	cfg.set_value("gameplay", "time_of_day", time_of_day)
 	cfg.set_value("gameplay", "bot_count", bot_count)
 	cfg.set_value("gameplay", "bot_level", bot_level)
+	cfg.set_value("gameplay", "mode", game_mode)
+	cfg.set_value("gameplay", "laps", race_laps)
+	cfg.set_value("gameplay", "free_open_sea", free_open_sea)
+	cfg.set_value("menu", "style", menu_style)
 	cfg.set_value("tricks", "map", trick_map)
 	cfg.set_value("tricks", "time", trick_time)
 	cfg.set_value("sumo", "map", sumo_map)
@@ -197,13 +232,16 @@ static func wave_mode_name() -> String:
 
 
 static func toggle_track_layout() -> void:
-	track_layout = (track_layout + 1) % TrackMap.count()
-	save_settings()
+	set_track_layout((track_layout + 1) % TrackMap.count())
 
 
-## Elige el mapa número `layout` (su lugar en la lista de mapas).
+## Elige el mapa número `layout` (su lugar en la lista de mapas). Las vueltas
+## vuelven a ser las de ese mapa.
 static func set_track_layout(layout: int) -> void:
-	track_layout = clampi(layout, 0, TrackMap.count() - 1)
+	layout = clampi(layout, 0, TrackMap.count() - 1)
+	if layout != track_layout:
+		race_laps = 0
+	track_layout = layout
 	save_settings()
 
 
@@ -224,6 +262,29 @@ static func trick_seconds() -> int:
 ## Vueltas de la carrera según el mapa (cada mapa dice las suyas).
 static func laps_for(layout: int) -> int:
 	return TrackMap.for_layout(layout).laps
+
+
+## Vueltas de una carrera en el mapa elegido: las que se eligieron o, si no se
+## tocó, las del mapa.
+static func race_laps_now() -> int:
+	return race_laps if race_laps > 0 else laps_for(track_layout)
+
+
+## Elige cuántas vueltas tiene la carrera (las del mapa se guardan como 0:
+## así siguen al mapa si un día cambia las suyas).
+static func set_race_laps(laps: int) -> void:
+	laps = clampi(laps, 1, MAX_LAPS)
+	race_laps = 0 if laps == laps_for(track_layout) else laps
+
+
+## true si ese modo lo juega una sola persona.
+static func mode_is_solo(mode: int = -1) -> bool:
+	return MODE_SOLO[game_mode if mode < 0 else mode]
+
+
+## Cuántas personas juegan el modo elegido (una sola en los modos de uno).
+static func people() -> int:
+	return 1 if mode_is_solo() else player_count
 
 
 ## Cuántos bots se pueden poner en ese mapa como máximo.

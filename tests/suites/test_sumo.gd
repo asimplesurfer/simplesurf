@@ -517,25 +517,24 @@ func _test_menu() -> void:
 	menu.auto_start = false
 	root.add_child(menu)
 	await process_frame
-	menu.go_setup()
-	await process_frame
-	var found := false
-	for b in menu.find_children("*", "Button", true, false):
-		if (b as Button).text == "Modo sumo":
-			found = true
-	_check(found, "en Armá la partida hay un botón Modo sumo")
+	var saved_mode := GameSettings.game_mode
+	_check("Sumo" in GameSettings.MODE_NAMES, "el sumo es uno de los modos del menú principal")
+	menu.choose_mode(GameSettings.GameMode.SUMO)
+	_check(menu.screen == "title" and menu.choosing_count, "al elegirlo pregunta cuántos juegan")
 	menu.go_sumo()
 	await process_frame
-	_check(menu.screen == "sumo", "Modo sumo abre su pantalla")
-	var labels: Array[String] = []
-	for b in menu.find_children("*", "Button", true, false):
-		labels.append((b as Button).text)
-	_check("Mar abierto" in labels and "El islote" in labels and "2" in labels and "8" in labels,
-		"se elige el mapa y cuántos surfistas, de 2 a 8 (%s)" % str(labels))
+	_check(menu.screen == "setup" and menu.setup.mode == GameSettings.GameMode.SUMO, "Modo sumo abre su pantalla")
+	var labels: Array = menu.setup.map_names()
+	var counts: Array = menu.setup.find_row("Surfistas").names
+	_check("Mar abierto" in labels and "El islote" in labels and "2 surfistas" in counts and "8 surfistas" in counts,
+		"se elige el mapa y cuántos surfistas, de 2 a 8 (%s, %s)" % [str(labels), str(counts)])
+	_check(menu.setup.find_row("Vueltas").is_empty() and menu.setup.find_row("Clima").is_empty(),
+		"y no ofrece lo que el sumo no usa (vueltas, clima)")
 	var asked := [false]
 	menu.sumo_requested.connect(func() -> void: asked[0] = true)
 	menu.start_sumo()
 	_check(asked[0] and menu.started_config.mode == RaceConfig.Mode.SUMO, "¡A pelear! arranca el modo sumo")
 	_check(menu.started_config.slots.size() == 5, "con los surfistas elegidos (1 persona y 4 bots)")
+	GameSettings.game_mode = saved_mode
 	menu.queue_free()
 	await process_frame

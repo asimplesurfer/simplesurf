@@ -50,6 +50,8 @@ RULES = {
     # Personajes.
     "characters/": "characters menu bots race feel memory",
     "assets/models/hair/": "characters",
+    # Las fotos de los menús (el test del menú revisa que no falte ninguna).
+    "assets/menu/": "menu",
     # Bots.
     "ai/": "bots branches checkpoints maps race memory eights sumo",
     # Mapas y sus piezas.
