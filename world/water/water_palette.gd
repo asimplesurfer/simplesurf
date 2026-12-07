@@ -40,12 +40,11 @@ const WATERS := [SEA, RIVER]
 
 ## El agua de día.
 const BASE := {
-	"deep_color": Color(0.02, 0.26, 0.5),
-	"shallow_color": Color(0.1, 0.6, 0.66),
-	"sand_color": Color(0.86, 0.8, 0.6),
+	"deep_color": Color(0.03, 0.2, 0.34),
+	"shallow_color": Color(0.08, 0.35, 0.48),
 	"wave_color": Color(0.14, 0.55, 0.6),
 	"rising_color": Color(0.02, 0.14, 0.28),
-	"outside_color": Color(0.02, 0.2, 0.4),
+	"outside_color": Color(0.03, 0.15, 0.27),
 	"sky_tint": Color(0.6, 0.76, 0.86),
 	"reef_color": Color(0.33, 0.78, 0.76),
 	"foam_color": Color(0.93, 0.98, 1.0),
@@ -63,7 +62,6 @@ const BASE_VALUES := {
 const RIVER_BASE := {
 	"deep_color": Color(0.03, 0.11, 0.11),
 	"shallow_color": Color(0.07, 0.2, 0.17),
-	"sand_color": Color(0.3, 0.27, 0.16),
 	"wave_color": Color(0.12, 0.32, 0.26),
 	"rising_color": Color(0.02, 0.08, 0.08),
 	"outside_color": Color(0.03, 0.09, 0.08),

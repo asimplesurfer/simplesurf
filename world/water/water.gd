@@ -696,11 +696,6 @@ const ROOM_OPEN := FADE_FAR / ROOM_SHARE
 ## al menos esto (por metro que se avanza; de frente a la orilla es 1).
 const ROOM_CLIMB := 0.7
 var _land := PackedByteArray()
-## Metros hasta la orilla en cada celda (0 = orilla, 255 = SHORE_REACH o más):
-## el shader pinta con esto el mar bajito y la espuma de la playa (shore_mask).
-## El mismo valor que SHORE_REACH del shader.
-const SHORE_REACH := 30.0
-var _shore := PackedByteArray()
 var _land_w: int = 0
 var _land_h: int = 0
 var _land_lo := Vector2.ZERO
@@ -804,24 +799,6 @@ func set_land(polys: Array[PackedVector2Array]) -> void:
 			continue
 		var band := clampf(room[k] * ROOM_SHARE, FADE_MIN, FADE_FAR)
 		_land[k] = roundi(smoothstep(band / 7.0, band, meters[k]) * 255.0)
-	# Metros hasta la orilla (para el mar bajito y la espuma de la playa).
-	# Suavizada (promedio con las celdas de al lado): la distancia sale de una
-	# grilla y sin esto la orilla se ve escalonada.
-	_shore = PackedByteArray()
-	_shore.resize(w * h)
-	_shore.fill(255)
-	for j in h:
-		for i in w:
-			var k := j * w + i
-			if meters[k] >= SHORE_REACH + texel:
-				continue
-			var sum := 0.0
-			var count := 0
-			for dj in range(maxi(j - 1, 0), mini(j + 2, h)):
-				for di in range(maxi(i - 1, 0), mini(i + 2, w)):
-					sum += meters[dj * w + di]
-					count += 1
-			_shore[k] = roundi(clampf(sum / count / SHORE_REACH, 0.0, 1.0) * 255.0)
 	_land_w = w
 	_land_h = h
 	_land_lo = lo
@@ -832,8 +809,6 @@ func set_land(polys: Array[PackedVector2Array]) -> void:
 
 
 func _upload_land() -> void:
-	var shore := Image.create_from_data(_land_w, _land_h, false, Image.FORMAT_L8, _shore)
-	_material.set_shader_parameter("shore_mask", ImageTexture.create_from_image(shore))
 	var img := Image.create_from_data(_land_w, _land_h, false, Image.FORMAT_L8, _land)
 	_material.set_shader_parameter("land_mask", ImageTexture.create_from_image(img))
 	_material.set_shader_parameter("land_rect", Vector4(_land_lo.x, _land_lo.y, _land_w * _land_texel,
