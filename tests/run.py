@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARTS = 3
 
 HUD = "hud finish pause feel fallen explore checkpoints time_trial tricks trick_events sandbox race bots"
-MAPS = "maps branches checkpoints explore edge_aim fallen time_trial bots menu"
+MAPS = "maps branches checkpoints explore edge_aim fallen time_trial bots menu eights"
 
 # Carpeta (o archivo) -> grupos que la prueban. Gana la regla más larga que
 # coincida. "todo": todos los grupos; "": ninguno. Lo que no esté en ninguna
@@ -51,7 +51,7 @@ RULES = {
     "characters/": "characters menu bots race feel memory",
     "assets/models/hair/": "characters",
     # Bots.
-    "ai/": "bots branches checkpoints maps race memory",
+    "ai/": "bots branches checkpoints maps race memory eights",
     # Mapas y sus piezas.
     "world/pieces/": MAPS,
     "world/course/": MAPS,
