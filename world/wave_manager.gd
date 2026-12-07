@@ -65,29 +65,34 @@ var _ensure_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
 var _timer: float = 1.0
 var _water: Water
-## Contrarreloj: las olas grandes salen siempre en los mismos lugares de la
-## pista (sembradas por mapa), cuando el corredor se acerca. Así cada intento
-## tiene las mismas olas y los tiempos se pueden comparar.
+## Contrarreloj: el mar tiene su propio reloj (el de la carrera) y es igual en
+## todos los intentos (ver FixedSea). Así los tiempos se pueden comparar y el
+## fantasma salta olas que están de verdad. Se ponen en el agua las olas del
+## mar más cercanas al corredor (hasta Water.MAX_SWELLS).
 var fixed_waves: bool = false
-## Olas fijas: [metros donde aparece, metros donde se dispara, lateral,
-## altura, ancho (x altura), velocidad, vida, giro].
-var _fixed: Array = []
-var _next_fixed: int = 0
-## Dónde nació cada ola fija (x, z), en orden (para comparar intentos).
-var fixed_spawned: Array = []
-## Versión de las olas fijas: si cambia la forma de armarlas, los récords
-## hechos con las de antes quedan archivados (ver TimeTrial._version).
-const FIXED_VERSION := 2
-## Las olas fijas vienen en series, como en el mar: de 2 a 4 olas seguidas que
-## van creciendo (la última, la más grande, es la mejor rampa), y un respiro
-## entre series. Cuántas olas por serie (entre los dos).
-const FIXED_SET_SIZE := Vector2i(2, 4)
-## Metros de pista entre olas de una misma serie y entre series.
-const FIXED_SPACING := Vector2(24.0, 34.0)
-const FIXED_SET_GAP := Vector2(42.0, 56.0)
-## Altura (m) de la primera ola de una serie y de la última.
-const FIXED_FIRST_AMP := Vector2(3.4, 4.2)
-const FIXED_LAST_AMP := Vector2(5.0, 6.0)
+## Versión de las olas de la contrarreloj: si cambia la forma de armarlas, los
+## récords hechos con las de antes quedan archivados (ver TimeTrial._version).
+## 2: las series que salían cuando llegaba el corredor; 3: el mar con reloj.
+const FIXED_VERSION := 3
+## El mar de la contrarreloj (se arma con el mapa, al empezar).
+var sea: FixedSea
+## Las olas del mar que están en el agua: id (ver FixedSea.waves_at) -> Swell.
+var _sea_swells: Dictionary = {}
+## Cuánto se ve cada una (0..1): las que entran lejos a mitad de su vida van
+## apareciendo de a poco; las demás, enteras.
+var _sea_fade: Dictionary = {}
+var _sea_started := false
+## Qué olas del mar se ponen en el agua: las que están a menos de SEA_AHEAD m
+## del corredor (se ven hasta ~320 m, con bruma desde ~170); si son más de las
+## que entran, las más cercanas. Las que quedan más de SEA_BEHIND m detrás de
+## donde mira (no se ven) cuentan como SEA_BEHIND_PENALTY m más lejos.
+const SEA_AHEAD := 300.0
+const SEA_BEHIND := 30.0
+const SEA_BEHIND_PENALTY := 150.0
+## Una ola que entra al agua a mitad de su vida y lejos (más de SEA_FADE_FROM
+## m, en la bruma) aparece de a poco, en SEA_FADE_IN s: nunca de golpe.
+const SEA_FADE_FROM := 150.0
+const SEA_FADE_IN := 1.0
 
 
 func _ready() -> void:
@@ -161,10 +166,11 @@ func _physics_process(delta: float) -> void:
 	_ramp_scale(delta)
 	if not enabled or _water == null or mode != GameSettings.WaveMode.SURGES or amplitude_scale <= 0.0:
 		return
-	_retire_passed()
 	if fixed_waves:
-		_update_fixed()
+		# (Sin sacar olas: cuánto vive cada una lo dice el reloj del mar.)
+		_update_sea(delta)
 		return
+	_retire_passed()
 	if trick_mode:
 		_dissolve_collisions()
 		# Mientras hay un tubo no nacen olas nuevas (se mezclarían con él).
@@ -221,68 +227,83 @@ func _physics_process(delta: float) -> void:
 			_water.add_swell(s)
 
 
-## Olas fijas de la contrarreloj: cada una aparece adelante del corredor
-## cuando llega a su punto de la pista (siempre las mismas, en el mismo orden).
-func _update_fixed() -> void:
+## Contrarreloj: pone en el agua las olas del mar (FixedSea) más cercanas al
+## corredor, tal como están en este momento del reloj de la carrera. Dónde
+## está cada una no depende de dónde va el corredor (solo cuáles se ponen).
+func _update_sea(delta: float) -> void:
 	var course := GameSession.find_in_scene(self, "course") as Course
 	var race := GameSession.find_in_scene(self, "race_manager") as RaceManager
 	if course == null or race == null or race.racers.is_empty():
 		return
 	var track := course.track
-	var lap_m := track.length()
-	if _fixed.is_empty():
-		_build_fixed(course, race.config.laps * lap_m + 200.0)
+	if sea == null:
+		var lap_m := track.length()
+		sea = FixedSea.build(course.map.id, lap_m, wrapf(RaceManager.START_ANGLE, 0.0, TAU) / TAU * lap_m)
+	var t := race.clock()
 	var r := race.racers[0]
-	var at_m := race.progress_of(r) / TAU * lap_m
-	while _next_fixed < _fixed.size() and at_m >= float(_fixed[_next_fixed][1]):
-		var f: Array = _fixed[_next_fixed]
-		_next_fixed += 1
-		var angle: float = float(f[0]) / lap_m * TAU
-		var pos := track.position_at(angle, f[2])
-		var t := track.tangent_at(angle)
-		var s := Swell.new()
-		s.center = Vector2(pos.x, pos.z)
-		s.direction = -Vector2(t.x, t.z).normalized().rotated(f[7])
-		s.half_length = course.half_width + 10.0
-		s.max_amplitude = f[3]
-		s.width = s.max_amplitude * float(f[4])
-		s.speed = f[5]
-		s.lifetime = f[6]
-		s.grow_time = 2.5
-		s.fade_time = 4.0
-		if not _far_from_island(s):
+	var me := Vector2(r.global_position.x, r.global_position.z)
+	var f := r.forward()
+	var look := Vector2(f.x, f.z).normalized()
+	# Las vivas que se pueden ver, las más cercanas (en línea recta: en una
+	# pista corta, una ola lejos por la pista puede estar al lado) primero; las
+	# de atrás (no se ven), después. (Las que están por apagarse del todo, no:
+	# el agua ya las saca.)
+	var near: Array = []
+	for w in sea.waves_at(t):
+		if sea.life_left(w) <= 0.05:
 			continue
-		_free_slot()
-		if _water.can_add_swell():
+		var pos := track.position_at(float(w[1]) / sea.lap_m * TAU, float(sea.slots[w[3]][2]))
+		var rel := Vector2(pos.x, pos.z) - me
+		var dist := rel.length()
+		if dist > SEA_AHEAD:
+			continue
+		var key := dist if rel.dot(look) > -SEA_BEHIND else dist + SEA_BEHIND_PENALTY
+		near.append([key, w, dist])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	near.resize(mini(near.size(), Water.MAX_SWELLS))
+	var keep := {}
+	for e in near:
+		keep[e[1][0]] = true
+	for id in _sea_swells.keys():
+		if not keep.has(id):
+			_water.swells.erase(_sea_swells[id])
+			_sea_swells.erase(id)
+			_sea_fade.erase(id)
+	for e in near:
+		var w: Array = e[1]
+		var id: Vector2i = w[0]
+		var s: Swell = _sea_swells.get(id)
+		if s == null or not _water.swells.has(s):
+			s = Swell.new()
+			_sea_swells[id] = s
+			# Entra lejos y ya crecida (se acercó, o se hizo lugar): de a poco.
+			var from_far := _sea_started and float(e[2]) > SEA_FADE_FROM and float(w[2]) > FixedSea.GROW
+			_sea_fade[id] = 0.0 if from_far else 1.0
 			_water.add_swell(s)
-			fixed_spawned.append([snappedf(s.center.x, 0.01), snappedf(s.center.y, 0.01)])
+		_sea_fade[id] = minf(float(_sea_fade[id]) + delta / SEA_FADE_IN, 1.0)
+		_place_sea_swell(s, w, track, course.half_width, float(_sea_fade[id]))
+	_sea_started = true
 
 
-## Arma la lista de olas fijas para `total_m` metros de pista (semilla por
-## mapa: sale de su nombre, así reordenar los mapas no las cambia).
-func _build_fixed(course: Course, total_m: float) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7919 * (course.map.id.hash() % 100000 + 1) + 31
-	var d := 45.0
-	while d < total_m:
-		var count := rng.randi_range(FIXED_SET_SIZE.x, FIXED_SET_SIZE.y)
-		var first := rng.randf_range(FIXED_FIRST_AMP.x, FIXED_FIRST_AMP.y)
-		var last := rng.randf_range(FIXED_LAST_AMP.x, FIXED_LAST_AMP.y)
-		# La serie entra de un mismo lado (cada ola corrida un poco).
-		var side := rng.randf_range(-5.0, 5.0)
-		for i in count:
-			if d >= total_m:
-				break
-			var ahead := rng.randf_range(incoming_distance_min, incoming_distance_max)
-			var amp := lerpf(first, last, float(i) / float(count - 1))
-			_fixed.append([
-				d, d - ahead, clampf(side + rng.randf_range(-2.0, 2.0), -6.0, 6.0), amp,
-				rng.randf_range(1.6, 2.0), rng.randf_range(4.0, 6.5), rng.randf_range(16.0, 22.0),
-				rng.randf_range(-0.15, 0.15),
-			])
-			d += rng.randf_range(FIXED_SPACING.x, FIXED_SPACING.y)
-		d += rng.randf_range(FIXED_SET_GAP.x, FIXED_SET_GAP.y) - FIXED_SPACING.x
-	_next_fixed = 0
+## Pone la ola `w` del mar (ver FixedSea.waves_at) como está ahora: sobre la
+## pista (con su lateral), viniendo de frente a los corredores, con su edad.
+func _place_sea_swell(s: Swell, w: Array, track: TrackSpace, half_width: float, fade: float) -> void:
+	var slot: Array = sea.slots[w[3]]
+	var angle := float(w[1]) / sea.lap_m * TAU
+	var pos := track.position_at(angle, float(slot[2]))
+	var tangent := track.tangent_at(angle)
+	s.center = Vector2(pos.x, pos.z)
+	s.direction = -Vector2(tangent.x, tangent.z).normalized().rotated(float(slot[5]))
+	s.speed = FixedSea.SPEED
+	s.max_amplitude = float(slot[1]) * fade
+	s.width = float(slot[1]) * float(slot[3])
+	s.half_length = half_width + 10.0
+	s.lifetime = float(slot[4])
+	s.grow_time = FixedSea.GROW
+	s.fade_time = FixedSea.FADE
+	s.age = float(w[2])
+	# La altura según la edad (sin moverla: el agua la mueve en cada paso).
+	s.update(0.0)
 
 
 ## Corredores a los que se les garantizan olas: todos, personas y bots (antes

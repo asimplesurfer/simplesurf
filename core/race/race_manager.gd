@@ -121,7 +121,8 @@ func _ready() -> void:
 		time_trial.name = "TimeTrial"
 		add_child(time_trial)
 		time_trial.setup(self)
-		# Olas siempre en los mismos lugares (para que los tiempos se comparen).
+		# El mismo mar en cada intento, con su reloj (ver FixedSea): para que
+		# los tiempos se comparen y el fantasma salte olas que están.
 		var waves := get_parent().get_node_or_null("WaveManager") as WaveManager
 		if waves:
 			waves.set_mode(GameSettings.WaveMode.SURGES)
@@ -232,6 +233,12 @@ static func grid_slot(i: int, n: int, half_width: float, track_length: float) ->
 		spacing = minf(GRID_SPACING, usable / (in_row - 1))
 	var angle := START_ANGLE - row * GRID_ROW_GAP / maxf(track_length, 1.0) * TAU
 	return Vector2(angle, (col - (in_row - 1) * 0.5) * spacing)
+
+
+## El reloj de la carrera contando la cuenta regresiva: negativo mientras
+## cuenta (de -3 a 0) y después race_time. El de la contrarreloj (FixedSea).
+func clock() -> float:
+	return -maxf(_countdown, 0.0) if state == State.COUNTDOWN else race_time
 
 
 ## Termina la cuenta regresiva ya (para tests).
