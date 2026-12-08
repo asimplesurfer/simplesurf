@@ -130,7 +130,17 @@ tira con **Descartar este borrador**, en el panel Mapa.
   el juego reparte `ring_count` aros al azar (con semilla fija: siempre los
   mismos, pero no se sabe dónde caen). En el editor, **Pasar los aros al mapa**
   (panel Mapa) convierte los del azar en piezas para moverlos de a uno y deja
-  `ring_count` en 0. Las rocas (`rock_count`) siguen al azar y esquivan los aros.
+  `ring_count` en 0. Las rocas van igual: las puestas a mano son piezas `rock` y
+  además el juego reparte `rock_count` al azar (esquivan los aros y las otras
+  rocas); **Pasar las rocas al mapa** las convierte en piezas y deja
+  `rock_count` en 0.
+- **Mostrar u ocultar** (en el editor): arriba del mapa, un botón por tipo
+  (aros, rocas, puntos de control). Lo escondido no se ve ni se toca en el
+  editor; en el juego sale igual.
+- **Para dónde salen**: la flecha amarilla de la meta. **Dar vuelta la largada**
+  (panel Mapa o Recta de la meta) hace que salgan para el otro lado por la
+  misma pista: da vuelta la recta, el orden de los puntos, los caminos
+  alternativos y los puntos de control.
 - **Agua** (`water`, opcional): `"mar"` (la de siempre) o `"rio"` (más oscura
   y verdosa, para mapas de selva). Los climas (atardecer, noche, tormenta)
   cambian cualquiera de las dos a partir de su base (ver
@@ -152,6 +162,7 @@ pieza se puede repetir todas las veces que haga falta.
 | Pieza | Qué es | Parámetros |
 |---|---|---|
 | `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`; sin `look`, automático: el que le toca en el reparto del mapa y entra ahí) |
+| `rock` | Roca puesta a mano: chocarla tira de la tabla (saltando se esquiva). Las del azar (`rock_count`) la esquivan | `x`, `z`; `size` (radio, de 0.5 a 8 m; 2 si no dice), `shape_seed` |
 | `checkpoint` | Punto de control: la vuelta cuenta solo si se pasa por todos (ver abajo) | `x`, `z` |
 | `geyser` | Géiser que explota cada tanto y lanza al que pasa | `x`, `z`; `phase`, `calm`, `warn`, `erupt` (s), `launch_speed` |
 | `rock_arch` | Arco de roca de paisaje, se pasa por debajo | `x`, `z`; `angle` (grados), `span`, `height`, `shape_seed`, `stone_color`, `moss_color` |
