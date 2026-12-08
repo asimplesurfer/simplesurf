@@ -62,7 +62,8 @@ Textos:
 ## Armar, probar y publicar
 
 1. `python3 tools/map_editor/build.py` (necesita `godot`). Mete los mapas y las
-   piezas en `editor.html`; falla si alguna pieza no carga.
+   piezas en `editor.html` (una página entera, lista para publicar); falla si
+   alguna pieza no carga.
 2. Si cambió algo de adentro del juego (Probar, Volver al juego): exportar
    el juego para web, copiar `editor.html` a `build/web/` y probarlo ahí
    (`index.html?editor`). La prueba en navegador del CI (`tests/web_smoke.mjs`)
