@@ -66,6 +66,8 @@ RULES = {
     "effects/": "race feel finish rider_states sandbox tricks trick_events",
     "core/camera/": "race feel finish rider_states sandbox tricks trick_events",
     "core/visual/": "race feel finish rider_states sandbox tricks trick_events characters",
+    # El editor de mapas dentro del juego.
+    "core/editor/": "map_editor menu pause",
     "core/input/": "input menu race fallen pause",
     "core/controllers/": "input menu race fallen pause bots sumo",
     # El tubo está apagado (TUBO.md): su grupo no está en la corrida.

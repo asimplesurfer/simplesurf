@@ -182,6 +182,8 @@ func is_demo() -> bool:
 
 
 func config_for_players() -> RaceConfig:
+	if config.is_map_test():
+		return RaceConfig.map_test(config.custom_map, config.slots.size() > humans().size(), GameSettings.player_count)
 	if config.is_explore():
 		return RaceConfig.explore()
 	return RaceConfig.demo() if is_demo() else RaceConfig.from_settings()
@@ -806,7 +808,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key and key.pressed and not key.echo and key.physical_keycode == KEY_R:
 		# En la contrarreloj, R reinicia en cualquier momento (otro intento ya).
-		if state == State.FINISHED or time_trial:
+		# Y probando un mapa desde el editor también.
+		if state == State.FINISHED or time_trial or config.is_map_test():
 			get_viewport().set_input_as_handled()
 			restart()
 		return

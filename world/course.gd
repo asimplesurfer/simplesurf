@@ -64,6 +64,9 @@ func _ready() -> void:
 		layout = _session_config().layout
 	_water = GameSession.find_in_scene(self, "water") as Water
 	# Un mapa ya puesto antes de entrar (tests, probar un mapa nuevo) se usa tal cual.
+	# Y el que se está probando desde el editor de mapas viaja en la partida.
+	if map == null:
+		map = _session_config().custom_map
 	if map == null:
 		map = TrackMap.for_layout(layout)
 	# El agua del mapa (mar o río) va antes que la hora: la hora y el clima la

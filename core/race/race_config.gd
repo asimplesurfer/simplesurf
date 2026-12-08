@@ -33,6 +33,27 @@ enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS, SUMO }
 ## sin final.
 @export var backdrop: bool = false
 
+## Un mapa que no está en la lista del juego: el que se está probando desde el
+## editor de mapas (ver MapEditor). Si está, la pista es esta y no `layout`.
+var custom_map: TrackMap
+
+
+## true si es una prueba de un mapa desde el editor (ver `map_test`).
+func is_map_test() -> bool:
+	return custom_map != null
+
+
+## Una carrera para probar `map` desde el editor de mapas: las personas (J1
+## si no se dice) y, con `with_bots`, los bots elegidos en el menú (uno por lo
+## menos, y nunca más de los que entran en el mapa). Con el clima y la hora
+## del menú y las vueltas del mapa. No toca nada guardado.
+static func map_test(map: TrackMap, with_bots: bool, people: int = 1) -> RaceConfig:
+	var bots := mini(maxi(GameSettings.bot_count, 1), map.max_bots) if with_bots else 0
+	var config := create(people, bots, GameSettings.bot_level)
+	config.custom_map = map
+	config.laps = maxi(map.laps, 1)
+	return config
+
 
 ## Una configuración nueva arranca con el mapa y el clima elegidos en el menú.
 func _init() -> void:
