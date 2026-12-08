@@ -58,7 +58,17 @@ button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.brand { display: flex; align-items: baseline; gap: 8px; margin-right: auto; min-width: 0; }
+.brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+header .left { margin-right: auto; }
+/* Menú Archivo: lo que se usa poco no ocupa lugar en la barra. */
+.menu { position: relative; }
+.menu > summary { list-style: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary::after { content: ""; width: 6px; height: 6px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: translateY(-2px) rotate(45deg); opacity: 0.6; }
+.menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 5px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 10px 30px rgba(5, 15, 20, 0.22); }
+.menu-pop button { border: 0; background: transparent; border-radius: 7px; padding: 8px 10px; text-align: left; display: flex; flex-direction: column; gap: 2px; }
+.menu-pop button:hover { background: var(--panel-2); }
+.menu-pop small { color: var(--muted); font-size: 11.5px; }
 .brand h1 { font-family: var(--f-display); font-weight: 700; font-size: 20px; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
 .brand span { color: var(--muted); font-size: 12px; }
 .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -71,27 +81,23 @@ header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 select.btn { padding-right: 8px; }
 
-.app { flex: 1; min-height: 0; display: grid; grid-template-columns: auto 1fr 300px; grid-template-rows: minmax(0, 1fr); gap: 10px; }
-.tools { display: flex; flex-direction: column; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
-.tool[hidden] { display: none; }
+.app { flex: 1; min-height: 0; display: grid; grid-template-columns: auto 1fr 320px; grid-template-rows: minmax(0, 1fr); gap: 10px; }
+/* Herramientas: en grupos con título, cada una con su dibujo y su nombre. */
+.tools { display: flex; flex-direction: column; gap: 5px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; overflow-y: auto; min-height: 0; }
 /* Lo escondido queda escondido (los botones y las secciones tienen su display). */
 [hidden] { display: none !important; }
-/* Pantalla baja: si las herramientas no entran en una columna, van en dos o
-   tres (así se ven todas, también Punto de control y las de abajo). */
-@media (min-width: 861px) {
-  .tools { overflow-y: auto; }
-  .tools.cols { display: grid; grid-template-columns: repeat(var(--cols, 2), 42px); align-content: start; }
-  .tools.cols hr { grid-column: 1 / -1; }
-}
+.tgroup { display: grid; grid-template-columns: repeat(3, 60px); gap: 3px; }
+.tgroup h3 { grid-column: 1 / -1; margin: 2px 2px 1px; font: 600 10.5px var(--f-display); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
 .tool {
-  width: 42px; height: 42px; flex: none; border-radius: 9px; border: 1px solid transparent; background: transparent;
-  display: grid; place-items: center; position: relative; color: var(--ink);
+  min-height: 46px; border-radius: 9px; border: 1px solid transparent; background: transparent; padding: 4px 2px 3px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; position: relative; color: var(--ink);
 }
 .tool:hover { background: var(--panel-2); }
 .tool[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
-.tool svg { width: 22px; height: 22px; }
-.tool .key { position: absolute; right: 3px; bottom: 2px; font: 500 9px var(--f-mono); opacity: 0.6; }
-.tools hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.tool svg { width: 21px; height: 21px; flex: none; }
+.tool .mark { height: 21px; display: grid; place-items: center; font: 700 13px var(--f-display); }
+.tool .name { font-size: 10.5px; line-height: 1.1; text-align: center; text-wrap: balance; }
+.tool .key { position: absolute; right: 4px; top: 3px; font: 500 9px var(--f-mono); opacity: 0.5; }
 
 .stage { position: relative; min-width: 0; min-height: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--sea-out); }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
@@ -108,7 +114,43 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .layers button[aria-pressed="true"] { background: var(--panel-2); border-color: var(--line); color: var(--ink); text-decoration: none; }
 .zoom .btn { width: 34px; height: 34px; justify-content: center; padding: 0; }
 
-aside { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: auto; min-height: 0; display: flex; flex-direction: column; }
+aside { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+/* Arriba, lo elegido (con su propia barra si es largo); la revisión queda siempre a la vista. */
+#selSection { flex: 1 1 auto; min-height: 120px; overflow-y: auto; }
+#reviewSection { flex: 0 1 auto; max-height: 40%; overflow-y: auto; }
+aside section:last-of-type, aside > :last-child { border-bottom: 0; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chip { border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); border-radius: 99px; padding: 2px 8px; font: 500 11.5px var(--f-body); white-space: nowrap; }
+.chip:hover { border-color: var(--muted); color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+#selFields { display: flex; flex-direction: column; gap: 8px; }
+.grp { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.grp > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; }
+.grp > summary::-webkit-details-marker { display: none; }
+.grp > summary::before { content: ""; width: 6px; height: 6px; flex: none; border-right: 1.6px solid var(--muted); border-bottom: 1.6px solid var(--muted); transform: rotate(-45deg); transition: transform 0.12s; }
+.grp[open] > summary::before { transform: rotate(45deg); }
+.grp > summary:hover { background: var(--panel-2); }
+.grp .t { font: 600 13px var(--f-display); }
+.grp .v { margin-left: auto; color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp[open] .v { display: none; }
+.grp-body { display: flex; flex-direction: column; gap: 8px; padding: 2px 10px 10px; }
+.grp-body > .btn { justify-content: center; }
+#reviewBox > summary { list-style: none; cursor: pointer; }
+#reviewBox > summary::-webkit-details-marker { display: none; }
+#reviewBox[open] > summary { margin-bottom: 8px; }
+#reviewBox > div { display: flex; flex-direction: column; gap: 8px; }
+#selFields > .btn { justify-content: center; }
+aside .btn { white-space: normal; line-height: 1.25; text-align: center; }
+#selFields .row .btn { flex: 1 1 auto; justify-content: center; }
+.sub { margin: 8px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font: 600 11px var(--f-display); text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+#selFields > .sub:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.note .rest { display: none; }
+.note.open .rest, aside.help-all .note .rest { display: inline; }
+.note .more { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+aside.help-all .note .more { display: none; }
+#savedSection { padding: 10px 14px; }
+#savedSection > summary { font-family: var(--f-display); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); cursor: pointer; }
+#savedSection[open] > summary { margin-bottom: 8px; }
 aside section { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 aside h2 { font-family: var(--f-display); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; color: var(--muted); }
 .field { display: grid; grid-template-columns: 1fr 108px; gap: 8px; align-items: center; }
@@ -116,7 +158,7 @@ aside h2 { font-family: var(--f-display); font-weight: 600; font-size: 13px; tex
 /* Las listas usan todo el ancho que deja la etiqueta (nombres largos, como
    "Palmeras cruzadas (Arco 3)"). */
 .field:has(select) { grid-template-columns: auto minmax(108px, 1fr); }
-.field select { min-width: 0; width: 100%; }
+.field select { min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 4px; background: var(--panel-2); font-size: 12.5px; }
 .field input[type="number"], .field input[type="text"] {
   width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; background: var(--panel-2); font-family: var(--f-mono); font-size: 12.5px; font-variant-numeric: tabular-nums;
 }
@@ -129,17 +171,16 @@ aside h2 { font-family: var(--f-display); font-weight: 600; font-size: 13px; tex
 .pill.bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
 .pill.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
 .pill.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.stat { background: var(--panel-2); border-radius: 8px; padding: 7px 8px; }
-.stat b { display: block; font: 600 15px var(--f-mono); font-variant-numeric: tabular-nums; }
-.stat span { font-size: 11px; color: var(--muted); }
+.stats { display: flex; flex-wrap: wrap; gap: 4px; }
+.stat { background: var(--panel-2); border-radius: 99px; padding: 3px 9px; font-size: 12px; color: var(--muted); }
+.stat b { font: 600 12px var(--f-mono); font-variant-numeric: tabular-nums; color: var(--ink); }
 
 dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); padding: 0; width: min(640px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
 .dlg { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .dlg h3 { margin: 0; font-family: var(--f-display); font-size: 18px; }
 .dlg textarea { width: 100%; min-height: 260px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font: 12px/1.45 var(--f-mono); padding: 10px; resize: vertical; }
-.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 9px 14px; border-radius: 9px; font-size: 13px; z-index: 20; }
+.toast { position: fixed; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 9px 14px; border-radius: 9px; font-size: 13px; z-index: 20; }
 .saved-list { display: flex; flex-direction: column; gap: 4px; }
 .saved-list .saved { display: flex; gap: 4px; }
 .saved-list .open { flex: 1; min-width: 0; text-align: left; border: 1px solid var(--line); background: var(--panel-2); border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; }
@@ -154,26 +195,35 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
 @media (max-width: 860px) {
   body { overflow: auto; height: auto; }
   .app { grid-template-columns: 1fr; grid-template-rows: auto 62vh auto; }
-  .tools { flex-direction: row; flex-wrap: wrap; justify-content: center; }
-  .tools hr { border-top: 0; border-left: 1px solid var(--line); margin: 2px 4px; }
-  aside { overflow: visible; }
+  .tools { flex-direction: row; flex-wrap: wrap; justify-content: center; overflow: visible; }
+  .tgroup { display: flex; flex-wrap: wrap; }
+  .tgroup h3 { display: none; }
+  .tool { width: 58px; }
+  aside, #selSection, #reviewSection { overflow: visible; max-height: none; }
   .hint .msg { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 
 <header>
-  <div class="brand"><h1>Editor de mapas</h1><span>SimpleSurf · vista desde arriba, en metros</span></div>
-  <div class="row">
-    <select class="btn" id="mapPicker" aria-label="Abrir un mapa"></select>
+  <div class="row left">
+    <div class="brand"><h1>Editor de mapas</h1></div>
+    <select class="btn" id="mapPicker" aria-label="Abrir un mapa" title="Abrir otro mapa o empezar uno nuevo"></select>
     <button class="btn" id="undoBtn" title="Deshacer (Ctrl+Z)">Deshacer</button>
     <button class="btn" id="redoBtn" title="Rehacer (Ctrl+Shift+Z)">Rehacer</button>
-    <button class="btn" id="importBtn">Importar</button>
-    <button class="btn" id="exportBtn">Ver JSON</button>
+  </div>
+  <div class="row">
+    <details class="menu" id="fileMenu">
+      <summary class="btn">Archivo</summary>
+      <div class="menu-pop">
+        <button type="button" id="importBtn">Importar un mapa<small>Pegá o elegí el archivo de un mapa</small></button>
+        <button type="button" id="exportBtn">Ver el archivo del mapa<small>El JSON, para copiarlo</small></button>
+      </div>
+    </details>
     <button class="btn" id="downloadBtn" title="Baja el archivo del mapa para subirlo a world/maps/ en GitHub">Descargar mapa</button>
     <button class="btn primary" id="saveBtn" title="Lo deja guardado para que Claude lo agregue al juego">Guardar para el juego</button>
     <button class="btn primary" id="testBotsBtn" hidden title="Corré una carrera contra bots en este mapa, tal como está ahora (Ctrl+Enter). Con Esc volvés acá">Probar con bots</button>
-    <button class="btn primary" id="testSoloBtn" hidden title="Corré vos solo en este mapa, tal como está ahora (Ctrl+Shift+Enter). Con Esc volvés acá">Probar solo</button>
+    <button class="btn" id="testSoloBtn" hidden title="Corré vos solo en este mapa, tal como está ahora (Ctrl+Shift+Enter). Con Esc volvés acá">Probar solo</button>
     <button class="btn" id="backBtn" hidden title="Cierra el editor y vuelve al menú del juego. El mapa queda como lo dejaste">Volver al juego</button>
   </div>
 </header>
@@ -182,7 +232,6 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
   <nav class="tools" aria-label="Herramientas">
     <button class="tool" data-tool="select" title="Seleccionar y mover (V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 3l14 8-6 1.5L10 19z"/></svg><span class="key">V</span></button>
     <button class="tool" data-tool="pan" title="Mover la vista (H o espacio)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 12V6a1.5 1.5 0 013 0v5M11 11V4.5a1.5 1.5 0 013 0V11M14 11V6a1.5 1.5 0 013 0v7c0 4-2.5 7-6 7s-5-2-6.5-5L3.8 12a1.4 1.4 0 012.3-1.6L8 13"/></svg><span class="key">H</span></button>
-    <hr>
     <button class="tool" data-tool="paint" title="Pintar pista: pintá el recorrido con el pincel y el editor lo pasa a pista (D)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5l5 5L11 18l-5-5z"/><path d="M6 13c-2 0-3 1.5-3 3.5S2 20 2 20s3.5.5 5-1 1-3 1-3"/></svg><span class="key">D</span></button>
     <button class="tool" data-tool="track" title="Pista: clic pone un punto, arrastrar hace curva (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 18c3-9 6 2 9-6s5-4 7-6"/><circle cx="4" cy="18" r="1.8" fill="currentColor"/><circle cx="20" cy="6" r="1.8" fill="currentColor"/></svg><span class="key">P</span></button>
     <button class="tool" data-tool="branch" title="Camino alternativo: tocá un punto de la pista, poné los puntos del camino y tocá el punto donde vuelve (B)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 12h3c3 0 4-6 7-6h1M7 12c3 0 4 6 7 6h1M15 6c2 0 3 6 5 6M15 18c2 0 3-6 5-6"/><circle cx="4" cy="12" r="1.8" fill="currentColor"/><circle cx="20" cy="12" r="1.8" fill="currentColor"/></svg><span class="key">B</span></button>
@@ -196,7 +245,6 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="island_split" title="Dividir isla: dibujá una línea que cruce una isla tropical y queda partida en dos, con mar en el medio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c2-4 5-5 7-4v14c-3 1-6 0-7-4z"/><path d="M14 5c2-1 5 0 7 4v6c-1 4-4 5-7 4z"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg></button>
     <button class="tool" data-tool="light_string" title="Guirnalda de luces: tocá una isla tropical y después otra (de noche se prenden)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6c5 6 13 6 18 0"/><circle cx="7" cy="10" r="1.6" fill="currentColor"/><circle cx="12" cy="11.5" r="1.6" fill="currentColor"/><circle cx="17" cy="10" r="1.6" fill="currentColor"/><path d="M3 4v16M21 4v16"/></svg></button>
     <button class="tool" data-tool="island" title="Isla tropical redonda (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="16" rx="8" ry="3.5"/><path d="M12 15V8m0 0c-2-2-4-2-5-1m5 1c2-2 4-2 5-1m-5 1c-1-2-1-3.5 0-4.5"/></svg><span class="key">I</span></button>
-    <hr>
     <button class="tool" data-tool="geyser" title="Géiser (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="19" rx="6" ry="2"/><path d="M12 17V6m-3 4l3-4 3 4M8 13c-1-2 0-4 1-5m7 5c1-2 0-4-1-5"/></svg><span class="key">G</span></button>
     <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
     <button class="tool" data-tool="checkpoint" title="Punto de control: clic sobre la pista; la vuelta cuenta solo si se pasa por todos, en orden (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v14"/><path d="M3 19h18" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="7" r="3" fill="currentColor" stroke="none"/></svg><span class="key">C</span></button>
@@ -219,18 +267,19 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
 
   <aside>
     <section id="selSection">
-      <h2 id="selTitle">Mapa</h2>
+      <div class="sec-head"><h2 id="selTitle">Mapa</h2><button type="button" class="chip" id="helpBtn" aria-pressed="false" title="Mostrar siempre las explicaciones enteras (si no, se abren con &quot;más&quot;)">Explicaciones</button></div>
       <div id="selFields"></div>
     </section>
-    <section>
-      <h2>Revisión</h2>
-      <div class="stats" id="stats"></div>
-      <ul class="warns" id="warns"></ul>
+    <section id="reviewSection">
+      <details id="reviewBox" open>
+        <summary class="sec-head" title="Abrir o cerrar la revisión"><h2>Revisión</h2><span class="pill" id="reviewCount"></span></summary>
+        <div><div class="stats" id="stats"></div><ul class="warns" id="warns"></ul></div>
+      </details>
     </section>
-    <section id="savedSection">
-      <h2>Guardados para el juego</h2>
+    <details id="savedSection">
+      <summary>Guardados para el juego</summary>
       <div class="saved-list" id="savedList"><p class="note">Cargando…</p></div>
-    </section>
+    </details>
   </aside>
 </div>
 
@@ -291,9 +340,9 @@ const isClosed = (p) => DRAWN[p.type]?.closed !== false;
 
 const MAP_FIELDS = [
   ["name", "Nombre en el menú", "text"], ["order", "Número de mapa", "int"], ["laps", "Vueltas", "int"],
-  ["half_width", "Mitad del ancho de pista (m)", "num"], ["smoothing", "Redondeo de curvas", "int"],
-  ["ring_count", "Aros de nitro al azar", "int"], ["rock_count", "Rocas al azar", "int"],
-  ["max_bots", "Bots como máximo (0 a 7)", "int"],
+  ["half_width", "Mitad del ancho (m)", "num"], ["smoothing", "Redondeo de curvas", "int"],
+  ["ring_count", "Al azar", "int"], ["rock_count", "Al azar", "int"],
+  ["max_bots", "Bots como máximo", "int"],
 ];
 
 // Mapa en el editor: los puntos son {p:[x,z], in:[dx,dz]|null, out:[dx,dz]|null}
@@ -825,7 +874,7 @@ function draw() {
   map.pieces.forEach((p, i) => {
     const on = sel?.kind === "piece" && sel.i === i;
     if (p.type === "rock_formation") drawRock(p, shapes[i], line, C, on);
-    else if (p.type === "light_string") drawLights(p, C, on);
+    else if (p.type === "light_string") { if (!layerHidden(p.type)) drawLights(p, C, on); }
     else if (p.type === "calm_zone") drawCalm(p, shapes[i], C, on);
     else if (p.type === "tropical_island" || p.type === "island_split" || p.type === "jungle_bank") return; // ya dibujadas
     else if (DRAWN[p.type]) drawShapeGeneric(p, shapes[i], C, on);
@@ -2504,7 +2553,7 @@ function hitTest(s) {
   // Puntas de las guirnaldas y sus cables.
   for (let i = map.pieces.length - 1; i >= 0; i--) {
     const p = map.pieces[i];
-    if (!p.a || !p.b) continue;
+    if (!p.a || !p.b || layerHidden(p.type)) continue;
     if (dist(toScreen(p.a), s) < 9) return { kind: "piece", i, end: "a" };
     if (dist(toScreen(p.b), s) < 9) return { kind: "piece", i, end: "b" };
     if (distToLine(w, [p.a, p.b], false) < Math.max(3, 8 / cam.zoom)) return { kind: "piece", i };
@@ -2887,7 +2936,7 @@ cv.addEventListener("dblclick", (e) => {
 // Herramientas, teclado y botones
 // ---------------------------------------------------------------------------
 const HINTS = {
-  select: "Tocá algo para elegirlo y arrastralo para moverlo. En los puntos: arrastrá las manijas para curvar (Alt las separa), doble clic hace esquina o curva. Supr borra. Ctrl+A elige todo el mapa para agrandarlo o achicarlo.",
+  select: "Tocá algo para elegirlo y arrastralo para moverlo. Supr lo borra.",
   pan: "Arrastrá para mover la vista. Rueda o pellizco para acercar.",
   paint: "Pintá la pista arrastrando (Shift: goma). Ctrl+Z deshace el último trazo; clic derecho mueve la vista. Cuando esté, tocá \"Listo: pasarlo a pista\".",
   track: "Clic: un punto (tramo recto). Clic y arrastrar: punto con manijas (curva). Tocá el primer punto o Enter para cerrar la vuelta. El primer punto es la largada.",
@@ -2898,6 +2947,8 @@ const HINTS = {
 };
 function setHint() {
   let h = HINTS[tool] || PIECES[tool]?.hint || "";
+  // Con un punto elegido, lo que se puede hacer con ese punto.
+  if (tool === "select" && sel && sel.node >= 0) h = "Punto: arrastralo para moverlo y arrastrá sus manijas para curvar (Alt las separa). Doble clic: esquina o curva. Supr lo borra.";
   if (tool === "checkpoint") {
     const n = map.pieces.filter((p) => p.type === "checkpoint").length;
     h = n
@@ -2926,7 +2977,7 @@ function setHint() {
 // de control) se puede esconder para que no tape el mapa mientras se edita
 // otra cosa. Lo escondido no se dibuja ni se puede tocar; en el juego sale igual.
 // ---------------------------------------------------------------------------
-const LAYERS = [["nitro_ring", "Aros"], ["rock", "Rocas"], ["checkpoint", "Puntos de control"]].filter((l) => PIECES[l[0]]);
+const LAYERS = [["nitro_ring", "Aros"], ["rock", "Rocas"], ["checkpoint", "Puntos de control"], ["light_string", "Guirnaldas"]].filter((l) => PIECES[l[0]]);
 const hiddenLayers = new Set((() => { try { return JSON.parse(localStorage.getItem("simplesurf-editor-hidden") || "[]"); } catch { return []; } })());
 function layerHidden(type) { return hiddenLayers.has(type); }
 function setLayer(type, show) {
@@ -2972,34 +3023,47 @@ function cancelDrawing() {
   if (drawing.kind === "branch") toast("Camino cancelado.");
   drawing = null; invalidate(); refreshPanel();
 }
-// Un botón por pieza del juego: las que no tienen uno hecho a mano (con su
-// dibujo) llevan uno con sus iniciales. Los botones de piezas que el juego ya
-// no tiene se esconden.
-(function pieceButtons() {
+// Las herramientas van en grupos con título, cada una con su nombre corto.
+// Las piezas del juego que no tienen un botón hecho a mano (con su dibujo)
+// llevan uno con sus iniciales, en "Paisaje". Los botones de piezas que el
+// juego ya no tiene se esconden.
+const TOOL_GROUPS = [
+  ["", [["select", "Elegir"], ["pan", "Mover vista"]]],
+  ["Pista", [["paint", "Pintar"], ["track", "Puntos"], ["branch", "Camino alt."], ["start", "Meta"], ["checkpoint", "Control"]]],
+  ["En la pista", [["nitro_ring", "Aro"], ["rock", "Roca"], ["geyser", "Géiser"], ["waterfall", "Cascada"], ["calm_zone", "Sin olas"]]],
+  ["Islas", [["tropical_island", "Isla"], ["island", "Isla redonda"], ["island_split", "Dividir"], ["light_string", "Luces"]]],
+  ["Selva", [["jungle_bank", "Orilla"], ["border", "Borde"], ["jungle_canopy", "Techo"]]],
+  ["Paisaje", [["rock_formation", "Roca o cueva"], ["rock_arch", "Arco"], ["shipwreck", "Barco"]]],
+];
+(function toolButtons() {
   const nav = document.querySelector(".tools");
   const own = ["select", "pan", "paint", "track", "branch", "start", "island", "border"];
-  nav.querySelectorAll(".tool").forEach((b) => { if (!own.includes(b.dataset.tool) && !PIECES[b.dataset.tool]) b.hidden = true; });
-  for (const c of CATALOG) {
-    if (nav.querySelector(`.tool[data-tool="${c.type}"]`)) continue;
-    const b = document.createElement("button");
-    b.className = "tool"; b.dataset.tool = c.type; b.title = c.name; b.setAttribute("aria-label", c.name);
-    const mark = document.createElement("span");
-    mark.textContent = c.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-    mark.style.cssText = "font: 700 13px var(--f-display)";
-    b.append(mark); nav.append(b);
+  const have = {};
+  nav.querySelectorAll(".tool").forEach((b) => { have[b.dataset.tool] = b; b.remove(); });
+  const named = new Set(TOOL_GROUPS.flatMap((g) => g[1].map((t) => t[0])));
+  const extra = CATALOG.filter((c) => !named.has(c.type)).map((c) => [c.type, c.name]);
+  for (const [title, list] of TOOL_GROUPS) {
+    const all = title === "Paisaje" ? list.concat(extra) : list;
+    const g = document.createElement("div"); g.className = "tgroup";
+    if (title) { const h = document.createElement("h3"); h.textContent = title; g.append(h); }
+    for (const [type, name] of all) {
+      if (!own.includes(type) && !PIECES[type]) continue;
+      let b = have[type];
+      if (!b) {
+        b = document.createElement("button"); b.className = "tool"; b.dataset.tool = type; b.title = PIECES[type].name;
+        const mark = document.createElement("span"); mark.className = "mark";
+        mark.textContent = name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+        b.append(mark);
+      }
+      b.type = "button";
+      const label = document.createElement("span"); label.className = "name"; label.textContent = name;
+      b.insertBefore(label, b.querySelector(".key"));
+      g.append(b);
+    }
+    if (g.querySelector(".tool")) nav.append(g);
   }
 })();
 document.querySelectorAll(".tool").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
-// Si las herramientas no entran en una columna (pantalla baja), van en dos o
-// tres: si no, las de abajo (como Punto de control) quedaban cortadas.
-const toolsNav = document.querySelector(".tools");
-function fitTools() {
-  toolsNav.classList.remove("cols");
-  for (let c = 2; c <= 3 && toolsNav.scrollHeight > toolsNav.clientHeight + 1; c++) {
-    toolsNav.style.setProperty("--cols", c); toolsNav.classList.add("cols");
-  }
-}
-new ResizeObserver(fitTools).observe(document.querySelector(".app"));
 // --- Girar, copiar y pegar islas tropicales (y las demás figuras dibujadas).
 let mouseWorld = null;
 let clipboard = null;
@@ -3293,9 +3357,41 @@ function field(label, kind, value, onChange, opts = {}) {
   return wrap;
 }
 function btn(text, fn, primary, extra) { const b = document.createElement("button"); b.className = "btn" + (primary ? " primary" : "") + (extra ? " " + extra : ""); b.type = "button"; b.textContent = text; b.onclick = fn; return b; }
-function note(text) { const p = document.createElement("p"); p.className = "note"; p.textContent = text; return p; }
+// Una explicación: si es larga, se ve la primera oración y el resto se abre
+// con "más" (o todas a la vez con el botón Explicaciones del panel).
+const openNotes = new Set();
+function note(text) {
+  const p = document.createElement("p"); p.className = "note";
+  const m = text.length > 100 ? text.match(/^([^]{25,}?[.?!])\s+(\S[^]*)$/) : null;
+  if (!m) { p.textContent = text; return p; }
+  const rest = document.createElement("span"); rest.className = "rest"; rest.textContent = " " + m[2];
+  const more = document.createElement("button"); more.type = "button"; more.className = "more";
+  const sync = () => { const on = openNotes.has(m[1]); p.classList.toggle("open", on); more.textContent = on ? "menos" : "más"; };
+  more.onclick = () => { if (openNotes.has(m[1])) openNotes.delete(m[1]); else openNotes.add(m[1]); sync(); };
+  p.append(m[1], rest, " ", more); sync();
+  return p;
+}
+// Un grupo del panel que se abre y se cierra; cerrado muestra su resumen.
+const openGroups = new Set((() => { try { return JSON.parse(localStorage.getItem("simplesurf-editor-groups") || '["Datos"]'); } catch { return ["Datos"]; } })());
+function group(box, title, summary) {
+  const d = document.createElement("details"); d.className = "grp"; d.open = openGroups.has(title);
+  const sm = document.createElement("summary");
+  const t = document.createElement("span"); t.className = "t"; t.textContent = title;
+  const v = document.createElement("span"); v.className = "v"; v.textContent = summary;
+  sm.append(t, v);
+  const body = document.createElement("div"); body.className = "grp-body";
+  d.append(sm, body);
+  d.addEventListener("toggle", () => {
+    if (d.open) openGroups.add(title); else openGroups.delete(title);
+    try { localStorage.setItem("simplesurf-editor-groups", JSON.stringify([...openGroups])); } catch {}
+  });
+  box.append(d);
+  return body;
+}
+function subhead(text) { const h = document.createElement("h3"); h.className = "sub"; h.textContent = text; return h; }
 function refreshPanel() {
   const box = $("selFields"); box.innerHTML = "";
+  setHint();
   const title = $("selTitle");
   const s = sel || { kind: "map" };
   if (tool === "paint") { paintPanel(box, title); refreshReview(); updateButtons(); return; }
@@ -3303,33 +3399,50 @@ function refreshPanel() {
   if (tool === "checkpoint" && s.kind !== "piece") { checkpointPanel(box, title); refreshReview(); updateButtons(); return; }
   if (s.kind === "map" || (s.kind === "path" && !map.path.length)) {
     title.textContent = "Mapa";
-    for (const [k, label, kind] of MAP_FIELDS) {
-      if (k === "smoothing" && (!map.path.length || isShuttle(map))) continue;
-      box.append(field(label, kind, map[k], (v) => { map[k] = v; if (k === "name" && !lockedId()) map.id = slug(v); }, { id: k }));
-      if (k === "ring_count") ringsNote(box);
-      if (k === "rock_count") rocksNote(box);
-      if (k === "max_bots") box.append(note("Cuántos bots se pueden elegir en el menú con este mapa. Con 3 o menos anda bien en cualquier mapa; más bots (hasta 7) solo en mapas livianos, sin mucha selva ni islas."));
-    }
-    if (map.path.length && !map.open) box.append(btn("Dar vuelta la largada", flipStart));
-    if (!map.path.length && map.ring) box.append(field("Radio del anillo (m)", "num", map.ring_radius, (v) => (map.ring_radius = v), { id: "ring_radius" }));
-    // Todas las guirnaldas a la vez: cuántos cables lleva cada una.
-    const strings = map.pieces.filter((p) => p.type === "light_string");
-    if (strings.length) {
-      const counts = [...new Set(strings.map((p) => p.lines ?? 1))];
-      box.append(field(`Cables de todas las guirnaldas (${strings.length})`, "int", counts.length === 1 ? counts[0] : "",
-        (v) => strings.forEach((p) => (p.lines = Math.max(1, Math.min(20, v)))), { id: "all_lines" }));
-      if (counts.length > 1) box.append(note("Ahora tienen cantidades distintas (" + counts.join(", ") + "). Poné un número para igualarlas todas."));
-    }
-    box.append(field("Agua", "choice", map.water || "mar", (v) => (map.water = v), { id: "water", choices: [["mar", "Mar"], ["rio", "Río"]] }));
+    let g = box;
+    const placedOf = (type, n) => { const p = map.pieces.filter((q) => q.type === type).length; return [n > 0 ? n + " al azar" : "", p ? p + " en el mapa" : ""].filter(Boolean).join(" + ") || "ninguno"; };
     const cps = map.pieces.filter((p) => p.type === "checkpoint").length;
-    box.append(note(cps
-      ? `Puntos de control: ${cps}. La vuelta cuenta solo si se pasa por todos, en orden.`
-      : "Puntos de control: ninguno. Sirven para que la vuelta cuente solo si se pasa por todos, en orden (como en el Ocho)."));
-    box.append(btn(cps ? "Poner más puntos de control (C)" : "Poner puntos de control (C)", () => setTool("checkpoint")));
-    box.append(btn("Agrandar o achicar todo el mapa (Ctrl+A)", selectAll));
-    box.append(note(`Archivo: world/maps/${map.id || slug(map.name)}.json. El número de mapa es el lugar en el menú: se puede cambiar (los récords siguen al mapa por su nombre), pero no a la vez que el nombre del archivo.`));
-    if (currentKey === "draft") box.append(btn("Descartar este borrador", discardDraft, false, "danger"));
-    if (currentKey.startsWith("saved:") && saved.has(currentKey.slice(6))) box.append(btn("Borrar de Guardados para el juego", () => deleteSaved(currentKey.slice(6)), false, "danger"));
+    const strings = map.pieces.filter((p) => p.type === "light_string");
+    const mf = (k) => {
+      const [, label, kind] = MAP_FIELDS.find((f) => f[0] === k);
+      g.append(field(label, kind, map[k], (v) => { map[k] = v; if (k === "name" && !lockedId()) map.id = slug(v); }, { id: k }));
+    };
+    g = group(box, "Datos", `${cap(map.name)} · ${map.laps} ${map.laps === 1 ? "vuelta" : "vueltas"}`);
+    mf("name"); mf("order"); mf("laps"); mf("max_bots");
+    g.append(note("Cuántos bots se pueden elegir en el menú con este mapa. Con 3 o menos anda bien en cualquier mapa; más bots (hasta 7) solo en mapas livianos, sin mucha selva ni islas."));
+    g.append(field("Agua", "choice", map.water || "mar", (v) => (map.water = v), { id: "water", choices: [["mar", "Mar"], ["rio", "Río"]] }));
+
+    g = group(box, "Pista", `${map.half_width * 2} m de ancho`);
+    mf("half_width");
+    if (map.path.length && !isShuttle(map)) mf("smoothing");
+    if (!map.path.length && map.ring) g.append(field("Radio del anillo (m)", "num", map.ring_radius, (v) => (map.ring_radius = v), { id: "ring_radius" }));
+    if (map.path.length && !map.open) g.append(btn("Dar vuelta la largada", flipStart));
+    g.append(btn("Agrandar o achicar todo el mapa (Ctrl+A)", selectAll));
+
+    g = group(box, "Aros de nitro", placedOf("nitro_ring", map.ring_count));
+    mf("ring_count"); ringsNote(g);
+    g = group(box, "Rocas", placedOf("rock", map.rock_count));
+    mf("rock_count"); rocksNote(g);
+
+    g = group(box, "Puntos de control", cps ? String(cps) : "ninguno");
+    g.append(note(cps
+      ? `Hay ${cps}. La vuelta cuenta solo si se pasa por todos, en orden.`
+      : "No hay ninguno. Sirven para que la vuelta cuente solo si se pasa por todos, en orden (como en el Ocho)."));
+    g.append(btn(cps ? "Poner más puntos de control (C)" : "Poner puntos de control (C)", () => setTool("checkpoint")));
+
+    // Todas las guirnaldas a la vez: cuántos cables lleva cada una.
+    if (strings.length) {
+      g = group(box, "Guirnaldas de luces", String(strings.length));
+      const counts = [...new Set(strings.map((p) => p.lines ?? 1))];
+      g.append(field(`Cables de todas (${strings.length})`, "int", counts.length === 1 ? counts[0] : "",
+        (v) => strings.forEach((p) => (p.lines = Math.max(1, Math.min(20, v)))), { id: "all_lines" }));
+      if (counts.length > 1) g.append(note("Ahora tienen cantidades distintas (" + counts.join(", ") + "). Poné un número para igualarlas todas."));
+    }
+
+    g = group(box, "Archivo", `${map.id || slug(map.name)}.json`);
+    g.append(note(`world/maps/${map.id || slug(map.name)}.json. El número de mapa es el lugar en el menú: se puede cambiar (los récords siguen al mapa por su nombre), pero no a la vez que el nombre del archivo.`));
+    if (currentKey === "draft") g.append(btn("Descartar este borrador", discardDraft, false, "danger"));
+    if (currentKey.startsWith("saved:") && saved.has(currentKey.slice(6))) g.append(btn("Borrar de Guardados para el juego", () => deleteSaved(currentKey.slice(6)), false, "danger"));
   } else if (s.kind === "all") {
     title.textContent = "Todo el mapa";
     const { length } = computed();
@@ -3749,10 +3862,15 @@ function refreshReview() {
   const caves = map.pieces.filter((p, i) => p.type === "rock_formation" && computed().line.length > 2 && computed().shapes[i]?.length >= 3 && rockTouchesTrack(computed().shapes[i], computed().line)).length;
   $("stats").innerHTML = "";
   for (const [v, l] of [[Math.round(length), "m por vuelta"], [map.pieces.filter((p) => p.type === "tropical_island").length, "islas"], [caves, caves === 1 ? "cueva" : "cuevas"], [map.laps, "vueltas"], [map.path.length, "puntos"], [geysers, "géiseres"], [map.pieces.filter((p) => p.type === "nitro_ring").length + map.ring_count, "aros"], [map.pieces.filter((p) => p.type === "checkpoint").length, "controles"]]) {
-    const d = document.createElement("div"); d.className = "stat";
-    const b = document.createElement("b"); b.textContent = v; const sp = document.createElement("span"); sp.textContent = l;
-    d.append(b, sp); $("stats").append(d);
+    if (!v && l !== "m por vuelta") continue;
+    const d = document.createElement("span"); d.className = "stat";
+    const b = document.createElement("b"); b.textContent = v;
+    d.append(b, " " + l); $("stats").append(d);
   }
+  const nBad = out.filter((o) => o[0] === "bad").length, nWarn = out.filter((o) => o[0] === "warn").length;
+  const rc = $("reviewCount");
+  rc.className = "pill " + (nBad ? "bad" : nWarn ? "warn" : "ok");
+  rc.textContent = nBad ? (nBad === 1 ? "1 error" : nBad + " errores") : nWarn ? (nWarn === 1 ? "1 aviso" : nWarn + " avisos") : "Todo bien";
   const ul = $("warns"); ul.innerHTML = "";
   for (const [lvl, text] of out) {
     const li = document.createElement("li");
@@ -3807,6 +3925,20 @@ function showImport() {
   $("jsonLoad").hidden = false; $("jsonCopy").hidden = true; $("jsonDownload").hidden = true;
   $("jsonDlg").showModal(); $("jsonText").focus();
 }
+// Menú Archivo: se cierra al elegir algo o al tocar afuera.
+const fileMenu = $("fileMenu");
+fileMenu.querySelector(".menu-pop").addEventListener("click", () => (fileMenu.open = false));
+document.addEventListener("pointerdown", (e) => { if (fileMenu.open && !fileMenu.contains(e.target)) fileMenu.open = false; });
+// Explicaciones enteras o resumidas (queda como lo dejaste).
+function setHelpAll(on) {
+  document.querySelector("aside").classList.toggle("help-all", on);
+  $("helpBtn").setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("simplesurf-editor-help", on ? "1" : ""); } catch {}
+}
+try { $("reviewBox").open = localStorage.getItem("simplesurf-editor-review") !== "0"; } catch {}
+$("reviewBox").addEventListener("toggle", () => { try { localStorage.setItem("simplesurf-editor-review", $("reviewBox").open ? "1" : "0"); } catch {} });
+$("helpBtn").onclick = () => setHelpAll($("helpBtn").getAttribute("aria-pressed") !== "true");
+setHelpAll((() => { try { return localStorage.getItem("simplesurf-editor-help") === "1"; } catch { return false; } })());
 $("exportBtn").onclick = showJSON;
 $("importBtn").onclick = showImport;
 $("jsonLoad").onclick = () => {
