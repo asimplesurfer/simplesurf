@@ -281,14 +281,19 @@ func _draw_racers() -> void:
 			continue
 		var p := _pt(Vector2(r.global_position.x, r.global_position.z))
 		var col: Color = RaceReplay.COLORS[i % RaceReplay.COLORS.size()]
-		draw_circle(p, 4.2 * _px, col, true, -1.0, true)
-		draw_arc(p, 4.2 * _px, 0.0, TAU, 20, INK, 0.9 * _px, true)
+		# El aro, bien finito: dos círculos llenos (con draw_arc el
+		# antialiasing lo engordaba al doble).
+		draw_circle(p, 4.2 * _px, INK, true, -1.0, true)
+		draw_circle(p, 3.6 * _px, col, true, -1.0, true)
 	if not _me_ready:
 		return
 	var shape := PackedVector2Array()
 	for v in [Vector2(0, -9), Vector2(7, 7), Vector2(0, 3), Vector2(-7, 7)]:
 		shape.append(_me_px + (v * _px).rotated(_me_ang))
+	# El borde, finito y parejo: tramo a tramo con puntitos en los vértices
+	# (draw_polyline hace picos en las puntas, y agrandar el polígono tapa
+	# la muesca de atrás).
 	draw_colored_polygon(shape, RaceReplay.ME)
-	var edge := shape.duplicate()
-	edge.append(edge[0])
-	draw_polyline(edge, INK, 1.0 * _px, true)
+	for i in shape.size():
+		draw_line(shape[i], shape[(i + 1) % shape.size()], INK, 0.8 * _px, true)
+		draw_circle(shape[i], 0.4 * _px, INK, true, -1.0, true)

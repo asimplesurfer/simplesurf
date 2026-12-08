@@ -135,7 +135,7 @@ func _add_rope(lateral: float, color: Color, route: int = 0) -> void:
 	var colors: Array[Color] = []
 	for i in count:
 		var p := _edge_point(i, count, lateral, route)
-		if not _on_edge(p, lateral):
+		if not _on_edge(p, lateral) or not _edge_forward(i, count, lateral, route):
 			continue
 		kept.append(p)
 		colors.append(color if (i / 2) % 2 == 0 else Color(0.97, 0.97, 0.97))
@@ -246,12 +246,26 @@ func _on_edge(p: Vector3, lateral: float) -> bool:
 	return signf(lat) == signf(lateral) and absf(absf(lat) - absf(lateral)) < EDGE_TOLERANCE
 
 
+## true si ahí el borde corrido avanza con la pista. En una curva más cerrada
+## que `lateral`, el borde del lado de adentro se pliega sobre sí mismo: los
+## puntos del pliegue van marcha atrás respecto de la línea central, y
+## dibujarlos estira la curva de más (parece que la pista sigue de largo).
+func _edge_forward(i: int, count: int, lateral: float, route: int) -> bool:
+	var i0 := maxi(i - 1, 0) if route > 0 else (i - 1 + count) % count
+	var i1 := mini(i + 1, count - 1) if route > 0 else (i + 1) % count
+	var e0 := _edge_point(i0, count, lateral, route)
+	var e1 := _edge_point(i1, count, lateral, route)
+	var c0 := _edge_point(i0, count, 0.0, route)
+	var c1 := _edge_point(i1, count, 0.0, route)
+	return (e1.x - e0.x) * (c1.x - c0.x) + (e1.z - e0.z) * (c1.z - c0.z) > 0.0
+
+
 func _add_buoy_circle(lateral: float, color: Color, spacing: float, route: int = 0) -> void:
 	var count := int(_edge_length(lateral, route) / spacing)
 	var points: Array[Vector3] = []
 	for i in count:
 		var p := _edge_point(i, count, lateral, route)
-		if _on_edge(p, lateral):
+		if _on_edge(p, lateral) and _edge_forward(i, count, lateral, route):
 			points.append(p)
 	_add_buoys(points, color)
 
