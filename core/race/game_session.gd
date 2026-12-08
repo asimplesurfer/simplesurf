@@ -161,6 +161,10 @@ func restart() -> void:
 
 func back_to_menu() -> void:
 	get_tree().paused = false
+	# De una prueba de mapa se vuelve al editor (ver MapEditor).
+	if config.is_map_test():
+		MapEditor.back_from_test(get_tree())
+		return
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 
@@ -247,6 +251,16 @@ const RACE_KEYS: Array[Key] = [KEY_ESCAPE, KEY_P, KEY_N]
 
 
 func _handle_common_key(key: InputEventKey) -> bool:
+	# Probando un mapa desde el editor: ESC vuelve derecho al editor (para
+	# retocar y probar de nuevo), y la pausa queda en ENTER.
+	if config.is_map_test():
+		match key.physical_keycode:
+			KEY_ESCAPE:
+				back_to_menu()
+				return true
+			KEY_ENTER, KEY_KP_ENTER:
+				toggle_pause()
+				return true
 	if not free_ride() and not key.physical_keycode in RACE_KEYS:
 		return false
 	match key.physical_keycode:

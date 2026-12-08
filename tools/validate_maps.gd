@@ -42,47 +42,10 @@ func _initialize() -> void:
 		quit(1)
 
 
-## La pista se puede armar y nada la tapa (islas y cualquier pieza que se choque).
+## La pista se puede armar y nada la tapa (ver TrackMap.track_problems).
 func _check_track(file: String, m: TrackMap) -> void:
-	var track := m.make_track()
-	if track.length() < 150.0:
-		_fail(file, "la vuelta es muy corta (%.0f m)" % track.length())
-		return
-	var samples := PackedVector2Array()
-	for i in 300:
-		var p := track.position_at(-PI + TAU * i / 300.0)
-		samples.append(Vector2(p.x, p.z))
-	# Los caminos alternativos tampoco pueden quedar tapados.
-	if track is PathTrack:
-		for k in (track as PathTrack).branches.size():
-			var b: PathTrack.Branch = (track as PathTrack).branches[k]
-			if b.length < 40.0:
-				_fail(file, "el camino alternativo %d es muy corto (%.0f m)" % [k + 1, b.length])
-			for i in range(0, b.points.size(), 2):
-				samples.append(b.points[i])
-	# Cada pieza sabe si tapa la pista (ver MapPiece.blocks_track).
-	for d in m.pieces:
-		var piece := MapPiece.create(d)
-		if piece == null:
-			continue
-		var q: Variant = piece.blocks_track(samples)
-		if q is Vector2:
-			_fail(file, "%s tapa la pista cerca de (%d, %d)" % [_piece_name(piece.type), roundi(q.x), roundi(q.y)])
-		var problem := piece.check(track, m.half_width)
-		if problem != "":
-			_fail(file, problem)
-	# Los puntos de control, en el orden de la carrera.
-	var order := CheckpointPiece.check_order(m.pieces, track, m.half_width)
-	if order != "":
-		_fail(file, order)
-
-
-## Cómo se llama una pieza en los avisos (para quien sube el mapa).
-func _piece_name(type: String) -> String:
-	match type:
-		"tropical_island":
-			return "una isla tropical"
-	return "una pieza \"%s\"" % type
+	for problem in m.track_problems():
+		_fail(file, problem)
 
 
 func _fail(file: String, message: String) -> void:

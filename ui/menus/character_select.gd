@@ -174,6 +174,8 @@ func _ready() -> void:
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio:
 		audio.menu_opened()
+	# El editor de mapas se abre solo si se viene de probar un mapa.
+	MapEditor.menu_ready()
 
 
 ## Arma la pantalla actual desde cero (el fondo queda).
@@ -222,6 +224,17 @@ func _build_title() -> void:
 	menu.mode_chosen.connect(choose_mode)
 	menu.count_chosen.connect(go_players)
 	add_child(menu)
+	# El editor de mapas (solo en la web; ver MapEditor): abajo a la derecha.
+	if MapEditor.available():
+		var editor := MenuKit.hints([["M", "EDITOR DE MAPAS"]], 18)
+		editor.name = "EditorButton"
+		editor.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		editor.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		editor.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		editor.offset_right = -20.0
+		editor.offset_bottom = -16.0
+		MenuKit.clickable(editor, MapEditor.open)
+		add_child(editor)
 
 
 ## El fondo 3D acompaña al menú principal: el mar, con el surfista del J1
@@ -661,6 +674,13 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and not is_touch(event) and (event as InputEventMouseMotion).relative.length() > 2.0:
 		someone_played = true
 	_drag_backdrop(event)
+	# M: el editor de mapas (en el menú principal, donde está su botón).
+	var typed := event as InputEventKey
+	if typed and typed.pressed and not typed.echo and typed.physical_keycode == KEY_M \
+			and screen == "title" and MapEditor.available():
+		get_viewport().set_input_as_handled()
+		MapEditor.open()
+		return
 	var read := _read(event)
 	if read.is_empty():
 		return

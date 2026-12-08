@@ -3,6 +3,13 @@
 El editor lo usa quien arma los mapas, que no programa. Es un artefacto en
 Claude: https://claude.ai/artifact/AWpL9C2N5dKRnid5Fdxyo7
 
+El mismo editor está dentro del juego: al publicar, el CI arma `editor.html`
+y lo deja al lado del juego; el menú lo abre encima (ver
+`core/editor/map_editor.gd`). **Es un solo código** (`editor.src.html`): lo que
+cambia entre los dos lugares va detrás de `GAME` (adentro del juego hay
+"Probar" y "Volver al juego", y no hay "Guardar para el juego"). Nada de
+copiar el editor ni de hacer otro para el juego.
+
 ## Regla principal: el editor habla como quien arma mapas
 
 Cada control muestra **lo que la persona decide, en sus palabras**. La
@@ -56,9 +63,13 @@ Textos:
 
 1. `python3 tools/map_editor/build.py` (necesita `godot`). Mete los mapas y las
    piezas en `editor.html`; falla si alguna pieza no carga.
-2. Probarlo en Chromium: abrir cada mapa, usar lo que cambió, sin errores en
+2. Si cambió algo de adentro del juego (Probar, Volver al juego): exportar
+   el juego para web, copiar `editor.html` a `build/web/` y probarlo ahí
+   (`index.html?editor`). La prueba en navegador del CI (`tests/web_smoke.mjs`)
+   también lo hace.
+3. Probarlo en Chromium: abrir cada mapa, usar lo que cambió, sin errores en
    la consola. Si cambió cómo se ve algo, sacar una captura.
-3. Publicarlo en el mismo link: primero leer entero el artefacto publicado
+4. Publicarlo en el mismo link: primero leer entero el artefacto publicado
    (Artifact `read`), después publicar `tools/map_editor/editor.html` con ese
    `url`, sin pasar `capabilities` (conserva `db` y `downloads`).
 

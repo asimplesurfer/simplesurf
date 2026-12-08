@@ -205,6 +205,43 @@ await shot('9_demo');
 await sleep(8000);
 await frames('9b_demo');
 
+// El editor de mapas dentro del juego (ver core/editor/map_editor.gd): con
+// "?editor" abre solo; "Probar solo" arranca una carrera en el mapa del
+// editor, y ESC vuelve al editor.
+const editorOpen = () => page.evaluate(() => !!(window.simpleSurf && window.simpleSurf.visible));
+async function waitEditor(open, what) {
+  try {
+    await page.waitForFunction((open) => !!(window.simpleSurf && window.simpleSurf.visible) === open, open, { timeout: 120000 });
+  } catch {
+    problems.push(`editor de mapas: ${what}`);
+  }
+}
+await page.goto(url + '?editor');
+await page.waitForSelector('canvas');
+await waitEditor(true, 'no abrió con ?editor');
+const editor = page.frameLocator('#map-editor');
+try {
+  await editor.locator('#testSoloBtn').click({ timeout: 60000 });
+} catch {
+  problems.push('editor de mapas: no está el botón Probar solo');
+}
+await waitEditor(false, 'Probar no arrancó la carrera');
+// La carga de la carrera y la cuenta regresiva.
+await sleep(6000);
+await shot('10_prueba_de_mapa');
+await page.keyboard.press('Escape');
+await waitEditor(true, 'ESC en la prueba no volvió al editor');
+await sleep(1000);
+await shot('11_editor_de_mapas');
+try {
+  await editor.locator('#backBtn').click({ timeout: 60000 });
+} catch {
+  problems.push('editor de mapas: no está el botón Volver al juego');
+}
+await waitEditor(false, 'Volver al juego no cerró el editor');
+await frames('12_menu_tras_editor', 2);
+console.log(`editor de mapas: ${(await editorOpen()) ? 'quedó abierto' : 'cerrado, de vuelta en el menú'}`);
+
 await browser.close();
 
 if (problems.length > 0) {

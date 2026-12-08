@@ -7,7 +7,8 @@
 # - tests: los tests del juego, en tres partes a la vez (cada una en su
 #   máquina; las partes están en tests/run_tests.gd).
 # - navegador: el editor de mapas, la física con distintos FPS, el agua y la
-#   prueba en navegador.
+#   prueba en navegador (que también abre el editor dentro del juego y prueba
+#   un mapa desde ahí).
 # Ninguno de los dos frena la publicación: si fallan, se corrige con un cambio
 # aparte.
 # La medición de rendimiento se corre a mano (Actions > Run workflow > perf).
@@ -82,6 +83,14 @@ jobs:
           godot --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee export.log
           test -f build/web/index.html
           test -f build/web/index.pck
+
+      # El editor de mapas va al lado del juego (editor.html): el menú lo abre
+      # encima y ahí se prueba el mapa al toque (ver core/editor/map_editor.gd).
+      # Es el mismo que se publica como artefacto en Claude.
+      - name: Editor de mapas dentro del juego
+        run: |
+          python3 tools/map_editor/build.py
+          cp tools/map_editor/editor.html build/web/editor.html
 
       - name: Guardar el build (descargable desde la pestaña Actions)
         uses: actions/upload-artifact@v4
@@ -166,6 +175,8 @@ jobs:
         run: |
           mkdir -p build/web
           godot --headless --path . --export-release "Web" build/web/index.html > export.log 2>&1
+          # Con el editor de mapas al lado, como en la publicación.
+          cp tools/map_editor/editor.html build/web/editor.html
 
       - name: Cache de Chromium
         if: always()

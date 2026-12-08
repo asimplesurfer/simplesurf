@@ -297,7 +297,9 @@ func _build() -> void:
 		_show_page(Page.SETTINGS, music_slider)
 	)
 	_gap(main, OPTION_GAP)
-	_option(Page.MAIN, main, "Volver al menú", MenuIcon.Kind.HOME, func() -> void:
+	# Probando un mapa desde el editor, se vuelve al editor.
+	var leave := "Volver al editor" if session and session.config and session.config.is_map_test() else "Volver al menú"
+	_option(Page.MAIN, main, leave, MenuIcon.Kind.HOME, func() -> void:
 		close()
 		if session:
 			session.back_to_menu()

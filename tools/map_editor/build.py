@@ -9,8 +9,12 @@
   el editor, sin tocar editor.src.html. Hace falta `godot` en el PATH (o en la
   variable GODOT).
 
-El editor se publica como artefacto en Claude (lo hace Claude con el editor.html
-que sale de acá, después de cada cambio en mapas o piezas).
+El mismo editor.html va a dos lugares:
+- como artefacto en Claude (lo publica Claude, después de cada cambio en mapas
+  o piezas);
+- adentro del juego: al publicar, el CI lo arma y lo deja al lado del juego
+  (editor.html). El menú lo abre encima del juego y ahí se puede probar el
+  mapa al toque (ver core/editor/map_editor.gd).
 """
 import json
 import os

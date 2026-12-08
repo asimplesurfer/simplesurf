@@ -13,7 +13,21 @@ del juego (la constante `EDITOR` de cada pieza) cuando se arma con
 `python3 tools/map_editor/build.py`. Después de un cambio en mapas o piezas,
 Claude lo arma y lo vuelve a publicar.
 
-Para pasar un mapa del editor al juego:
+El mismo editor está también **dentro del juego** (en la web): en el menú
+principal, **Editor de mapas** (tecla M), o directo con la dirección del juego
+terminada en `?editor`. Ahí se puede probar el mapa al toque, sin subirlo:
+
+- **Probar con bots** (Ctrl+Enter) o **Probar solo** (Ctrl+Shift+Enter) arranca
+  una carrera en el mapa tal como está. Si tiene algo mal, no arranca y dice qué.
+- En la carrera, **Esc** vuelve al editor, que quedó como estaba; **R** empieza
+  de nuevo y **Enter** pausa.
+- La prueba no guarda nada: ni el mapa, ni récords. El mapa en el que se está
+  trabajando queda en el navegador (borrador); para llevarlo al juego,
+  **Descargar mapa** y pasárselo a Claude (o subirlo, ver
+  [COMO_SUBIR_UN_MAPA.md](COMO_SUBIR_UN_MAPA.md)).
+- Ahí no está **Guardar para el juego** (esa base solo existe en Claude).
+
+Para pasar un mapa del editor (el artefacto) al juego:
 
 1. En el editor, tocar **Guardar para el juego**.
 2. Claude lo lee de la base del editor (colección `maps`, campo `json`), lo
