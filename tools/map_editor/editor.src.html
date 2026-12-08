@@ -249,6 +249,8 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
     <button class="tool" data-tool="checkpoint" title="Punto de control: clic sobre la pista; la vuelta cuenta solo si se pasa por todos, en orden (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v14"/><path d="M3 19h18" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="7" r="3" fill="currentColor" stroke="none"/></svg><span class="key">C</span></button>
     <button class="tool" data-tool="rock" title="Roca: clic para ponerla; después se arrastra para moverla (K). Chocarla tira de la tabla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 18l2-7 5-4 6 2 3 6-1 3z"/><path d="M11 7l1 5 5 2" stroke-linecap="round"/></svg><span class="key">K</span></button>
+    <button class="tool" data-tool="grandstand" title="Tribuna con público: clic para ponerla; el puntito de la punta la gira y la alarga"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9l9-4 9 4"/><path d="M5 9v10M19 9v10M5 19h14M5 15h14"/><circle cx="9" cy="12.3" r="1" fill="currentColor"/><circle cx="12.5" cy="12.3" r="1" fill="currentColor"/><circle cx="16" cy="12.3" r="1" fill="currentColor"/></svg></button>
+    <button class="tool" data-tool="crowd_boat" title="Barco con gente: clic para ponerlo; el puntito de la punta lo gira y lo alarga"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 14h18c-1 3.5-3.5 5-9 5s-8-1.500-9-5z"/><circle cx="8.500" cy="10" r="1.500"/><circle cx="12.500" cy="9" r="1.500"/><circle cx="16.500" cy="10" r="1.500"/></svg></button>
     <button class="tool" data-tool="rock_arch" title="Arco de roca (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20V12a9 9 0 0118 0v8h-4v-8a5 5 0 00-10 0v8z"/></svg></button>
     <button class="tool" data-tool="waterfall" title="Cascada (ponela en la salida de una cueva, cruzando la pista)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4h16M7 4v12M11 4v14M15 4v12M19 4v10"/><path d="M4 20c2-1.5 4-1.5 6 0s4 1.5 6 0 3-1 4-.5"/></svg></button>
     <button class="tool" data-tool="shipwreck" title="Barco hundido (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 15h18l-3 5H6z"/><path d="M11 15V4l6 7h-6"/></svg></button>
@@ -376,7 +378,7 @@ function fromJSON(d) {
   const m = {
     format: 1, id: d.id || "", name: d.name || d.id || "mapa nuevo", order: d.order ?? 3, laps: d.laps ?? 3,
     half_width: d.half_width ?? 20, ring_count: d.ring_count ?? 10, rock_count: d.rock_count ?? 12, max_bots: d.max_bots ?? 3,
-    smoothing: d.smoothing ?? 60, ring_radius: d.ring_radius ?? 82, water: d.water || "mar",
+    smoothing: d.smoothing ?? 60, ring_radius: d.ring_radius ?? 82, water: d.water || "mar", auto_crowd: d.auto_crowd !== false,
     // Pista anillo: solo si el mapa lo es de verdad (sin recorrido y con radio).
     // Un mapa nuevo arranca vacío.
     ring: !(d.path || []).length && d.ring_radius !== undefined,
@@ -411,6 +413,7 @@ function toJSON(m) {
   else if (m.ring) d.ring_radius = m.ring_radius;
   d.half_width = m.half_width; d.ring_count = m.ring_count; d.rock_count = m.rock_count;
   if (m.water && m.water !== "mar") d.water = m.water;
+  if (m.auto_crowd === false) d.auto_crowd = false;
   // Bots como máximo: solo si no es el de siempre (3).
   if (m.max_bots !== undefined && m.max_bots !== 3) d.max_bots = Math.max(0, Math.min(7, m.max_bots));
   const r = (v) => Math.round(v * 1000) / 1000;
@@ -1127,6 +1130,23 @@ function moveCheckpoint(i, step) {
   sel = { kind: "piece", i: other };
   commit(); refreshPanel();
 }
+// Tribunas y barcos con gente: largo de siempre, cuánto se pueden alargar y
+// (la tribuna) hasta dónde apaga las olas. Igual que en el juego (BeachCrowd).
+const CROWD = {
+  grandstand: { len: 22, min: 8, max: 80, depth: 5.1, calm: 6 },
+  crowd_boat: { len: 6.4, min: 4, max: 24, depth: 2.1 },
+};
+function crowdDepth(p) { const c = CROWD[p.type]; return p.type === "crowd_boat" ? c.depth * Math.pow((p.length ?? c.len) / c.len, 0.35) : c.depth; }
+// La punta que se arrastra para girar y alargar.
+function crowdTip(p) { const a = ((p.angle ?? 0) * Math.PI) / 180, h = (p.length ?? CROWD[p.type].len) / 2; return [p.x + Math.cos(a) * h, p.z - Math.sin(a) * h]; }
+// Cuánta gente lleva, más o menos (igual que el juego la reparte).
+function crowdPeople(p) {
+  const len = p.length ?? CROWD[p.type].len;
+  if (p.type === "grandstand") return Math.round(3 * Math.max(1, Math.floor((len - 1.7) / 1.4)) * 0.85);
+  const k = len / 6.4; let n = 3;
+  if (k > 1.05) { const zs = [1.9 * k, 0.5 * k, -0.9 * k, -2.3 * k + 0.7]; for (let i = 0; i < 3; i++) n += Math.max(0, Math.floor((zs[i] - zs[i + 1]) / 1.4) - (i < 2 ? 1 : 0)); }
+  return n;
+}
 function drawPiece(p, C, on) {
   if (p.type === "nitro_ring") return drawNitroRing(p, C, on);
   if (p.type === "checkpoint") return drawCheckpoint(p, C, on);
@@ -1157,6 +1177,32 @@ function drawPiece(p, C, on) {
     ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, Math.PI * 2); ctx.fillStyle = "#5b5f68"; ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 1.5; ctx.stroke();
     if (on) ring(s, r, C.sel, false);
+  } else if (CROWD[p.type]) {
+    // Tribuna o barco con gente: a escala, con el largo que tiene. La raya
+    // clara marca para dónde mira la gente.
+    const c = CROWD[p.type], len = p.length ?? c.len, a = ((p.angle ?? 0) * Math.PI) / 180, z = cam.zoom;
+    const hl = Math.max(7, (len / 2) * z), hd = Math.max(3.5, (crowdDepth(p) / 2) * z);
+    ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(-a);
+    if (p.type === "grandstand") {
+      // Hasta dónde se apagan las olas grandes.
+      const fade = (c.calm + 0.6) * z;
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.lineWidth = 1;
+      ctx.strokeRect(-hl - fade, -hd - fade, 2 * (hl + fade), 2 * (hd + fade)); ctx.setLineDash([]);
+      ctx.fillStyle = "#c9a468"; ctx.fillRect(-hl, -hd, 2 * hl, 2 * hd);
+      ctx.fillStyle = "#8a6238"; ctx.fillRect(-hl, -hd, 2 * hl, hd * 0.7);
+      ctx.fillStyle = "#fff6d8"; ctx.fillRect(-hl, hd - Math.max(1.5, hd * 0.25), 2 * hl, Math.max(1.5, hd * 0.25));
+      ctx.strokeStyle = "rgba(40,25,10,0.8)"; ctx.lineWidth = 1.2; ctx.strokeRect(-hl, -hd, 2 * hl, 2 * hd);
+    } else {
+      ctx.fillStyle = "#a9713d"; ctx.beginPath(); ctx.ellipse(0, 0, hl, hd, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(40,25,10,0.8)"; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.strokeStyle = "#fff6d8"; ctx.lineWidth = Math.max(1.5, hd * 0.3); ctx.beginPath(); ctx.ellipse(0, 0, hl * 0.8, hd * 0.75, 0, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+    }
+    ctx.restore();
+    if (hl > 26) pieceLabel(p, s, -hd - 6);
+    if (on) {
+      ring(s, hl, C.sel, false);
+      const h = toScreen(crowdTip(p)); ctx.fillStyle = C.sel; ctx.beginPath(); ctx.arc(h[0], h[1], 6, 0, Math.PI * 2); ctx.fill();
+    }
   } else if (p.type === "shipwreck") {
     const a = ((p.angle ?? 40.107) * Math.PI) / 180, k = Math.max(0.6, cam.zoom) * (p.size ?? 1.5);
     ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(-a);
@@ -2549,6 +2595,7 @@ function hitTest(s) {
       const a = ((p.angle ?? 0) * Math.PI) / 180, span = p.type === "waterfall" ? (p.width ?? 50) / 2 : p.span ?? 40;
       if (dist(toScreen([p.x + Math.cos(a) * span, p.z - Math.sin(a) * span]), s) < 9) return { kind: "piece", i: sel.i, rotate: true };
     }
+    if (CROWD[p.type] && dist(toScreen(crowdTip(p)), s) < 9) return { kind: "piece", i: sel.i, rotate: true };
   }
   // Puntas de las guirnaldas y sus cables.
   for (let i = map.pieces.length - 1; i >= 0; i--) {
@@ -2562,7 +2609,7 @@ function hitTest(s) {
   for (let i = map.pieces.length - 1; i >= 0; i--) {
     const p = map.pieces[i];
     if (!("x" in p) || layerHidden(p.type)) continue;
-    const r = p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12
+    const r = CROWD[p.type] ? Math.max(4, (p.length ?? CROWD[p.type].len) * 0.4) : p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12
       : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : GEYSER_RADIUS + 2;
     if (dist(w, [p.x, p.z]) < Math.max(r, 9 / cam.zoom)) return { kind: "piece", i };
   }
@@ -2642,6 +2689,7 @@ function onDown(e) {
     else {
       const p = { type: tool, x: w[0], z: w[1] };
       map.pieces.push(p); sel = { kind: "piece", i: map.pieces.length - 1 };
+      if (CROWD[tool] && map.auto_crowd !== false) toast("Además el juego pone solo una tribuna y tres barcos. En el panel Mapa (Público) podés pasarlos al mapa o sacarlos.");
       if (tool === "rock" && map.rock_count > 0) toast(`Además el juego reparte ${map.rock_count} rocas al azar. En el panel Mapa podés pasarlas al mapa para moverlas.`);
       if (tool === "nitro_ring" && map.ring_count > 0) toast(`Además el juego reparte ${map.ring_count} aros al azar. En el panel Mapa podés pasarlos al mapa para moverlos.`);
     }
@@ -2881,7 +2929,13 @@ function onMove(e) {
     $("hint").textContent = `Todo el mapa al ${Math.round(k * 100)} %: la vuelta mide ${Math.round(computed().length)} m. El ancho de la pista sigue igual (${map.half_width * 2} m).`;
     return;
   }
-  if (drag.kind === "rotate") { const t = drag.target; t.angle = Math.round((Math.atan2(-(w[1] - t.z), w[0] - t.x) * 180) / Math.PI); invalidate(); refreshFieldsValues(); }
+  if (drag.kind === "rotate") {
+    const t = drag.target; t.angle = Math.round((Math.atan2(-(w[1] - t.z), w[0] - t.x) * 180) / Math.PI);
+    // La punta de una tribuna o un barco también lo alarga.
+    const c = CROWD[t.type];
+    if (c) t.length = Math.max(c.min, Math.min(c.max, Math.round(dist(w, [t.x, t.z]) * 2)));
+    invalidate(); refreshFieldsValues();
+  }
 }
 function onUp(e) {
   pointers.delete(e.pointerId);
@@ -2977,7 +3031,7 @@ function setHint() {
 // de control) se puede esconder para que no tape el mapa mientras se edita
 // otra cosa. Lo escondido no se dibuja ni se puede tocar; en el juego sale igual.
 // ---------------------------------------------------------------------------
-const LAYERS = [["nitro_ring", "Aros"], ["rock", "Rocas"], ["checkpoint", "Puntos de control"], ["light_string", "Guirnaldas"]].filter((l) => PIECES[l[0]]);
+const LAYERS = [["nitro_ring", "Aros"], ["rock", "Rocas"], ["checkpoint", "Controles"], ["light_string", "Guirnaldas"], ["grandstand", "Tribunas"], ["crowd_boat", "Barcos"]].filter((l) => PIECES[l[0]]);
 const hiddenLayers = new Set((() => { try { return JSON.parse(localStorage.getItem("simplesurf-editor-hidden") || "[]"); } catch { return []; } })());
 function layerHidden(type) { return hiddenLayers.has(type); }
 function setLayer(type, show) {
@@ -3033,7 +3087,8 @@ const TOOL_GROUPS = [
   ["En la pista", [["nitro_ring", "Aro"], ["rock", "Roca"], ["geyser", "Géiser"], ["waterfall", "Cascada"], ["calm_zone", "Sin olas"]]],
   ["Islas", [["tropical_island", "Isla"], ["island", "Isla redonda"], ["island_split", "Dividir"], ["light_string", "Luces"]]],
   ["Selva", [["jungle_bank", "Orilla"], ["border", "Borde"], ["jungle_canopy", "Techo"]]],
-  ["Paisaje", [["rock_formation", "Roca o cueva"], ["rock_arch", "Arco"], ["shipwreck", "Barco"]]],
+  ["Público", [["grandstand", "Tribuna"], ["crowd_boat", "Barco con gente"]]],
+  ["Paisaje", [["rock_formation", "Roca o cueva"], ["rock_arch", "Arco"], ["shipwreck", "Barco hundido"]]],
 ];
 (function toolButtons() {
   const nav = document.querySelector(".tools");
@@ -3424,6 +3479,21 @@ function refreshPanel() {
     g = group(box, "Rocas", placedOf("rock", map.rock_count));
     mf("rock_count"); rocksNote(g);
 
+    if (PIECES.grandstand && PIECES.crowd_boat) {
+      const nStands = map.pieces.filter((p) => p.type === "grandstand").length, nBoats = map.pieces.filter((p) => p.type === "crowd_boat").length;
+      const placed = [nStands ? (nStands === 1 ? "1 tribuna" : nStands + " tribunas") : "", nBoats ? (nBoats === 1 ? "1 barco" : nBoats + " barcos") : ""].filter(Boolean).join(" y ");
+      g = group(box, "Público", map.auto_crowd !== false ? (placed ? "automático + " + placed : "automático") : placed || "nada");
+      if (map.auto_crowd !== false) {
+        g.append(note(`El juego pone solo una tribuna cerca de la largada y tres barcos con gente (acá no se ven)${placed ? ", además de lo que pusiste en el mapa (" + placed + ")" : ""}. Pasalos al mapa para moverlos, girarlos, alargarlos o sacarlos.`));
+        if (computed().line.length > 2 && !map.open) g.append(btn("Pasar la tribuna y los barcos al mapa", crowdToMap, true));
+        g.append(btn("No poner los automáticos", () => { map.auto_crowd = false; commit(); refreshPanel(); }));
+      } else {
+        g.append(note(placed
+          ? `En el mapa: ${placed}. Siempre salen ahí. Tocá uno para moverlo, girarlo, alargarlo o borrarlo; con Tribuna y Barco con gente agregás más.`
+          : "No hay tribuna ni barcos con gente. Ponelos con las herramientas Tribuna y Barco con gente."));
+        g.append(btn("Que el juego ponga los suyos", () => { map.auto_crowd = true; commit(); refreshPanel(); }));
+      }
+    }
     g = group(box, "Puntos de control", cps ? String(cps) : "ninguno");
     g.append(note(cps
       ? `Hay ${cps}. La vuelta cuenta solo si se pasa por todos, en orden.`
@@ -3538,6 +3608,13 @@ function refreshPanel() {
       if (auto !== null) box.append(note(auto ? "Automático: tiene público porque está cerca de la pista." : "Automático: sin público porque está lejos de la pista."));
       else if (def.auto?.[k]) box.append(btn("Volver a automático (según la distancia a la pista)", () => { delete p[k]; commit(); refreshPanel(); }));
     }
+    if (CROWD[p.type]) {
+      const c = CROWD[p.type];
+      p.length = Math.max(c.min, Math.min(c.max, p.length ?? c.len));
+      box.append(note(`Lleva unas ${crowdPeople(p)} personas. Más ${p.type === "grandstand" ? "larga" : "largo"}, más gente (de ${c.min} a ${c.max} m): arrastrá el puntito de la punta para girar y alargar.`));
+      if (p.type === "grandstand") box.append(note("La gente mira hacia el borde claro. Las olas grandes se apagan antes de llegar (la línea punteada)."));
+      box.append(btn("Que mire para el otro lado", () => { p.angle = (((p.angle ?? 0) + 180) % 360 + 360) % 360; commit(); refreshPanel(); }));
+    }
     if (p.type === "rock_formation") {
       const { line, shapes } = computed();
       const cave = line.length > 2 && rockTouchesTrack(shapes[s.i], line);
@@ -3644,6 +3721,52 @@ function rocksNote(box) {
 // reparte parecido al juego (CourseObstacles.place): al azar por la vuelta y
 // por los caminos alternativos (según su largo), lejos de la largada, y a 10 m
 // o más de los aros y de las otras rocas. Desde ahí el juego ya no reparte.
+// Pasa al mapa la tribuna y los barcos que el juego pone solo: la tribuna a
+// 30 m de la largada y un barco a 1/4, 1/2 y 3/4 de la vuelta, a un costado
+// de la pista donde haya lugar (como CrowdDirector; el lugar exacto puede
+// cambiar un poco). Después se mueven, se giran y se alargan a mano.
+function crowdToMap() {
+  const { line, branches, shapes } = computed();
+  if (line.length < 3 || line.open) { toast("Primero cerrá la pista."); return; }
+  const total = lineLength(line), hw = map.half_width;
+  const solid = map.pieces.map((p, i) => (["tropical_island", "jungle_bank", "rock_formation"].includes(p.type) && shapes[i]?.length >= 3 ? shapes[i] : null)).filter(Boolean);
+  const onTrack = (q) => distToLine(q, line, true) < hw + 3 || branches.some((b) => b.length > 1 && distToLine(q, b, false) < hw + 3);
+  const clear = (p, r, ends) => {
+    if ([p, ...ends].some(onTrack)) return false;
+    for (let k = 0; k < 9; k++) {
+      const a = (Math.PI * 2 * k) / 8, q = k ? [p[0] + Math.cos(a) * (r + 4), p[1] + Math.sin(a) * (r + 4)] : p;
+      if (solid.some((poly) => pointInPoly(q, poly))) return false;
+    }
+    return map.pieces.every((o) => !CROWD[o.type] || dist([o.x, o.z], p) > r + (o.length ?? CROWD[o.type].len) / 2 + 4);
+  };
+  const beside = (s0, gap, r) => {
+    for (let step = 0; step < 12; step++) {
+      const along = step ? (Math.floor(step / 2) + 1) * 6 * (step % 2 === 0 ? 1 : -1) : 0;
+      for (const side of [1, -1]) {
+        const s = (((s0 + along) % total) + total) % total;
+        const p = pointAlong(line, true, s, side * (hw + gap)), p2 = pointAlong(line, true, (s + 1) % total, side * (hw + gap));
+        const d = dist(p, p2) || 1, t = [(p2[0] - p[0]) / d, (p2[1] - p[1]) / d];
+        if (!clear(p, r, [[p[0] + t[0] * r, p[1] + t[1] * r], [p[0] - t[0] * r, p[1] - t[1] * r]])) continue;
+        const c = pointAlong(line, true, s, 0);
+        return { p, angle: Math.round((Math.atan2(c[0] - p[0], c[1] - p[1]) * 180) / Math.PI) };
+      }
+    }
+    return null;
+  };
+  let stands = 0, boats = 0;
+  const st = beside(30, 9, CROWD.grandstand.len / 2);
+  if (st) { map.pieces.push({ type: "grandstand", x: round(st.p[0]), z: round(st.p[1]), angle: st.angle, length: CROWD.grandstand.len, shape_seed: 1 }); stands++; }
+  for (let k = 1; k <= 3; k++) {
+    const b = beside((total * k) / 4, 14 + ((k * 3) % 9), 5);
+    if (b) { map.pieces.push({ type: "crowd_boat", x: round(b.p[0]), z: round(b.p[1]), angle: b.angle, length: CROWD.crowd_boat.len, shape_seed: k }); boats++; }
+  }
+  map.auto_crowd = false;
+  setLayer("grandstand", true); setLayer("crowd_boat", true);
+  commit(); refreshPanel();
+  toast(stands + boats
+    ? `Listo: ${stands ? "la tribuna" : "sin tribuna (no había lugar)"} y ${boats} ${boats === 1 ? "barco" : "barcos"} en el mapa. Tocá uno para moverlo, girarlo o alargarlo.`
+    : "No había lugar al costado de la pista: poné la tribuna y los barcos a mano.");
+}
 function rocksToMap() {
   const { line, branches } = computed();
   if (line.length < 3 || line.open) { toast("Primero cerrá la pista."); return; }
@@ -3797,6 +3920,9 @@ function review() {
       if (near.s !== null && (near.s < 0.0716 * total || near.s > total * (1 - 0.019))) ringsStart++;
     }
     if (ringsOut) out.push(["bad", ringsOut === 1 ? "Hay un aro de nitro fuera de la pista: arrastralo adentro de las corcheras." : `Hay ${ringsOut} aros de nitro fuera de la pista: arrastralos adentro de las corcheras.`]);
+    // Tribunas y barcos con gente metidos en la pista.
+    const inLane = map.pieces.filter((p) => CROWD[p.type] && [[p.x, p.z], crowdTip(p), [2 * p.x - crowdTip(p)[0], 2 * p.z - crowdTip(p)[1]]].some((q) => distToLine(q, line, !line.open) < map.half_width)).length;
+    if (inLane) out.push(["warn", inLane === 1 ? "Una tribuna o un barco con gente pisa la pista: no se choca, se pasa por adentro. Corrélo al costado." : `${inLane} tribunas o barcos con gente pisan la pista: no se chocan, se pasa por adentro. Corrélos al costado.`]);
     if (ringsWide) out.push(["warn", ringsWide === 1 ? "Un aro de nitro no entra a lo ancho donde está: se mete en la orilla. Corrélo más al medio o elegí un diseño más angosto (o Automático)." : `${ringsWide} aros de nitro no entran a lo ancho donde están: se meten en la orilla. Corrélos más al medio o elegí diseños más angostos (o Automático).`]);
     if (ringsStart) out.push(["warn", ringsStart === 1 ? "Hay un aro de nitro en la largada: los surfistas arrancan justo ahí." : `Hay ${ringsStart} aros de nitro en la largada: los surfistas arrancan justo ahí.`]);
     // Puntos de control: sobre la pista, no en un tramo con caminos

@@ -167,14 +167,21 @@ func _cheer(r: Rider, volume_db: float) -> void:
 
 ## Arma la tribuna junto a la largada y los barcos (si hay lugar).
 func build_extras() -> void:
+	# El mapa puede traerlos puestos a mano (piezas "grandstand" y
+	# "crowd_boat") y decir que no quiere los automáticos.
+	if course.map and not course.map.auto_crowd:
+		return
 	var track := course.track
-	if _water == null and is_inside_tree():
-		_water = GameSession.find_in_scene(self, "water") as Water
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Course.seed_for(Vector2(track.position_at(0.0).x, track.position_at(0.0).z)) + 17
 	_build_grandstand(rng)
 	for k in BOATS:
 		_build_boat(rng, float(k + 1) / (BOATS + 1))
+
+
+func _find_water() -> void:
+	if _water == null and is_inside_tree():
+		_water = GameSession.find_in_scene(self, "water") as Water
 
 
 ## Lugar libre para algo de radio `r` en `p` (fuera de la pista, sin islas,
@@ -225,26 +232,35 @@ func _build_grandstand(rng: RandomNumberGenerator) -> void:
 	if found.is_empty():
 		return
 	var p: Vector3 = found[0]
-	var yaw: float = found[1]
+	add_grandstand(Vector3(p.x, 0.0, p.z), found[1], BeachCrowd.STAND_LENGTH, rng)
+
+
+## Una tribuna en `p`, mirando hacia `yaw`, de `length` metros de largo (más
+## larga, más gente). Devuelve cuánta gente tiene.
+func add_grandstand(p: Vector3, yaw: float, length: float, rng: RandomNumberGenerator) -> int:
+	_find_water()
 	var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, 0.0, p.z))
-	stand_xf = xf
+	if not has_stand:
+		stand_xf = xf
 	has_stand = true
 	var root := Node3D.new()
 	root.name = "Grandstand"
-	add_child(root)
+	add_child(root, true)
 	var hue := rng.randf()
 	var stand: Array[Transform3D] = [xf]
 	var stand_c: Array[Color] = [BeachCrowd.custom(rng, hue)]
-	var big := BeachCrowd.multimesh("Stand", "grandstand", stand, stand_c)
+	var big := BeachCrowd.multimesh("Stand", BeachCrowd.stand_model(length), stand, stand_c)
 	big.visibility_range_end = 0.0
 	root.add_child(big)
 	# Gente en las gradas (parados, haciendo la ola), no todos en fila: alguno
 	# un poco corrido, lugares vacíos y, sobre todo adelante, fotógrafos.
 	var people := {}
 	var front := BeachCrowd.stand_front()
-	for spot in BeachCrowd.grandstand_spots():
+	var count := 0
+	for spot in BeachCrowd.grandstand_spots(length):
 		if rng.randf() < 0.1:
 			continue
+		count += 1
 		var first_row := spot.z > front - BeachCrowd.STAND_STEP.y
 		var photo := rng.randf() < (0.24 if first_row else 0.1)
 		var model := "photo%d" % (rng.randi() % BeachCrowd.PHOTO) if photo \
@@ -258,19 +274,20 @@ func _build_grandstand(rng: RandomNumberGenerator) -> void:
 	# Banderas arriba del techo.
 	var flags: Array[Transform3D] = []
 	var flag_c: Array[Color] = []
-	for spot in BeachCrowd.stand_flag_spots():
+	for spot in BeachCrowd.stand_flag_spots(length):
 		flags.append(xf * Transform3D(Basis(Vector3.UP, rng.randf() * TAU), spot))
 		flag_c.append(BeachCrowd.custom(rng, hue + 0.5))
 	root.add_child(BeachCrowd.multimesh("Stand_flags", "flag", flags, flag_c))
-	add_spot(Vector3(p.x, 0.0, p.z), 1.6)
+	add_spot(Vector3(p.x, 0.0, p.z), 1.6 * clampf(length / BeachCrowd.STAND_LENGTH, 0.6, 2.5))
 	# Las olas grandes se apagan antes de llegar a la tribuna (no se meten
 	# entre los pilotes ni atraviesan las gradas).
 	if _water:
 		var outline := PackedVector2Array()
-		for q in BeachCrowd.stand_outline():
+		for q in BeachCrowd.stand_outline(length):
 			var w := xf * Vector3(q.x, 0.0, q.y)
 			outline.append(Vector2(w.x, w.z))
 		_water.add_calm(outline, STAND_CALM)
+	return count
 
 
 func _add_to(lists: Dictionary, model: String, xf: Transform3D, custom: Color) -> void:
@@ -286,20 +303,29 @@ func _build_boat(rng: RandomNumberGenerator, fraction: float) -> void:
 	if found.is_empty():
 		return
 	var p: Vector3 = found[0]
+	# De costado a la pista (así se ve la gente a lo largo).
+	add_boat(Vector3(p.x, 0.0, p.z), float(found[1]) + PI * 0.5 + rng.randf_range(-0.3, 0.3), BeachCrowd.BOAT_LENGTH, rng)
+
+
+## Un bote con gente en `p`, girado `yaw` (la gente mira hacia su -X), de
+## `length` metros (más largo, más gente). Devuelve cuánta gente lleva.
+func add_boat(p: Vector3, yaw: float, length: float, rng: RandomNumberGenerator) -> int:
+	_find_water()
 	var boat := Node3D.new()
 	boat.name = "Boat%d" % _boats.size()
-	# De costado a la pista (así se ve la gente a lo largo).
-	boat.rotation.y = float(found[1]) + PI * 0.5 + rng.randf_range(-0.3, 0.3)
+	boat.rotation.y = yaw
 	boat.position = Vector3(p.x, 0.0, p.z)
 	add_child(boat)
 	var hue := rng.randf()
-	var hull: Array[Transform3D] = [Transform3D.IDENTITY]
+	var hull: Array[Transform3D] = [Transform3D(Basis.from_scale(BeachCrowd.boat_scale(length)), Vector3.ZERO)]
 	var hull_c: Array[Color] = [BeachCrowd.custom(rng, hue)]
 	var mesh := BeachCrowd.multimesh("Hull", "boat", hull, hull_c)
 	mesh.visibility_range_end = 0.0
 	boat.add_child(mesh)
 	var people := {}
-	for spot in BeachCrowd.boat_spots():
+	var count := 0
+	for spot in BeachCrowd.boat_spots(length):
+		count += 1
 		var sitting: bool = spot[1]
 		var model := "sit%d" % (rng.randi() % BeachCrowd.SITTING) if sitting \
 			else "stand%d" % (rng.randi() % BeachCrowd.STANDING)
@@ -313,6 +339,7 @@ func _build_boat(rng: RandomNumberGenerator, fraction: float) -> void:
 	boat.set_meta("phase", rng.randf() * TAU)
 	_boats.append(boat)
 	add_spot(boat.position, 0.8)
+	return count
 
 
 ## Los botes suben y bajan con el agua y se mecen un poco.

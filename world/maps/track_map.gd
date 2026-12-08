@@ -60,6 +60,10 @@ var half_width: float = 20.0
 var water: String = "mar"
 var ring_count: int = 10
 var rock_count: int = 12
+## El juego pone solo una tribuna cerca de la largada y tres barcos con gente
+## (ver CrowdDirector). Con false no: salen solo los que el mapa trae puestos a
+## mano (piezas "grandstand" y "crowd_boat").
+var auto_crowd: bool = true
 ## Piezas del mapa, tal como vienen en el archivo ({"type": ..., parámetros}).
 ## Course arma una pieza nueva de cada una en cada carrera.
 var pieces: Array[Dictionary] = []
@@ -167,6 +171,7 @@ static func from_dict(d: Dictionary, errors: PackedStringArray = PackedStringArr
 		m.water = WaterPalette.SEA
 	m.ring_count = int(d.get("ring_count", 10))
 	m.rock_count = int(d.get("rock_count", 12))
+	m.auto_crowd = bool(d.get("auto_crowd", true))
 	for node in d.get("path", []):
 		# Un punto es [x, z] (manijas automáticas) o {"p": [x, z], "in": [dx, dz], "out": [dx, dz]}.
 		if node is Array:
@@ -248,6 +253,8 @@ func to_dict() -> Dictionary:
 	}
 	if water != WaterPalette.SEA:
 		d["water"] = water
+	if not auto_crowd:
+		d["auto_crowd"] = false
 	if max_bots != DEFAULT_MAX_BOTS:
 		d["max_bots"] = max_bots
 	if path.is_empty():
