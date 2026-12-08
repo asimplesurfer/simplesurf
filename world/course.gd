@@ -118,6 +118,9 @@ func _ready() -> void:
 	markers = CourseMarkers.new()
 	markers.name = "Markers"
 	add_child(markers)
+	for piece in pieces:
+		if piece.has_method("buoy_gap"):
+			markers.skip_buoys.append(piece.buoy_gap())
 	markers.build(track, half_width, _water)
 	for piece in pieces:
 		piece.finish(self)

@@ -30,6 +30,7 @@ func run() -> void:
 	await _test_placed_rings()
 	await _test_placed_rocks()
 	await _test_placed_crowd()
+	await _test_buoys()
 	await _test_calm_zone()
 	await _test_archipelago()
 	await _test_atoll()
@@ -1891,5 +1892,42 @@ func _test_placed_crowd() -> void:
 				if absf((spots[i][0] as Vector3).z - (spots[j][0] as Vector3).z) < BeachCrowd.SPOT_GAP * 0.7:
 					close += 1
 		_check(close == 0, "en el barco largo la gente no se toca (%d pegados de %d)" % [close, spots.size()])
+	course.queue_free()
+	await process_frame
+
+
+func _test_buoys() -> void:
+	print("Boyas: sacar las automáticas y poner sueltas:")
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/classic.json"))
+	var plain := _course_for(TrackMap.from_dict(data))
+	await process_frame
+	var before := plain.markers.buoy_count
+	plain.queue_free()
+	await process_frame
+	var track := TrackMap.from_dict(data).make_track()
+	var half := float(data.get("half_width", 20.0))
+	# Sobre el borde de afuera: un círculo de 30 m agarra 2 o 3 boyas (van cada 24 m).
+	var at: Vector3 = track.position_at(1.0, half)
+	var loose: Vector3 = track.position_at(3.0, half + 30.0)
+	data["pieces"] = (data.get("pieces", []) as Array) + [
+		{"type": "no_buoy", "x": at.x, "z": at.z, "radius": 30},
+		{"type": "buoy", "x": loose.x, "z": loose.z, "color": "#ffffff"},
+	]
+	var errors := PackedStringArray()
+	var m := TrackMap.from_dict(data, errors)
+	var course := _course_for(m)
+	await process_frame
+	var mk := course.markers
+	_check(errors.is_empty(), "un mapa con boyas sacadas y sueltas se carga %s" % str(errors))
+	_check(before > 10 and mk.skipped_buoys >= 2 and mk.skipped_buoys <= 4 and mk.buoy_count == before - mk.skipped_buoys,
+		"el círculo saca solo las boyas de adentro (%d de %d)" % [mk.skipped_buoys, before])
+	var near_gap := 0
+	var near_loose := 0
+	for o in mk.buoy_points:
+		if Vector2(o.x - at.x, o.z - at.z).length() < 29.0:
+			near_gap += 1
+		if Vector2(o.x - loose.x, o.z - loose.z).length() < 0.1:
+			near_loose += 1
+	_check(near_gap == 0 and near_loose == 1, "no queda ninguna en el círculo (%d) y la suelta sale donde dice el mapa (%d)" % [near_gap, near_loose])
 	course.queue_free()
 	await process_frame

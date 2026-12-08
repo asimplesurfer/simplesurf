@@ -165,6 +165,8 @@ pieza se puede repetir todas las veces que haga falta.
 | `rock` | Roca puesta a mano: chocarla tira de la tabla (saltando se esquiva). Las del azar (`rock_count`) la esquivan | `x`, `z`; `size` (radio, de 0.5 a 8 m; 2 si no dice), `shape_seed` |
 | `grandstand` | Tribuna con público puesta a mano (gradas con techo de paja). Más larga, más gente; las olas grandes se apagan antes de llegar | `x`, `z`; `angle` (grados; la gente mira a +Z con 0), `length` (de 8 a 80 m; 22 si no dice), `shape_seed` |
 | `crowd_boat` | Barco con gente puesto a mano. Más largo, más gente | `x`, `z`; `angle` (igual que la tribuna), `length` (de 4 a 24 m; 6.4 si no dice), `shape_seed` |
+| `buoy` | Boya grande suelta, puesta a mano (una marca: no se choca) | `x`, `z`; `color` (roja si no dice) |
+| `no_buoy` | "Acá no van boyas": saca las boyas grandes automáticas de la corchera que caen adentro del círculo (la corchera no cambia) | `x`, `z`; `radius` (de 1 a 200 m; 5 si no dice) |
 | `checkpoint` | Punto de control: la vuelta cuenta solo si se pasa por todos (ver abajo) | `x`, `z` |
 | `geyser` | Géiser que explota cada tanto y lanza al que pasa | `x`, `z`; `phase`, `calm`, `warn`, `erupt` (s), `launch_speed` |
 | `rock_arch` | Arco de roca de paisaje, se pasa por debajo | `x`, `z`; `angle` (grados), `span`, `height`, `shape_seed`, `stone_color`, `moss_color` |
@@ -363,3 +365,10 @@ tres barcos con gente (ver `CrowdDirector`). Con `"auto_crowd": false` no los
 pone: salen solo las piezas `grandstand` y `crowd_boat` del mapa. En el editor,
 en el panel Mapa (Público), "Pasar la tribuna y los barcos al mapa" los deja
 como piezas para moverlos, girarlos, alargarlos o sacarlos.
+
+## Boyas
+
+Las boyas grandes de la corchera salen solas cada 24 m en los dos bordes de la
+pista y de los caminos alternativos (`CourseMarkers`). El editor las muestra
+(calculadas igual que el juego): tocando una se la saca (queda una pieza
+`no_buoy` encima) o se la cambia por una suelta (`buoy`) para moverla.

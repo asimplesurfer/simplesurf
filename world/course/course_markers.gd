@@ -12,6 +12,15 @@ const FLOAT_SPACING := 2.2
 var track: TrackSpace
 var half_width: float = 20.0
 var float_spacing: float = FLOAT_SPACING
+## Lugares donde el mapa no quiere boyas grandes de las automáticas: cada uno
+## es [centro (Vector2), radio (m)]. Lo llena Course antes de build() con las
+## piezas "no_buoy". Las boyas sueltas (pieza "buoy") salen igual.
+var skip_buoys: Array = []
+## Cuántas boyas grandes automáticas quedaron puestas y cuántas se sacaron.
+var buoy_count: int = 0
+var skipped_buoys: int = 0
+## Dónde quedó cada boya grande (las automáticas y las sueltas).
+var buoy_points: Array[Vector3] = []
 
 var _buoys: Array[Node3D] = []
 ## Cuánto puede alejarse una boya o corchera del borde real (m) antes de saltearla.
@@ -270,8 +279,29 @@ func _add_buoy_circle(lateral: float, color: Color, spacing: float, route: int =
 	_add_buoys(points, color)
 
 
-## Boyas grandes de ese color en esos puntos.
-func _add_buoys(points: Array[Vector3], color: Color) -> void:
+## Una boya grande suelta (la pone el mapa donde quiere).
+func add_buoy(p: Vector3, color: Color) -> void:
+	_add_buoys([Vector3(p.x, 0.0, p.z)] as Array[Vector3], color, true)
+
+
+## Boyas grandes de ese color en esos puntos. Las automáticas (no `loose`) no
+## salen donde el mapa las sacó (ver skip_buoys).
+func _add_buoys(all_points: Array[Vector3], color: Color, loose: bool = false) -> void:
+	var points: Array[Vector3] = []
+	for p in all_points:
+		var skip := false
+		if not loose:
+			for gap in skip_buoys:
+				skip = skip or (gap[0] as Vector2).distance_to(Vector2(p.x, p.z)) <= float(gap[1])
+		if skip:
+			skipped_buoys += 1
+		else:
+			points.append(p)
+	if not loose:
+		buoy_count += points.size()
+	if points.is_empty():
+		return
+	buoy_points.append_array(points)
 	var base_mesh := CylinderMesh.new()
 	base_mesh.top_radius = 0.35
 	base_mesh.bottom_radius = 0.6
