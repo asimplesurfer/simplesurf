@@ -249,6 +249,8 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
     <button class="tool" data-tool="checkpoint" title="Punto de control: clic sobre la pista; la vuelta cuenta solo si se pasa por todos, en orden (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v14"/><path d="M3 19h18" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="7" r="3" fill="currentColor" stroke="none"/></svg><span class="key">C</span></button>
     <button class="tool" data-tool="rock" title="Roca: clic para ponerla; después se arrastra para moverla (K). Chocarla tira de la tabla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 18l2-7 5-4 6 2 3 6-1 3z"/><path d="M11 7l1 5 5 2" stroke-linecap="round"/></svg><span class="key">K</span></button>
+    <button class="tool" data-tool="buoy" title="Boya suelta: clic para ponerla; después se arrastra para moverla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 16l1.500-9h3L15 16"/><circle cx="12" cy="5" r="1.500"/><path d="M3 18c2-1.200 4-1.200 6 0s4 1.200 6 0 4-1.200 6 0"/></svg></button>
+    <button class="tool" data-tool="no_buoy" title="Sin boyas: clic para sacar las boyas grandes de la corchera que caen en ese lugar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 16l1.500-9h3L15 16"/><path d="M3 18c2-1.200 4-1.200 6 0s4 1.200 6 0 4-1.200 6 0"/><path d="M5 4l14 12"/></svg></button>
     <button class="tool" data-tool="grandstand" title="Tribuna con público: clic para ponerla; el puntito de la punta la gira y la alarga"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9l9-4 9 4"/><path d="M5 9v10M19 9v10M5 19h14M5 15h14"/><circle cx="9" cy="12.3" r="1" fill="currentColor"/><circle cx="12.5" cy="12.3" r="1" fill="currentColor"/><circle cx="16" cy="12.3" r="1" fill="currentColor"/></svg></button>
     <button class="tool" data-tool="crowd_boat" title="Barco con gente: clic para ponerlo; el puntito de la punta lo gira y lo alarga"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M3 14h18c-1 3.5-3.5 5-9 5s-8-1.500-9-5z"/><circle cx="8.500" cy="10" r="1.500"/><circle cx="12.500" cy="9" r="1.500"/><circle cx="16.500" cy="10" r="1.500"/></svg></button>
     <button class="tool" data-tool="rock_arch" title="Arco de roca (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20V12a9 9 0 0118 0v8h-4v-8a5 5 0 00-10 0v8z"/></svg></button>
@@ -884,6 +886,7 @@ function draw() {
     else if (p.a && p.b) drawTwoGeneric(p, C, on);
     else if (!layerHidden(p.type)) drawPiece(p, C, on);
   });
+  if (!layerHidden("buoy")) drawBuoys(C);
   drawPaint(C);
   if (pendingLights) {
     const q = toScreen(pendingLights.a);
@@ -1130,6 +1133,77 @@ function moveCheckpoint(i, step) {
   sel = { kind: "piece", i: other };
   commit(); refreshPanel();
 }
+// ---------------------------------------------------------------------------
+// Boyas grandes de la corchera: el juego las pone solas cada 24 m en los dos
+// bordes de la pista y de los caminos alternativos (CourseMarkers). Acá se
+// calculan igual para verlas; una pieza "no_buoy" saca las que caen adentro
+// de su círculo, y la pieza "buoy" es una boya suelta.
+// ---------------------------------------------------------------------------
+const BUOY_YELLOW = "#ffd133", BUOY_RED = "#f24740", BUOY_GAP = 24;
+function autoBuoys() {
+  const c = computed();
+  if (c.buoys) return c.buoys;
+  const out = (c.buoys = []);
+  const { line, branches } = c, hw = map.half_width;
+  if (line.length < 3 || line.open) return out;
+  if (isShuttle(map)) {
+    // Ida y vuelta: un óvalo alrededor del carril (CourseMarkers.shuttle_outline).
+    if (!line.shuttle) return out;
+    const [front, back] = line.shuttle, d = sub(front, back), straight = len(d) || 1, axis = mul(d, 1 / straight), left = [axis[1], -axis[0]];
+    const total = 2 * straight + 2 * Math.PI * hw, count = Math.max(Math.round(total / BUOY_GAP), 8);
+    for (let i = 0; i < count; i++) {
+      const s = (total * i) / count; let p, side = -1;
+      if (s < straight) p = add(add(back, mul(axis, s)), mul(left, -hw));
+      else if (s < straight + Math.PI * hw) { const a = (s - straight) / hw; p = add(front, mul(add(mul(left, -Math.cos(a)), mul(axis, Math.sin(a))), hw)); side = a < Math.PI / 2 ? -1 : 1; }
+      else if (s < 2 * straight + Math.PI * hw) { p = add(add(front, mul(axis, -(s - straight - Math.PI * hw))), mul(left, hw)); side = 1; }
+      else { const a = (s - 2 * straight - Math.PI * hw) / hw; p = add(back, mul(add(mul(left, Math.cos(a)), mul(axis, -Math.sin(a))), hw)); side = a < Math.PI / 2 ? 1 : -1; }
+      out.push({ p, color: side < 0 ? BUOY_YELLOW : BUOY_RED });
+    }
+    return out;
+  }
+  const routes = [[line, true, lineLength(line)]].concat(branches.filter((b) => b.length > 1).map((b) => [b, false, openLength(b)]));
+  // Las que caen adentro de la pista (curvas muy cerradas, o donde un camino se abre) no salen.
+  const inside = (q) => routes.some(([l, closed]) => distToLine(q, l, closed) < hw - 1);
+  for (const [l, closed, total] of routes) for (const [lat, color] of [[-hw, BUOY_YELLOW], [hw, BUOY_RED]]) {
+    const count = Math.floor(closed ? (total + lat * 2 * Math.PI) / BUOY_GAP : total / BUOY_GAP);
+    const at = (i) => (closed ? (total * (((i % count) + count) % count)) / count : (total * Math.max(0, Math.min(count - 1, i))) / Math.max(count - 1, 1));
+    for (let i = 0; i < count; i++) {
+      const q = pointAlong(l, closed, at(i), lat);
+      if (inside(q)) continue;
+      // Si lo más cerca es otro tramo y queda de su otro lado, tampoco (CourseMarkers._on_edge).
+      const n = nearestOnTrack(q);
+      if (n && ((q[0] - n.q[0]) * n.dir[1] - (q[1] - n.q[1]) * n.dir[0]) * lat < 0) continue;
+      // Donde el borde se pliega (curva más cerrada que el ancho) tampoco.
+      const e0 = pointAlong(l, closed, at(i - 1), lat), e1 = pointAlong(l, closed, at(i + 1), lat), c0 = pointAlong(l, closed, at(i - 1), 0), c1 = pointAlong(l, closed, at(i + 1), 0);
+      if ((e1[0] - e0[0]) * (c1[0] - c0[0]) + (e1[1] - e0[1]) * (c1[1] - c0[1]) <= 0) continue;
+      out.push({ p: q, color });
+    }
+  }
+  return out;
+}
+const buoyGaps = () => map.pieces.filter((p) => p.type === "no_buoy");
+const buoyRemoved = (q, gaps) => gaps.some((g) => dist([g.x, g.z], q) <= (g.radius ?? 5));
+// Las automáticas que de verdad van a salir en el juego.
+function shownBuoys() { const gaps = buoyGaps(); return autoBuoys().filter((b) => !buoyRemoved(b.p, gaps)); }
+function drawBuoy(s, color, on, C) {
+  const r = Math.max(3.2, 0.9 * cam.zoom);
+  ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1.2; ctx.stroke();
+  if (on) ring(s, r + 3, C.sel, false);
+}
+function drawBuoys(C) {
+  for (const b of shownBuoys()) drawBuoy(toScreen(b.p), b.color, sel?.kind === "buoy" && dist(sel.p, b.p) < 0.01, C);
+}
+// Saca una boya automática (con un círculo "sin boyas" justo encima). Con
+// `loose`, además deja una suelta en el mismo lugar, para moverla.
+function removeBuoy(b, loose) {
+  map.pieces.push({ type: "no_buoy", x: round(b.p[0]), z: round(b.p[1]), radius: 3 });
+  sel = { kind: "map" };
+  if (loose) { map.pieces.push({ type: "buoy", x: round(b.p[0]), z: round(b.p[1]), color: b.color }); sel = { kind: "piece", i: map.pieces.length - 1, node: -1 }; }
+  commit(); refreshPanel();
+  toast(loose ? "Ahora es una boya suelta: arrastrala a donde quieras." : "Boya sacada. Para que vuelva, borrá el círculo punteado que quedó en su lugar.");
+}
+
 // Tribunas y barcos con gente: largo de siempre, cuánto se pueden alargar y
 // (la tribuna) hasta dónde apaga las olas. Igual que en el juego (BeachCrowd).
 const CROWD = {
@@ -1177,6 +1251,13 @@ function drawPiece(p, C, on) {
     ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, Math.PI * 2); ctx.fillStyle = "#5b5f68"; ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 1.5; ctx.stroke();
     if (on) ring(s, r, C.sel, false);
+  } else if (p.type === "buoy") {
+    drawBuoy(s, p.color || BUOY_RED, on, C);
+  } else if (p.type === "no_buoy") {
+    const r = Math.max(5, (p.radius ?? 5) * cam.zoom);
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(s[0] - 3, s[1] - 3); ctx.lineTo(s[0] + 3, s[1] + 3); ctx.moveTo(s[0] + 3, s[1] - 3); ctx.lineTo(s[0] - 3, s[1] + 3); ctx.stroke();
   } else if (CROWD[p.type]) {
     // Tribuna o barco con gente: a escala, con el largo que tiene. La raya
     // clara marca para dónde mira la gente.
@@ -2623,6 +2704,11 @@ function hitTest(s) {
     if (!shapes[i] || !isClosed(map.pieces[i])) continue;
     if (PIECES[map.pieces[i].type]?.zone ? distToLine(w, shapes[i]) < 10 / cam.zoom : pointInPoly(w, shapes[i])) return { kind: "piece", i };
   }
+  // Una boya de la corchera (para sacarla o cambiarla por una suelta).
+  if (tool === "select" && !layerHidden("buoy")) {
+    const b = shownBuoys().find((q) => dist(q.p, w) < Math.max(1.5, 7 / cam.zoom));
+    if (b) return { kind: "buoy", p: b.p, color: b.color };
+  }
   const { branches } = computed();
   for (let i = branches.length - 1; i >= 0; i--) if (branches[i].length > 1 && distToLine(w, branches[i], false) < map.half_width) {
     // En la parte que comparte con la pista (donde se abre) gana la pista.
@@ -2703,6 +2789,7 @@ function onDown(e) {
   const hit = hitTest(s);
   if (!hit) { sel = { kind: "map" }; refreshPanel(); draw(); drag = { kind: "pan", s, cam: { ...cam } }; return; }
   if (hit.kind === "path" && hit.node === undefined) { sel = { kind: "path", node: -1 }; refreshPanel(); draw(); drag = { kind: "pan", s, cam: { ...cam } }; return; }
+  if (hit.kind === "buoy") { sel = hit; refreshPanel(); draw(); drag = { kind: "pan", s, cam: { ...cam } }; return; }
   if (hit.kind === "start") { sel = { kind: "start" }; refreshPanel(); draw(); drag = { kind: "start", part: hit.part, start: w, orig: { ...map.start }, moved: false }; return; }
   if (hit.kind === "all") {
     const b = mapBounds();
@@ -3031,9 +3118,9 @@ function setHint() {
 // de control) se puede esconder para que no tape el mapa mientras se edita
 // otra cosa. Lo escondido no se dibuja ni se puede tocar; en el juego sale igual.
 // ---------------------------------------------------------------------------
-const LAYERS = [["nitro_ring", "Aros"], ["rock", "Rocas"], ["checkpoint", "Controles"], ["light_string", "Guirnaldas"], ["grandstand", "Tribunas"], ["crowd_boat", "Barcos"]].filter((l) => PIECES[l[0]]);
+const LAYERS = [["nitro_ring", "Aros"], ["rock", "Rocas"], ["checkpoint", "Controles"], ["light_string", "Guirnaldas"], ["buoy", "Boyas"], ["grandstand", "Tribunas"], ["crowd_boat", "Barcos"]].filter((l) => PIECES[l[0]]);
 const hiddenLayers = new Set((() => { try { return JSON.parse(localStorage.getItem("simplesurf-editor-hidden") || "[]"); } catch { return []; } })());
-function layerHidden(type) { return hiddenLayers.has(type); }
+function layerHidden(type) { return hiddenLayers.has(type === "no_buoy" ? "buoy" : type); }
 function setLayer(type, show) {
   if (show) hiddenLayers.delete(type); else hiddenLayers.add(type);
   try { localStorage.setItem("simplesurf-editor-hidden", JSON.stringify([...hiddenLayers])); } catch {}
@@ -3084,7 +3171,7 @@ function cancelDrawing() {
 const TOOL_GROUPS = [
   ["", [["select", "Elegir"], ["pan", "Mover vista"]]],
   ["Pista", [["paint", "Pintar"], ["track", "Puntos"], ["branch", "Camino alt."], ["start", "Meta"], ["checkpoint", "Control"]]],
-  ["En la pista", [["nitro_ring", "Aro"], ["rock", "Roca"], ["geyser", "Géiser"], ["waterfall", "Cascada"], ["calm_zone", "Sin olas"]]],
+  ["En la pista", [["nitro_ring", "Aro"], ["rock", "Roca"], ["geyser", "Géiser"], ["waterfall", "Cascada"], ["calm_zone", "Sin olas"], ["buoy", "Boya"], ["no_buoy", "Sin boyas"]]],
   ["Islas", [["tropical_island", "Isla"], ["island", "Isla redonda"], ["island_split", "Dividir"], ["light_string", "Luces"]]],
   ["Selva", [["jungle_bank", "Orilla"], ["border", "Borde"], ["jungle_canopy", "Techo"]]],
   ["Público", [["grandstand", "Tribuna"], ["crowd_boat", "Barco con gente"]]],
@@ -3330,7 +3417,8 @@ function deleteSelection() {
       nodesOf(p).splice(sel.node, 1); sel.node = -1;
     }
     else { map.pieces.splice(sel.i, 1); sel = { kind: "map" }; }
-  } else return;
+  } else if (sel.kind === "buoy") { removeBuoy(sel); return; }
+  else return;
   commit(); refreshPanel();
 }
 window.addEventListener("keydown", (e) => {
@@ -3452,6 +3540,13 @@ function refreshPanel() {
   if (tool === "paint") { paintPanel(box, title); refreshReview(); updateButtons(); return; }
   if (tool === "border") { borderPanel(box, title); refreshReview(); updateButtons(); return; }
   if (tool === "checkpoint" && s.kind !== "piece") { checkpointPanel(box, title); refreshReview(); updateButtons(); return; }
+  if (s.kind === "buoy") {
+    title.textContent = "Boya de la corchera";
+    box.append(note("El juego la pone sola (hay una cada 24 m en cada borde). Si acá no tiene sentido, sacala; si la querés en otro lado, cambiala por una suelta y arrastrala."));
+    box.append(btn("Sacar esta boya (Supr)", () => removeBuoy(s), true));
+    box.append(btn("Cambiarla por una suelta, para moverla", () => removeBuoy(s, true)));
+    refreshReview(); updateButtons(); return;
+  }
   if (s.kind === "map" || (s.kind === "path" && !map.path.length)) {
     title.textContent = "Mapa";
     let g = box;
@@ -3493,6 +3588,12 @@ function refreshPanel() {
           : "No hay tribuna ni barcos con gente. Ponelos con las herramientas Tribuna y Barco con gente."));
         g.append(btn("Que el juego ponga los suyos", () => { map.auto_crowd = true; commit(); refreshPanel(); }));
       }
+    }
+    if (PIECES.buoy && PIECES.no_buoy) {
+      const shown = shownBuoys().length, gone = autoBuoys().length - shown, looseN = map.pieces.filter((p) => p.type === "buoy").length;
+      g = group(box, "Boyas", [shown + " de la corchera", gone ? gone + " sacadas" : "", looseN ? looseN + (looseN === 1 ? " suelta" : " sueltas") : ""].filter(Boolean).join(", "));
+      g.append(note("Las boyas grandes salen solas cada 24 m en los bordes de la pista y de los caminos: son los puntos rojos y amarillos del mapa. Tocá una para sacarla o cambiarla por una suelta. Con la herramienta Boya ponés sueltas, y con Sin boyas sacás todas las de una zona."));
+      if (gone) g.append(btn(`Que vuelvan las ${gone} sacadas`, () => { map.pieces = map.pieces.filter((p) => p.type !== "no_buoy"); sel = { kind: "map" }; commit(); refreshPanel(); }));
     }
     g = group(box, "Puntos de control", cps ? String(cps) : "ninguno");
     g.append(note(cps
@@ -3608,6 +3709,11 @@ function refreshPanel() {
       if (auto !== null) box.append(note(auto ? "Automático: tiene público porque está cerca de la pista." : "Automático: sin público porque está lejos de la pista."));
       else if (def.auto?.[k]) box.append(btn("Volver a automático (según la distancia a la pista)", () => { delete p[k]; commit(); refreshPanel(); }));
     }
+    if (p.type === "no_buoy") {
+      const n = autoBuoys().filter((b) => dist([p.x, p.z], b.p) <= (p.radius ?? 5)).length;
+      box.append(note(`${n === 1 ? "Saca 1 boya grande" : "Saca " + n + " boyas grandes"} de la corchera (las que caen adentro del círculo). Agrandalo para sacar más; borralo para que vuelvan. La corchera no cambia.`));
+    }
+    if (p.type === "buoy") box.append(note("Una boya suelta: sale siempre acá. Es una marca, no se choca."));
     if (CROWD[p.type]) {
       const c = CROWD[p.type];
       p.length = Math.max(c.min, Math.min(c.max, p.length ?? c.len));
