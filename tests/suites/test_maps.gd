@@ -29,6 +29,7 @@ func run() -> void:
 	await _test_ring_designs_fit()
 	await _test_placed_rings()
 	await _test_placed_rocks()
+	await _test_placed_crowd()
 	await _test_calm_zone()
 	await _test_archipelago()
 	await _test_atoll()
@@ -1829,3 +1830,66 @@ func _test_placed_rocks() -> void:
 	errors = PackedStringArray()
 	MapPiece.create({"type": "rock", "x": 0.0, "z": 0.0, "size": 40.0}, errors)
 	_check(not errors.is_empty(), "una roca de un tamaño imposible es un error del mapa")
+
+
+func _test_placed_crowd() -> void:
+	print("Tribuna y barcos puestos a mano:")
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/classic.json"))
+	var track := TrackMap.from_dict(data).make_track()
+	var half := float(data.get("half_width", 20.0))
+	var a: Vector3 = track.position_at(1.0, half + 14.0)
+	var b: Vector3 = track.position_at(2.5, half + 14.0)
+	var c: Vector3 = track.position_at(4.0, half + 16.0)
+	var d: Vector3 = track.position_at(5.0, half + 16.0)
+	data["auto_crowd"] = false
+	data["pieces"] = (data.get("pieces", []) as Array) + [
+		{"type": "grandstand", "x": a.x, "z": a.z, "angle": 30},
+		{"type": "grandstand", "x": b.x, "z": b.z, "angle": 200, "length": 44},
+		{"type": "crowd_boat", "x": c.x, "z": c.z, "angle": 90},
+		{"type": "crowd_boat", "x": d.x, "z": d.z, "length": 14},
+	]
+	var errors := PackedStringArray()
+	var m := TrackMap.from_dict(data, errors)
+	_check(errors.is_empty() and not m.auto_crowd and m.to_dict().get("auto_crowd") == false,
+		"un mapa con tribunas y barcos puestos a mano se carga %s" % str(errors))
+	var course := _course_for(m)
+	await process_frame
+	var director := course.get_node_or_null("CrowdDirector") as CrowdDirector
+	var stands: Array[GrandstandPiece] = []
+	var boats: Array[CrowdBoatPiece] = []
+	for piece in course.pieces:
+		if piece is GrandstandPiece:
+			stands.append(piece)
+		elif piece is CrowdBoatPiece:
+			boats.append(piece)
+	var stand_nodes := 0
+	var boat_nodes := 0
+	if director:
+		for child in director.get_children():
+			if String(child.name).begins_with("Grandstand"):
+				stand_nodes += 1
+			elif String(child.name).begins_with("Boat"):
+				boat_nodes += 1
+	_check(director != null and stand_nodes == 2 and boat_nodes == 2,
+		"sin los automáticos, salen solo los puestos a mano (%d tribunas, %d barcos)" % [stand_nodes, boat_nodes])
+	if director and stands.size() == 2 and boats.size() == 2:
+		_check(director.has_stand and director.stand_xf.origin.distance_to(Vector3(a.x, 0.0, a.z)) < 0.01
+			and absf(angle_difference(director.stand_xf.basis.get_euler().y, deg_to_rad(30.0))) < 0.01,
+			"la tribuna sale donde dice el mapa, girada")
+		_check(stands[0]._people > 20 and stands[1]._people > stands[0]._people * 1.7,
+			"una tribuna el doble de larga lleva más gente (%d y %d)" % [stands[0]._people, stands[1]._people])
+		_check(boats[0]._people == 3 and boats[1]._people > boats[0]._people,
+			"un barco más largo lleva más gente (%d y %d)" % [boats[0]._people, boats[1]._people])
+		var long_mesh := BeachCrowd.models()[BeachCrowd.stand_model(44.0)] as Mesh
+		_check(long_mesh.get_aabb().size.x > 44.0 and long_mesh.get_aabb().size.x < 48.0,
+			"la tribuna larga mide lo que dice (%.1f m)" % long_mesh.get_aabb().size.x)
+		# En el bote largo nadie se toca.
+		var spots := BeachCrowd.boat_spots(14.0)
+		var close := 0
+		for i in spots.size():
+			for j in range(i + 1, spots.size()):
+				if absf((spots[i][0] as Vector3).z - (spots[j][0] as Vector3).z) < BeachCrowd.SPOT_GAP * 0.7:
+					close += 1
+		_check(close == 0, "en el barco largo la gente no se toca (%d pegados de %d)" % [close, spots.size()])
+	course.queue_free()
+	await process_frame

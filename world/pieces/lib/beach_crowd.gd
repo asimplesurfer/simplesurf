@@ -207,9 +207,32 @@ static func stand_roof_top(z: float) -> float:
 
 
 ## Dónde van las columnas que van del agua al techo (x).
-static func stand_columns() -> Array[float]:
-	var h := STAND_LENGTH * 0.5 - 0.2
-	return [-h, -STAND_LENGTH / 6.0, STAND_LENGTH / 6.0, h]
+static func stand_columns(length: float = STAND_LENGTH) -> Array[float]:
+	var h := length * 0.5 - 0.2
+	if is_equal_approx(length, STAND_LENGTH):
+		return [-h, -STAND_LENGTH / 6.0, STAND_LENGTH / 6.0, h]
+	# Más larga o más corta: una columna cada 7 m, más o menos.
+	var gaps := maxi(roundi(length / (STAND_LENGTH / 3.0)), 1)
+	var out: Array[float] = []
+	for k in gaps + 1:
+		out.append(lerpf(-h, h, float(k) / gaps))
+	return out
+
+
+## Cuánto puede medir una tribuna (m).
+const STAND_MIN := 8.0
+const STAND_MAX := 80.0
+
+
+## El modelo de una tribuna de ese largo (se arma la primera vez que se pide).
+static func stand_model(length: float = STAND_LENGTH) -> String:
+	models()
+	if is_equal_approx(length, STAND_LENGTH):
+		return "grandstand"
+	var key := "grandstand_%d" % roundi(length * 10.0)
+	if not _models.has(key):
+		_models[key] = _grandstand(length)
+	return key
 
 
 ## Lugar mínimo entre dos personas paradas (m, de centro a centro): con las
@@ -220,15 +243,15 @@ const SPOT_GAP := 1.4
 ## Dónde va parada la gente en la tribuna (en su espacio: +Z mira a la pista).
 ## Cada grada, una fila; sin pegarse a las columnas (la gente del borde
 ## chocaría las manos con ellas).
-static func grandstand_spots() -> Array[Vector3]:
+static func grandstand_spots(length: float = STAND_LENGTH) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	var front := stand_front()
-	var cols := stand_columns()
+	var cols := stand_columns(length)
 	for tier in STAND_TIERS:
 		var y := STAND_FLOOR + tier * STAND_STEP.x
 		var z := front - (tier + 0.5) * STAND_STEP.y
-		var x := -STAND_LENGTH * 0.5 + 0.9 + (SPOT_GAP * 0.5 if tier % 2 else 0.0)
-		while x < STAND_LENGTH * 0.5 - 0.8:
+		var x := -length * 0.5 + 0.9 + (SPOT_GAP * 0.5 if tier % 2 else 0.0)
+		while x < length * 0.5 - 0.8:
 			var free := true
 			if tier == 0 or tier == STAND_TIERS - 1:
 				for c in cols:
@@ -240,18 +263,21 @@ static func grandstand_spots() -> Array[Vector3]:
 
 
 ## Dónde van las banderas arriba del techo (la base del palo sobre la paja).
-static func stand_flag_spots() -> Array[Vector3]:
+static func stand_flag_spots(length: float = STAND_LENGTH) -> Array[Vector3]:
 	var z := -stand_front() - 0.4
 	var out: Array[Vector3] = []
-	for x in [-STAND_LENGTH * 0.5 + 1.0, 0.0, STAND_LENGTH * 0.5 - 1.0]:
+	# Una en cada punta y, entre ellas, una cada 10 m más o menos.
+	var gaps := maxi(roundi(length / (STAND_LENGTH * 0.5)), 1)
+	for k in gaps + 1:
+		var x := lerpf(-length * 0.5 + 1.0, length * 0.5 - 1.0, float(k) / gaps)
 		out.append(Vector3(x, stand_roof_top(z) - 0.06, z))
 	return out
 
 
 ## La tribuna vista desde arriba (en su espacio), para que las olas grandes se
 ## apaguen antes de llegar.
-static func stand_outline() -> PackedVector2Array:
-	var hx := STAND_LENGTH * 0.5 + 0.5
+static func stand_outline(length: float = STAND_LENGTH) -> PackedVector2Array:
+	var hx := length * 0.5 + 0.5
 	var front := stand_front()
 	return PackedVector2Array([Vector2(-hx, -front - 0.6), Vector2(hx, -front - 0.6), Vector2(hx, front + 0.6),
 		Vector2(-hx, front + 0.6)])
@@ -275,12 +301,38 @@ const BOAT_SEAT_Y := 0.72
 ## La gente del bote (en su espacio: la pista queda a -X): [lugar, sentado].
 ## Los sentados van en los dos primeros bancos y uno parado entre ellos, sin
 ## tocarse (ver SPOT_GAP).
-static func boat_spots() -> Array:
-	return [
-		[Vector3(0.15, BOAT_DECK, 1.9), true],
-		[Vector3(0.25, BOAT_DECK, 0.5), false],
-		[Vector3(0.15, BOAT_DECK, -0.9), true],
+## En un bote más largo (`length`) los bancos quedan más separados y entra más
+## gente parada entre ellos.
+static func boat_spots(length: float = BOAT_LENGTH) -> Array:
+	var k := length / BOAT_LENGTH
+	var out := [
+		[Vector3(0.15, BOAT_DECK, 1.9 * k), true],
+		[Vector3(0.25, BOAT_DECK, 0.5 * k), false],
+		[Vector3(0.15, BOAT_DECK, -0.9 * k), true],
 	]
+	if k <= 1.05:
+		return out
+	# Entre los que ya están, y hacia la punta de atrás hasta el banco de los remos.
+	var zs: Array[float] = [1.9 * k, 0.5 * k, -0.9 * k, -2.3 * k + SPOT_GAP * 0.5]
+	for i in zs.size() - 1:
+		var room := zs[i] - zs[i + 1]
+		var extra := int(floor(room / SPOT_GAP)) - (1 if i < zs.size() - 2 else 0)
+		for j in extra:
+			var z := zs[i] - room * float(j + 1) / (extra + 1)
+			out.append([Vector3(0.2 if j % 2 == 0 else 0.1, BOAT_DECK, z), false])
+	return out
+
+
+## Cuánto puede medir un bote con gente (m) y cuánto se ensancha al alargarlo
+## (menos que a lo largo: un bote el doble de largo no es el doble de ancho).
+const BOAT_MIN := 4.0
+const BOAT_MAX := 24.0
+
+
+static func boat_scale(length: float = BOAT_LENGTH) -> Vector3:
+	var k := length / BOAT_LENGTH
+	var wide := pow(k, 0.35)
+	return Vector3(wide, pow(k, 0.2), k)
 
 
 ## Datos de una instancia: color propio, piel, fase y ganas (ver
@@ -699,14 +751,15 @@ static func _tent() -> ArrayMesh:
 ## un agua (cae hacia la pista) sobre cabios, con flecos en el borde y
 ## banderines colgando de la viga de adelante. Todo apoya en algo: nada flota
 ## ni se pasa del techo. Se arma en metros (sin escala).
-static func _grandstand() -> ArrayMesh:
+static func _grandstand(length: float = STAND_LENGTH) -> ArrayMesh:
 	var st := _begin()
 	_k = 1.0
-	var length := STAND_LENGTH
 	var half := length * 0.5
 	var front := stand_front()
 	var deck := STAND_FLOOR - 0.25
-	var cols := stand_columns()
+	var cols := stand_columns(length)
+	# Con otro largo, lo que se repite (pilotes, cabios) mantiene su separación.
+	var scale_n := length / STAND_LENGTH
 	var col_z := [front - 0.12, -front + 0.12]
 	# Columnas: del agua hasta abajo de las vigas del techo, con amarras.
 	for x in cols:
@@ -717,8 +770,9 @@ static func _grandstand() -> ArrayMesh:
 				_cylinder(st, 0.165, 0.165, 0.09, Vector3(x, y, z), FIXED, WOOD_DARK)
 	# Pilotes debajo de las gradas (donde no hay columna) y lo que los une.
 	var piles: Array[float] = []
-	for k in 7:
-		piles.append(lerpf(-half + 0.2, half - 0.2, k / 6.0))
+	var pile_gaps := maxi(roundi(6.0 * scale_n), 1)
+	for k in pile_gaps + 1:
+		piles.append(lerpf(-half + 0.2, half - 0.2, float(k) / pile_gaps))
 	for x in piles:
 		for z in [front - 0.12, 0.0, -front + 0.12]:
 			var column := false
@@ -773,7 +827,7 @@ static func _grandstand() -> ArrayMesh:
 		_plank(st, Vector3(-half - 0.3, y, z), Vector3(half + 0.3, y, z), STAND_BEAM, STAND_BEAM, WOOD_DARK)
 	var z_back := -front - STAND_EAVE_BACK
 	var z_front := front + STAND_EAVE_FRONT
-	var rafters := 12
+	var rafters := maxi(roundi(12.0 * scale_n), 2)
 	for k in rafters + 1:
 		var rx := lerpf(-half - 0.2, half + 0.2, float(k) / rafters)
 		var r0 := Vector3(rx, stand_roof_y(z_back) + STAND_RAFTER * 0.5, z_back)
