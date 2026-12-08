@@ -9,8 +9,12 @@
   el editor, sin tocar editor.src.html. Hace falta `godot` en el PATH (o en la
   variable GODOT).
 
-El editor se publica como artefacto en Claude (lo hace Claude con el editor.html
-que sale de acá, después de cada cambio en mapas o piezas).
+El mismo editor.html va a dos lugares:
+- como artefacto en Claude (lo publica Claude, después de cada cambio en mapas
+  o piezas);
+- adentro del juego: al publicar, el CI lo arma y lo deja al lado del juego
+  (editor.html). El menú lo abre encima del juego y ahí se puede probar el
+  mapa al toque (ver core/editor/map_editor.gd).
 """
 import json
 import os
@@ -43,5 +47,15 @@ for mark in ("/*MAPS*/", "/*PIECES*/"):
         sys.exit(f"editor.src.html tiene que tener {mark} una vez")
 out = src.replace("/*MAPS*/", json.dumps(maps, ensure_ascii=False, separators=(",", ":")))
 out = out.replace("/*PIECES*/", json.dumps(pieces, ensure_ascii=False, separators=(",", ":")))
-(here / "editor.html").write_text(out)
+# Una página entera (no solo el contenido), igual en los dos lugares: con el
+# mismo arranque que tiene el artefacto publicado (modo estándar, sin márgenes).
+head = (
+    '<!doctype html><html lang="es"><head><meta charset="utf-8">'
+    '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+    "<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);"
+    "padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}"
+    "body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}"
+    "img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>\n"
+)
+(here / "editor.html").write_text(head + out + "</body></html>\n")
 print(f"editor.html armado con {len(maps)} mapas y {len(pieces)} piezas")

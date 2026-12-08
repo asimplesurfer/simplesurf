@@ -54,6 +54,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	_check(not Hud.show_fps, "P lo vuelve a ocultar")
+	await _test_water_looks(hud0)
 
 	_test_pad_layouts()
 	await _test_race_start()
@@ -79,6 +80,67 @@ func run() -> void:
 	# Al llegar desfila sin controles: lo que usa al jugador va antes.
 	await _test_laps()
 	await _test_split_screen()
+
+
+## Las versiones del agua (prueba): N pasa a la siguiente, se ve cuál es y,
+## después de la última, vuelve a la primera.
+func _test_water_looks(hud0: Hud) -> void:
+	print("Versiones del agua (tecla N):")
+	var names := {}
+	for i in WaterLooks.count():
+		names[WaterLooks.name_of(i)] = true
+	_check(names.size() == WaterLooks.count() and WaterLooks.count() >= 2, "cada versión tiene su nombre (%d)" % WaterLooks.count())
+	var mat := _water.shader_material()
+	var start := GameSettings.water_look
+	_check(
+		start == WaterLooks.DEFAULT and WaterLooks.name_of(start) == "Laguna caribe" and float(mat.get_shader_parameter("look_new")) == 1.0,
+		"se arranca con la oficial, \"Laguna caribe\" (%s)" % WaterLooks.name_of(start)
+	)
+	# La elegida se guarda por nombre: sacar o reordenar versiones no la cambia.
+	var by_name := true
+	for i in WaterLooks.count():
+		by_name = by_name and WaterLooks.index_of(WaterLooks.name_of(i)) == i
+	_check(by_name and WaterLooks.index_of("una que ya no está") == WaterLooks.DEFAULT, "la elegida se busca por nombre; si ya no está, sale la oficial")
+	var nkey := InputEventKey.new()
+	nkey.physical_keycode = KEY_N
+	nkey.pressed = true
+	var followed := true
+	var labelled := true
+	var clear_ok := true
+	var old_seen := false
+	for step in WaterLooks.count():
+		Input.parse_input_event(nkey)
+		await process_frame
+		await process_frame
+		var now := (start + step + 1) % WaterLooks.count()
+		followed = followed and GameSettings.water_look == now
+		labelled = labelled and hud0._center_label.text == WaterLooks.label(now)
+		var clear := mat.shader == WaterLooks.SHADER_CLEAR
+		clear_ok = clear_ok and clear == WaterLooks.is_clear(now) and (clear or mat.shader == WaterLooks.SHADER)
+		clear_ok = clear_ok and float(mat.get_shader_parameter("look_clear")) == (1.0 if clear else 0.0)
+		if float(mat.get_shader_parameter("look_new")) == 0.0:
+			old_seen = true
+	_check(followed, "N pasa a la versión siguiente del agua")
+	_check(labelled, "y arriba dice cuál es (\"%s\")" % WaterLooks.label(start))
+	_check(clear_ok, "las que dejan ver la arena usan el shader con transparencia, y las demás no")
+	_check(old_seen, "una de las versiones es el agua de antes")
+	_check(GameSettings.water_look == start, "después de la última vuelve a la primera")
+	# De noche, la luna se refleja en el agua nueva (y de día y con tormenta no).
+	_check(
+		float(WaterPalette.values(WaterPalette.NIGHT).moon_glint) == 1.0 and float(WaterPalette.values(WaterPalette.DAY).moon_glint) == 0.0
+		and float(WaterPalette.values(WaterPalette.SUNSET).moon_glint) == 0.0 and float(WaterPalette.values(WaterPalette.STORM).moon_glint) == 0.0,
+		"de noche la luna se refleja en el agua (de día, al atardecer y con tormenta no)"
+	)
+	# De día el agua nueva se pasaba de clara vista desde arriba: el ajuste es
+	# solo de pleno día (el atardecer, la noche y la tormenta quedan como estaban).
+	_check(
+		float(WaterPalette.values(WaterPalette.DAY).daylight) == 1.0 and float(mat.get_shader_parameter("daylight")) == 1.0
+		and float(WaterPalette.values(WaterPalette.SUNSET).daylight) == 0.0 and float(WaterPalette.values(WaterPalette.NIGHT).daylight) == 0.0
+		and float(WaterPalette.values(WaterPalette.STORM).daylight) == 0.0,
+		"el ajuste del agua de pleno día no toca el atardecer, la noche ni la tormenta"
+	)
+	# Los colores del clima siguen puestos al cambiar de shader.
+	_check(mat.get_shader_parameter("deep_color") != null and mat.get_shader_parameter("land_mask") != null, "al cambiar de versión no se pierden los colores ni las orillas")
 
 
 func _test_pad_layouts() -> void:

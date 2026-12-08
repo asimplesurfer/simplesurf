@@ -18,8 +18,11 @@ func run() -> void:
 	_test_rules()
 	await _test_match()
 	await _test_exotic()
+	await _test_combos()
+	await _test_overtime()
 	await _test_launches()
 	await _test_waves_and_lip()
+	await _test_lip_near_island()
 	await _test_tube()
 	await _test_tube_grace()
 	await _test_record()
@@ -50,6 +53,53 @@ func _test_rules() -> void:
 	_check(TrickAttack.format_score(12400) == "12.400" and TrickAttack.format_score(950) == "950", "puntos con separador de miles")
 	_check(TrickAttack.format_clock(120.0) == "2:00" and TrickAttack.format_clock(65.3) == "1:06" and TrickAttack.format_clock(0.0) == "0:00",
 		"el reloj en minutos y segundos")
+	# El bonus de un truco exótico depende de cómo fue: lo juntado y lo que duró.
+	var lip_rate := ExoticTrick.points_per_sec(ExoticTrick.Kind.LIP)
+	var b3 := ExoticTrick.bonus_for(ExoticTrick.Kind.LIP, lip_rate * 3.0, 3.0)
+	var b12 := ExoticTrick.bonus_for(ExoticTrick.Kind.LIP, lip_rate * 12.0, 12.0)
+	_check(b3 > 0 and b12 > b3 * 6, "completar un borde de 12 s da mucho más bonus que uno de 3 s (%d contra %d)" % [b12, b3])
+	_check(ExoticTrick.bonus_for(ExoticTrick.Kind.TUBE, 0.0, 0.0) == 0, "sin juntar nada, no hay bonus")
+	_check(ExoticTrick.bonus_for(ExoticTrick.Kind.LIP, 1000.0, 6.0, 0.5) < ExoticTrick.bonus_for(ExoticTrick.Kind.LIP, 1000.0, 6.0),
+		"salir antes (saltando del borde) da menos bonus que llegar al final")
+	# Combos: cada truco encadenado sube el multiplicador; variar suma más.
+	var c := TrickCombo.new()
+	_check(not c.active() and c.mult == 1.0, "sin trucos no hay combo")
+	c.add(TrickCombo.AIR)
+	_check(c.active() and not c.chained() and c.mult == 1.0, "el primer truco todavía no multiplica")
+	c.add(&"lip")
+	_check(c.chained() and c.mult == 2.0, "otro truco distinto atrás: ×2")
+	c.add(TrickCombo.AIR)
+	_check(c.mult == 3.0, "y otro distinto: ×3")
+	c.add(TrickCombo.AIR)
+	_check(c.mult == 3.5, "repetir el mismo suma menos (×3,5)")
+	_check(TrickCombo.mult_text(3.0) == "×3" and TrickCombo.mult_text(3.5) == "×3,5", "el multiplicador se muestra ×3 o ×3,5")
+	_check(c.chain_text() == "Aire + Borde + Aire + Aire", "la cadena se muestra con los nombres (%s)" % c.chain_text())
+	for k in 40:
+		c.add(&"lip" if k % 2 == 0 else TrickCombo.AIR)
+	_check(c.mult == TrickCombo.MAX_MULT, "el multiplicador tiene tope (×%d)" % int(TrickCombo.MAX_MULT))
+	# COMBO MAXIMO: trucos en el aire y todos los exóticos de siempre,
+	# completados (los que haya: se agregan en ExoticTrick.CORE).
+	var need := ExoticTrick.core_links()
+	_check(need.size() == ExoticTrick.CORE.size() and need.has(&"lip") and need.has(&"tube"), "el COMBO MAXIMO pide todos los exóticos de siempre (%s)" % str(need))
+	var mx := TrickCombo.new()
+	mx.add(TrickCombo.AIR)
+	mx.complete(TrickCombo.AIR)
+	var early := false
+	for k in need:
+		if mx.maximo_ready():
+			early = true
+		mx.add(k)
+		if mx.maximo_ready():
+			early = true
+		mx.complete(k)
+	_check(not early and mx.maximo_ready(), "recién con todos completados (empezar uno no alcanza)")
+	var no_air := TrickCombo.new()
+	for k in need:
+		no_air.add(k)
+		no_air.complete(k)
+	_check(not no_air.maximo_ready() and no_air.missing_for_maximo() == ["Aire"], "sin trucos en el aire no es COMBO MAXIMO (falta: %s)" % str(no_air.missing_for_maximo()))
+	mx.maximo = true
+	_check(not mx.maximo_ready(), "se cobra una sola vez por combo")
 	# Récords: los mejores 3, por mapa y duración.
 	_check(TrickAttack.save_score("isla", 120, 500) == 0, "el primer puntaje es récord")
 	_check(TrickAttack.save_score("isla", 120, 900) == 0, "uno mejor pasa a ser el récord")
@@ -79,6 +129,17 @@ func _test_match() -> void:
 	_check(session.racers.size() == 1 and r.is_human, "J1 solo")
 	_check(not world.covers(r.position.x, r.position.z), "arranca en el agua")
 	_check(not r.free_ride, "avanza solo, como en una carrera")
+	# La salida: desde la playa de la isla, acostado en la tabla, mirando al mar.
+	var from_shore := Vector2(r.position.x, r.position.z).length() - world.island_radius
+	_check(from_shore > 0.0 and from_shore < 15.0, "sale desde la orilla de la isla (a %.1f m)" % from_shore)
+	var outward := Vector2(r.position.x, r.position.z).normalized()
+	_check(Vector2(r.forward().x, r.forward().z).dot(outward) > 0.95, "mirando hacia afuera, con la isla detrás")
+	_check(r.state_machine.current_name == &"paddling" and r.recovery_stage == Rider.RecoveryStage.PRONE, "acostado sobre la tabla (%s)" % r.state_machine.current_name)
+	_check(world.island_radius >= 80.0, "la isla es grande (%.0f m de radio)" % world.island_radius)
+	var crowd := 0
+	for node in get_nodes_in_group("trick_crowd"):
+		crowd += (node as MultiMeshInstance3D).multimesh.instance_count
+	_check(crowd >= 400, "con mucho público (%d personas)" % crowd)
 	var hud := (m.get_node("Views") as SplitScreen).huds[0]
 	_check(hud._tricks_box.visible and not hud._nitro_box.visible, "el HUD muestra reloj y puntos, sin nitro")
 	_check(hud._wave_map.visible, "abajo a la izquierda, el minimapa de las olas")
@@ -98,9 +159,18 @@ func _test_match() -> void:
 	_check(hud._countdown_label.visible and hud._countdown_label.text == "3", "se ve la cuenta regresiva (%s)" % hud._countdown_label.text)
 	await _wait(0.5)
 	_check(is_equal_approx(session.time_left, 6.0), "durante la cuenta el reloj no corre")
-	await _wait(2.3)
+	await _wait(1.5)
+	var out_now := Vector2(r.position.x, r.position.z).length() - world.island_radius
+	_check(r.speed > 1.0 and out_now > from_shore + 1.0 and r.recovery_stage == Rider.RecoveryStage.PRONE,
+		"durante la cuenta va remando hacia afuera, acostado (%.1f m/s)" % r.speed)
+	var cam0 := (m.get_node("Views") as SplitScreen).cameras[0]
+	var cam_out := Vector2(cam0.global_position.x, cam0.global_position.z).length() - Vector2(r.position.x, r.position.z).length()
+	_check(r.intro_view > 0.0 and r.intro_view < 1.0, "mientras, la cámara va girando desde adelante hasta quedar detrás")
+	await _wait(0.8)
 	_check(session.state == TrickAttack.State.PLAYING and not r.controls_locked, "después de la cuenta se juega")
 	await _wait(1.0)
+	_check(r.state_machine.current_name == &"riding" and r.recovery_stage == Rider.RecoveryStage.STANDING, "con el ya, se para en la tabla (%s)" % r.state_machine.current_name)
+	_check(r.intro_view == 0.0, "y la cámara queda detrás, como siempre")
 	_check(session.time_left < 5.5 and session.time_left > 4.0, "el reloj cuenta para abajo (%.1f)" % session.time_left)
 	_check(hud._clock_label.text == TrickAttack.format_clock(session.time_left), "el HUD muestra el reloj")
 
@@ -119,6 +189,8 @@ func _test_match() -> void:
 	r.trick_landed.emit(3)
 	_check(session.score_of(r) == 600, "un ×3 limpio suma 600 (%d)" % session.score_of(r))
 	_check(r.motivation_timer > 0.0, "completar un truco da motivación")
+	# (Sin encadenar: el combo se prueba aparte.)
+	session._end_combo(r)
 	r.last_landing_clean = false
 	r.trick_landed.emit(2)
 	_check(session.score_of(r) == 750, "un ×2 justo suma la mitad (%d)" % session.score_of(r))
@@ -168,7 +240,7 @@ func _test_waves_and_lip() -> void:
 	var r := session.racers[0]
 	_rider = r
 	session._lip_timer = 1e9
-	session.start()
+	_go(session)
 	_check(waves.trick_mode and is_equal_approx(waves.amplitude_scale, 1.0), "las olas son las del modo trucos")
 	# Que salgan varias y mirar tamaños y direcciones.
 	await _wait(12.0)
@@ -283,6 +355,7 @@ func _test_waves_and_lip() -> void:
 	var vis := r.get_node("Visual") as RiderVisual
 	var hud := (m.get_node("Views") as SplitScreen).huds[0]
 	var audio := root.get_node_or_null("AudioManager")
+	var lip_rate := ExoticTrick.points_per_sec(ExoticTrick.Kind.LIP)
 	var tall := _tall_wave(r, 8.0)
 	await _wait(0.2)
 	# De frente contra la ola (subiendo la cara para saltar): no engancha.
@@ -300,9 +373,57 @@ func _test_waves_and_lip() -> void:
 	tall = _tall_wave(r, 8.0)
 	await _wait(0.2)
 	var limit := tall.half_length - tall.edge - 2.0
+	# Que no pase sin querer: cruzando la ola desde atrás no engancha (lo lanza
+	# por arriba, como siempre), ni andando por la cresta más abajo.
 	_place_on(tall, -1.0, -(limit - 3.0))
+	_check(not session.try_catch_lip(r, tall), "cruzando la ola desde atrás no engancha (%s)" % session.lip_check(r, tall))
+	_place_along(tall, -tall.width * 0.6, -(limit - 3.0), 1.0)
+	_check(not session.try_catch_lip(r, tall), "andando a lo largo pero más abajo de la cresta, tampoco (%s)" % session.lip_check(r, tall))
+	# Acostado (recién sale, o subiéndose a la tabla) tampoco.
+	_place_along(tall, -1.0, -(limit - 3.0), 1.0)
+	r.set_recovery_stage(Rider.RecoveryStage.PRONE)
+	_check(not session.try_catch_lip(r, tall), "acostado no engancha")
+	r.set_recovery_stage(Rider.RecoveryStage.STANDING)
+	# Cayendo de un salto justo sobre la cresta engancha venga como venga, y los
+	# trucos del salto cuentan: el borde sigue el combo.
+	session._end_combo(r)
+	var air_before := session.score_of(r)
+	_place_on(tall, -1.0, 0.0)
+	r.state_machine.transition_to(&"airborne")
+	r.position.y += 1.0
+	r.grounded = false
+	r.can_trick = true
+	r.vertical_speed = -4.0
+	r.trick_scored = 2
+	r.trick_units_done = 2
+	_check(session.try_catch_lip(r, tall), "cayendo de un salto sobre la cresta, engancha (%s)" % session.lip_check(r, tall))
+	_check(session.score_of(r) - air_before == TrickAttack.points_for(2, true), "y los trucos del salto cuentan (%d)" % (session.score_of(r) - air_before))
+	_check(session.combo_of(r).links == [TrickCombo.AIR, &"lip"] and session.combo_of(r).mult == 2.0, "el borde sigue el combo del salto: ×2 (%s)" % str(session.combo_of(r).links))
+	await _wait(1.0)
+	var piled2 := session.score_of(r) - air_before - TrickAttack.points_for(2, true)
+	_check(piled2 > lip_rate * 1.7 and piled2 < lip_rate * 2.3, "y da más puntos por venir de otro truco (%d en 1 s, el doble)" % piled2)
+	# Saltar (A) saca del minijuego: sale por el aire, listo para trucos, con
+	# un bonus menor que el de llegar al final, y el combo sigue.
+	var bonus_now := session.exotic_bonus_now(r)
+	var before_jump := session.score_of(r)
+	await _press(&"p1_a")
+	_check(not r.on_lip() and r.state_machine.current_name == &"airborne" and r.can_trick and r.vertical_speed > 3.0, "saltando (A) sale del borde por el aire (%s)" % r.state_machine.current_name)
+	var jump_bonus := session.score_of(r) - before_jump
+	_check(jump_bonus > 0 and jump_bonus < bonus_now * 2 * 0.8, "con un bonus menor que el de completarlo (%d; completo: %d)" % [jump_bonus, bonus_now * 2])
+	_check(session.combo_of(r).active() and session.combo_of(r).mult == 2.0, "y el combo sigue")
+	_check(tall.lip_used and not tall.keep, "esa ola ya no engancha de nuevo")
+	r.last_landing_clean = true
+	r.trick_landed.emit(1)
+	_check(session.combo_of(r).mult == 3.0 and session.combo_of(r).chain_text() == "Aire + Borde + Aire", "con trucos al salir del borde: ×3 (%s)" % session.combo_of(r).chain_text())
+	await _wait_until_state(&"riding", 6.0)
+	session._end_combo(r)
+	# Andando a lo largo de la cresta, arriba de todo: lo engancha sola.
+	tall = _tall_wave(r, 8.0)
+	await _wait(0.2)
+	limit = tall.half_length - tall.edge - 2.0
+	_place_along(tall, -1.0, -(limit - 3.0), 1.0)
 	await _wait(0.1)
-	_check(r.on_lip() and r.state_machine.current_name == &"lip", "una ola alta cualquiera, desde atrás, en la cresta, lo engancha sola")
+	_check(r.on_lip() and r.state_machine.current_name == &"lip", "andando a lo largo de la cresta, arriba de todo, lo engancha sola")
 	var expected := r.lip_time_left
 	_check(expected > 8.0, "dura lo que le queda de cresta por recorrer (%.1f s)" % expected)
 	var start_w := tall.local_coords(Vector2(r.position.x, r.position.z)).y
@@ -342,7 +463,8 @@ func _test_waves_and_lip() -> void:
 	_check(cam_around, "mientras tanto la cámara da la vuelta alrededor")
 	_check(music_up, "y la música sube")
 	var gained := session.score_of(r) - before
-	_check(gained >= ExoticTrick.bonus(ExoticTrick.Kind.LIP) + 1000, "puntos por recorrerla y el bonus (%d)" % gained)
+	var piled_all := lip_rate * t
+	_check(gained >= piled_all * 2.2 and gained >= 3500, "puntos por recorrerla y un bonus acorde a lo que duró (%d; recorriéndola juntó %d)" % [gained, piled_all])
 	_check(r.motivation_timer > 0.0 and not r.grounded, "al completarla sale disparado, con motivación")
 	await _wait(0.3)
 	var cd2 := r.global_position - cam.global_position
@@ -352,8 +474,8 @@ func _test_waves_and_lip() -> void:
 	await _wait_until_state(&"riding", 8.0)
 	var small_w := _tall_wave(r, 4.5)
 	await _wait(0.2)
-	_place_on(small_w, -1.0, 0.0)
-	_check(session.try_catch_lip(r, small_w), "una ola chica también engancha")
+	_place_along(small_w, -0.5, 0.0, 1.0)
+	_check(session.try_catch_lip(r, small_w), "una ola chica también engancha (%s)" % session.lip_check(r, small_w))
 	await _wait(0.2)
 	r.state_machine.transition_to(&"riding")
 	r.lip_wave = null
@@ -365,10 +487,12 @@ func _test_waves_and_lip() -> void:
 	await _wait(0.2)
 	# Engancha con el stick apretado (venía doblando): el primer segundo no se
 	# cae (período de gracia).
+	session._end_combo(r)
 	_set_action(&"p1_left", true)
-	_place_on(other, -1.0, -(other.half_length - other.edge - 5.0))
+	_place_along(other, -1.0, -(other.half_length - other.edge - 5.0), 1.0)
+	r.reset_steer()
 	await _wait(0.1)
-	_check(r.on_lip(), "engancha otra")
+	_check(r.on_lip(), "engancha otra (%s)" % session.lip_check(r, other))
 	before = session.score_of(r)
 	var grace_worst := 0.0
 	var t_grace := 0.0
@@ -379,9 +503,14 @@ func _test_waves_and_lip() -> void:
 	_check(r.on_lip() and grace_worst <= ExoticGrace.LIMIT + 0.001,
 		"con el stick apretado desde antes, el primer segundo no se cae (equilibrio hasta %.2f)" % grace_worst)
 	_set_action(&"p1_left", false)
-	await _wait(9.0)
+	var t_fall := t_grace + 0.1
+	while not r.is_fallen() and t_fall < 12.0:
+		await get_tree().physics_frame
+		t_fall += 1.0 / 60.0
 	_check(r.is_fallen(), "sin corregir con el stick pierde el equilibrio y se cae")
-	_check(session.score_of(r) > before and session.score_of(r) - before < ExoticTrick.bonus(ExoticTrick.Kind.LIP), "se queda con los puntos que hizo, sin bonus (%d)" % (session.score_of(r) - before))
+	var kept_lip := session.score_of(r) - before
+	_check(kept_lip > 0 and kept_lip <= lip_rate * t_fall + 5.0, "se queda con los puntos que hizo, sin bonus (%d en %.1f s)" % [kept_lip, t_fall])
+	_check(not session.combo_of(r).active(), "y al caerse se corta el combo")
 	_check(not other.keep and other.lip_used, "cada ola se usa una sola vez")
 
 	# La ola de borde especial (apagada por ahora: LIP_SPECIAL_WAVES) sigue
@@ -416,10 +545,11 @@ func _test_exotic() -> void:
 	var session := m.get_node("Session") as TrickAttack
 	var r := session.racers[0]
 	session._lip_timer = 1e9
-	session.start()
+	_go(session)
 	var audio := root.get_node_or_null("AudioManager")
 	for kind in [ExoticTrick.Kind.LIP, ExoticTrick.Kind.TUBE]:
 		var nm := ExoticTrick.display_name(kind)
+		session._end_combo(r)
 		r.motivation_timer = 0.0
 		var before := session.score_of(r)
 		r.start_exotic(kind)
@@ -430,17 +560,23 @@ func _test_exotic() -> void:
 			"%s: junta puntos mientras se hace (%d en 1 s)" % [nm, piled])
 		if audio:
 			_check(float(audio.get("target_db")) > -4.0, "%s: la música sube" % nm)
+		var expect_bonus := ExoticTrick.bonus_for(kind, ExoticTrick.points_per_sec(kind), 1.0)
+		_check(absi(session.exotic_bonus_now(r) - expect_bonus) <= expect_bonus * 0.1, "%s: el bonus va creciendo con lo juntado (%d)" % [nm, session.exotic_bonus_now(r)])
 		r.finish_exotic(true)
-		_check(session.score_of(r) - before - piled == ExoticTrick.bonus(kind), "%s: al terminarlo, el bonus" % nm)
+		var got_bonus := session.score_of(r) - before - piled
+		_check(got_bonus > 0 and absi(got_bonus - expect_bonus) <= expect_bonus * 0.1, "%s: al terminarlo, el bonus según lo juntado (%d)" % [nm, got_bonus])
 		_check(r.motivation_timer > 0.0, "%s: al salir, motivación" % nm)
 		# Cayéndose: se queda con lo juntado, sin bonus ni motivación.
+		session._end_combo(r)
 		r.motivation_timer = 0.0
 		before = session.score_of(r)
 		r.start_exotic(kind)
 		await _wait(0.5)
 		r.finish_exotic(false)
+		session._end_combo(r)
+		r.motivation_timer = 0.0
 		var kept := session.score_of(r) - before
-		_check(kept > 0 and kept < ExoticTrick.bonus(kind), "%s: al caerse se queda con lo juntado (%d)" % [nm, kept])
+		_check(kept > 0 and kept <= ExoticTrick.points_per_sec(kind) * 0.6, "%s: al caerse se queda con lo juntado, sin bonus (%d)" % [nm, kept])
 		_check(r.motivation_timer == 0.0 and r.exotic == ExoticTrick.Kind.NONE, "%s: sin motivación" % nm)
 	m.queue_free()
 	await process_frame
@@ -463,7 +599,7 @@ func _test_launches() -> void:
 	_rider = r
 	session._lip_timer = 1e9
 	waves.enabled = false
-	session.start()
+	_go(session)
 	_check(r.wave_sized_launch, "en el modo trucos las olas lanzan según su tamaño")
 	var small := await _launch_apex(r, 4.5, false)
 	var big := await _launch_apex(r, 12.0, false)
@@ -527,32 +663,23 @@ func _test_launches() -> void:
 	lonely.update(0.0)
 	_check(not WaveManager.crests_touch(crossed[0], lonely), "una ola lejos no cuenta como choque")
 
-	# Concentración: yendo derecho hacia una ola un par de segundos, la
-	# velocidad sube; girando, se corta.
+	# Concentración: yendo derecho un par de segundos (para cualquier lado, sin
+	# ninguna ola adelante), la velocidad sube; girando, se corta.
 	_water.clear_swells()
+	waves.enabled = false
 	var fbase := Vector2(-900.0, 600.0)
 	r.position = Vector3(fbase.x, _water.height_at(fbase.x, fbase.y), fbase.y)
 	r.set_recovery_stage(Rider.RecoveryStage.STANDING)
 	r.state_machine.transition_to(&"riding")
 	r.heading = 0.0
 	r.speed = r.stats.max_speed
-	var ff := Vector2(r.forward().x, r.forward().z)
-	var target_w := Swell.new()
-	target_w.match_drawn = true
-	target_w.max_amplitude = 6.0
-	target_w.width = 10.8
-	target_w.half_length = 40.0
-	target_w.lifetime = 100.0
-	target_w.grow_time = 0.1
-	target_w.age = 0.1
-	target_w.speed = 0.0
-	target_w.direction = -ff
-	target_w.center = fbase + ff * 420.0
-	target_w.update(0.0)
-	_water.add_swell(target_w)
+	session._end_combo(r)
+	r.motivation_timer = 0.0
+	_set_action(&"p1_right", true)
 	await _wait(1.5)
-	_check(r.focus == 0.0, "lejos de toda ola, sin concentración")
-	r.position = Vector3(fbase.x, _water.height_at(fbase.x, fbase.y), fbase.y) + Vector3(ff.x, 0.0, ff.y) * 220.0
+	_check(r.focus == 0.0, "girando, sin concentración")
+	_set_action(&"p1_right", false)
+	_check(_water.swells.is_empty(), "sin ninguna ola cerca")
 	await _wait(0.8)
 	_check(r.focus == 0.0, "durante el primer segundo, todavía no")
 	await _wait(2.0)
@@ -654,7 +781,7 @@ func _test_tube() -> void:
 	_rider = r
 	session._lip_timer = 1e9
 	waves.enabled = false
-	session.start()
+	_go(session)
 	await _wait(0.2)
 	_water.clear_swells()
 	var mid := _make_swell(Vector2(500.0, 500.0), 5.0)
@@ -756,11 +883,17 @@ func _test_tube() -> void:
 	_check(back0.y == 0.0, "detrás de donde empezó, la ola no se cae de golpe")
 	var c0 := giant.center
 	var p0 := giant.peel_w
+	var grown0 := giant.grown
+	var back_end0 := giant.center - perp * giant.peel_dir * giant.half_length
 	var y_jump := 0.0
 	var last_y := r.position.y
 	var formed_at := -1.0
+	# Cuánto dura el tubo armado (desde que lo tapa hasta el tramo final).
+	var covered_for := 0.0
 	for i in int((TrickAttack.BARREL_START + 0.3) * 60.0):
 		_hold_tube_balance(r)
+		if r.in_tube() and r.state_machine.current.call("covered"):
+			covered_for += 1.0 / 60.0
 		await get_tree().physics_frame
 		y_jump = maxf(y_jump, absf(r.position.y - last_y))
 		last_y = r.position.y
@@ -770,7 +903,10 @@ func _test_tube() -> void:
 	_check(formed_at > 1.5, "el tubo se forma despacio, no de golpe (%.1f s)" % formed_at)
 	_check(r.in_tube(), "mientras se forma sigue adentro (sin caerse)")
 	_check(giant.center.distance_to(c0) > 2.0, "la ola sigue avanzando (no se queda quieta)")
-	_check((giant.peel_w - p0) * giant.peel_dir > 12.0, "el punto de rotura corre por la cresta (%.1f m)" % ((giant.peel_w - p0) * giant.peel_dir))
+	# (Si la ola se alargó, lo que va a lo ancho se corrió la mitad: ver
+	# Swell.extend_front.)
+	var ran := (giant.peel_w - p0) * giant.peel_dir + (giant.grown - grown0) * 0.5
+	_check(ran > 12.0, "el punto de rotura corre por la cresta (%.1f m)" % ran)
 	# A lo largo de la cresta: hombro entero adelante, tubo detrás.
 	var ahead := giant.barrel_at(giant.peel_w + giant.peel_dir * (Swell.BARREL_THROAT + 4.0))
 	var inside_b := giant.barrel_at(giant.peel_w - giant.peel_dir * 8.0)
@@ -819,10 +955,16 @@ func _test_tube() -> void:
 	var late_width := -1.0
 	var moved := 0.0
 	var last := r.position
+	var rushed := false
 	while r.in_tube() and guard < 60 * 20:
 		if r.position.y - _water.waves.height_at(r.position.x, r.position.z, _water.time) > giant.max_amplitude * 0.45:
 			low = false
 		_hold_tube_balance(r)
+		var st_now := r.state_machine.current
+		if st_now.has_method("rushing") and st_now.call("rushing"):
+			rushed = true
+		elif not rushed and st_now.has_method("covered") and st_now.call("covered"):
+			covered_for += 1.0 / 60.0
 		await get_tree().physics_frame
 		if r.in_tube() and r.state_machine.current.has_method("progress") and float(r.state_machine.current.call("progress")) > 0.8:
 			var wr := giant.local_coords(Vector2(r.position.x, r.position.z)).y
@@ -833,6 +975,11 @@ func _test_tube() -> void:
 	_set_action(&"p1_right", false)
 	_set_action(&"p1_left", false)
 	_check(exited[0] and not r.is_fallen(), "aguantando el equilibrio, sale por la punta")
+	_check(covered_for > TrickAttack.TUBE_RIDE - 0.3,
+		"el tubo armado dura (%.1f s tapado antes del tramo final)" % covered_for)
+	var back_end := giant.center - perp * giant.peel_dir * giant.half_length
+	_check(giant.grown > 5.0 and absf((back_end - back_end0).dot(perp)) < 0.01,
+		"si no quedaba ola, se alargó hacia adelante (%.0f m) y la otra punta quedó donde estaba" % giant.grown)
 	_check(late_width > 0.0 and late_width < width0 * 0.8,
 		"mientras más dura adentro, más se cierra el tubo (%.1f m al entrar, %.1f m al final)" % [width0, late_width])
 	var motivated_now := r.motivation_timer > 0.0
@@ -851,7 +998,7 @@ func _test_tube() -> void:
 	_check(low, "adentro va por el piso, debajo del labio (no arriba)")
 	_check(moved > 30.0, "adentro va con la rotura, a lo largo de la ola (%.0f m)" % moved)
 	var gained := session.score_of(r) - before
-	_check(gained >= ExoticTrick.bonus(ExoticTrick.Kind.TUBE) + 1000, "suma muchos puntos (%d)" % gained)
+	_check(gained >= 6000, "suma muchos puntos (%d)" % gained)
 	_check(motivated_now, "sale con motivación")
 	var behind := giant.barrel_at(giant.peel_w - giant.peel_dir * (giant.barrel_len + Swell.BARREL_COLLAPSE + 2.0))
 	_check(behind.y > 0.95, "más atrás del tubo, la ola ya se cayó")
@@ -862,9 +1009,9 @@ func _test_tube() -> void:
 	await process_frame
 
 
-## Tubo con el stick apretado desde antes: el primer segundo no se cae; si
-## sigue apretando hacia la pared, el labio lo tapa y la ola lo escupe afuera
-## (no queda debajo del labio).
+## Tubo con el stick apretado desde antes: mientras el tubo se forma y el
+## primer segundo tapado no se cae; si sigue apretando hacia la pared, el
+## labio lo tapa y la ola lo escupe afuera (no queda debajo del labio).
 func _test_tube_grace() -> void:
 	var config := RaceConfig.tricks()
 	config.trick_seconds = 300
@@ -880,7 +1027,7 @@ func _test_tube_grace() -> void:
 	_rider = r
 	session._lip_timer = 1e9
 	waves.enabled = false
-	session.start()
+	_go(session)
 	await _wait(0.2)
 	_water.clear_swells()
 	var giant := _make_swell(Vector2(500.0, -500.0), 11.0)
@@ -904,14 +1051,27 @@ func _test_tube_grace() -> void:
 		if r.in_tube():
 			break
 	_check(r.in_tube(), "entra al tubo con el stick apretado")
+	# Mientras el tubo se forma encima no se puede caer (todavía no ve para
+	# dónde moverse); la ola igual lo empuja.
 	var t := 0.0
 	var grace_worst := 0.0
+	var st := r.state_machine.current
+	var moves := false
+	while r.in_tube() and not st.call("covered") and t < 6.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		grace_worst = maxf(grace_worst, absf(r.tube_balance))
+		moves = moves or absf(r.tube_balance) > 0.05
+	_check(r.in_tube() and st.call("covered") and t > 1.5 and grace_worst <= ExoticGrace.LIMIT + 0.001 and moves,
+		"hasta que el tubo lo tapa no se cae (%.1f s; equilibrio hasta %.2f, pero se mueve)" % [t, grace_worst])
+	# Ya tapado: un segundo más para acomodar el stick.
+	t = 0.0
 	while r.in_tube() and t < ExoticGrace.TIME - 0.1:
 		await get_tree().physics_frame
 		t += 1.0 / 60.0
 		grace_worst = maxf(grace_worst, absf(r.tube_balance))
 	_check(r.in_tube() and grace_worst <= ExoticGrace.LIMIT + 0.001,
-		"el primer segundo no se cae, aunque deje el stick apretado (equilibrio hasta %.2f)" % grace_worst)
+		"y después, el primer segundo tapado tampoco, aunque deje el stick apretado (equilibrio hasta %.2f)" % grace_worst)
 	var wiped := [false, false]
 	r.tube_wiped_out.connect(func(lip: bool) -> void: wiped[0] = true; wiped[1] = lip, CONNECT_ONE_SHOT)
 	t = 0.0
@@ -921,7 +1081,23 @@ func _test_tube_grace() -> void:
 	_set_action(toward_wall, false)
 	_check(wiped[0] and wiped[1], "si sigue apretando hacia la pared, el labio lo tapa")
 	_check(not _water.under_roof(r.position.x, r.position.z, r.position.y),
-		"y la ola lo escupe afuera del tubo (no queda debajo del labio)")
+		"y queda afuera del tubo (no debajo del labio)")
+	var out_u := giant.local_coords(Vector2(r.position.x, r.position.z)).x
+	_check(out_u < giant.crest_u() - giant.width, "sale a flote atrás de la ola, que sigue de largo (%.0f m atrás de la cresta)" % (giant.crest_u() - out_u))
+	# El bug: al levantarse aparecía otra vez adentro del tubo y jugaba el
+	# minijuego de nuevo. Ahora ese tubo ya no lo vuelve a agarrar, ni aunque
+	# se pare justo adentro.
+	await _mash_until_standing(12.0, 8.0)
+	_check(not r.is_fallen() and not r.in_tube(), "se levanta afuera del tubo")
+	var again := false
+	if session.barrel_wave == giant:
+		var pocket := giant.center + giant.direction * (giant.max_amplitude * 1.6) + perp * (giant.peel_w + giant.peel_dir * -7.0)
+		r.position = Vector3(pocket.x, _water.floor_height_at(pocket.x, pocket.y), pocket.y)
+		r.heading = atan2(-perp.x * giant.peel_dir, -perp.y * giant.peel_dir)
+		for i in 30:
+			await get_tree().physics_frame
+			again = again or r.in_tube()
+	_check(not again and r.last_barrel_wave == giant, "y no vuelve a jugar el mismo tubo, ni metiéndose adentro")
 	m.queue_free()
 	await process_frame
 
@@ -943,7 +1119,7 @@ func _test_record() -> void:
 	_rider = r
 	session._lip_timer = 1e9
 	waves.enabled = false
-	session.start()
+	_go(session)
 	await _wait(0.3)
 	_water.clear_swells()
 	var giant := _make_swell(Vector2(r.position.x + 200.0, r.position.z), 9.0)
@@ -1034,6 +1210,295 @@ func _tall_wave(r: Rider, amp: float) -> Swell:
 	return sw
 
 
+## Arranca la partida ya (sin esperar la cuenta regresiva) y deja al surfista
+## como queda después de la salida: parado en la tabla y andando. Sin los
+## eventos (el crucero, la ballena), que se prueban aparte.
+func _go(session: TrickAttack) -> void:
+	session.start()
+	if session.events:
+		session.events.enabled = false
+	for r in session.racers:
+		r.set_recovery_stage(Rider.RecoveryStage.STANDING)
+		r.state_machine.transition_to(&"riding")
+		r.speed = r.stats.max_speed
+
+
+## Cerca de la isla el agua apaga las olas grandes: el borde termina antes de
+## llegar ahí (antes seguía "surfeando" una ola que ya no estaba, y lo tiraba).
+func _test_lip_near_island() -> void:
+	var m: Node = await _open_tricks(300)
+	var session := m.get_node("Session") as TrickAttack
+	var world := m.get_node("World") as TrickWorld
+	var r := session.racers[0]
+	(m.get_node("WaveManager") as WaveManager).enabled = false
+	session._lip_timer = 1e9
+	_go(session)
+	await _wait(0.2)
+	_water.clear_swells()
+	# Una ola quieta al costado de la isla, con la cresta apuntando a la isla.
+	var edge := world.island_radius + TrickWorld.WOBBLE
+	var sw := Swell.new()
+	sw.match_drawn = true
+	sw.max_amplitude = 8.0
+	sw.width = 8.0 * 1.8
+	sw.half_length = 110.0
+	sw.lifetime = 200.0
+	sw.grow_time = 0.1
+	sw.age = 0.1
+	sw.speed = 0.0
+	sw.direction = Vector2(0.0, 1.0)
+	sw.center = Vector2(edge + 100.0, 0.0)
+	sw.update(0.0)
+	_water.add_swell(sw)
+	await _wait(0.2)
+	# (A lo largo de la cresta, hacia la isla.)
+	var perp := Vector2(-sw.direction.y, sw.direction.x)
+	_check(_water.land_fade(sw.center) >= 0.999 and _water.land_fade(sw.center + perp * 100.0) < 0.5,
+		"cerca de la isla el agua apaga las olas grandes")
+	var lip := TrickAttack.LipState
+	var free_t: float = lip.ride_time_for(sw, 0.0, 1.0)
+	var land_t: float = lip.ride_time_for(sw, 0.0, 1.0, _water)
+	var open_t: float = lip.ride_time_for(sw, 0.0, -1.0, _water)
+	_check(land_t < free_t - 1.0 and absf(open_t - free_t) < 0.01,
+		"el borde hacia la isla dura menos: hasta donde la ola se apaga (%.1f s contra %.1f)" % [land_t, free_t])
+	# Lo recorre hacia la isla, aguantando el equilibrio.
+	_place_on(sw, 0.5, 0.0)
+	r.heading = atan2(-perp.x, -perp.y)
+	r.rotation.y = r.heading
+	var done: Array[bool] = []
+	r.exotic_finished.connect(func(_kind: ExoticTrick.Kind, success: bool) -> void: done.append(success))
+	session._catch_lip(r, sw)
+	await process_frame
+	var st := r.state_machine.current
+	_check(r.on_lip() and float(st.get("side")) == 1.0, "engancha el borde yendo hacia la isla")
+	var lowest := 1.0
+	for i in FPS * 30:
+		if not r.on_lip():
+			break
+		st.set("balance", 0.0)
+		st.set("_push", 0.0)
+		st.set("_push_target", 0.0)
+		lowest = minf(lowest, _water.swell_height_at(r.position.x, r.position.z) / sw.amplitude)
+		await process_frame
+	_check(lowest > 0.8, "mientras dura, la ola sigue entera abajo de la tabla (%.2f de su altura)" % lowest)
+	_check(done == [true] and not r.is_fallen(), "y termina bien (completado), no tirándolo")
+	var out := Vector2(r.position.x, r.position.z)
+	_check(_water.land_fade(out) >= lip.LAND_OUT and out.length() > edge + 15.0, "sale antes de la isla (a %.0f m de la orilla)" % (out.length() - edge))
+	# Y un tubo o un borde nuevo no empiezan en una ola que va hacia la isla.
+	_water.clear_swells()
+	var toward := _make_swell(Vector2(edge + 60.0, 0.0), 8.0)
+	toward.direction = Vector2.LEFT
+	toward.speed = 4.0
+	_check(session.heads_to_land(toward, TrickAttack.LAND_LOOK_AHEAD) and session.tube_wave_problem(toward) != "",
+		"una ola que va hacia la isla no da tubo (%s)" % session.tube_wave_problem(toward))
+	m.queue_free()
+	await process_frame
+
+
+## Pone al surfista sobre la ola `s` (como _place_on) pero andando a lo largo
+## de la cresta, hacia `side` (+1 / -1).
+func _place_along(s: Swell, u: float, w: float, side: float) -> void:
+	_place_on(s, u, w)
+	var d := Vector2(-s.direction.y, s.direction.x) * side
+	_rider.heading = atan2(-d.x, -d.y)
+	_rider.rotation.y = _rider.heading
+
+
+## Abre la escena del modo trucos con `seconds` de partida. Devuelve el nodo.
+func _open_tricks(seconds: int) -> Node:
+	var config := RaceConfig.tricks()
+	config.trick_seconds = seconds
+	var m: Node = load("res://tricks.tscn").instantiate()
+	(m.get_node("Session") as GameSession).config = config
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	_water = m.get_node("Water") as Water
+	_rider = (m.get_node("Session") as TrickAttack).racers[0]
+	return m
+
+
+## Pone al surfista en el aire, en un salto de los que dejan hacer trucos.
+func _into_the_air(r: Rider, up: float) -> void:
+	r.state_machine.transition_to(&"airborne")
+	r.vertical_speed = up
+	r.grounded = false
+	r.can_trick = true
+
+
+## Combos en la partida: los trucos encadenados multiplican lo que se suma, el
+## HUD lo muestra arriba, la motivación dura lo que el combo y el COMBO MAXIMO.
+func _test_combos() -> void:
+	var m: Node = await _open_tricks(300)
+	var session := m.get_node("Session") as TrickAttack
+	var waves := m.get_node("WaveManager") as WaveManager
+	var r := session.racers[0]
+	var hud := (m.get_node("Views") as SplitScreen).huds[0]
+	session._lip_timer = 1e9
+	waves.enabled = false
+	_go(session)
+	await _wait(0.2)
+	_water.clear_swells()
+	_teleport(Vector3(500.0, 0.0, 500.0))
+	var ended := []
+	session.combo_ended.connect(func(_r: Rider, points: int, mult: float, links: int) -> void: ended.append([points, mult, links]))
+	var maximos := []
+	session.combo_maximo.connect(func(_r: Rider, bonus: int) -> void: maximos.append(bonus))
+	# Un truco suelto: lo de siempre, y el HUD todavía no dice COMBO.
+	r.last_landing_clean = true
+	r.trick_landed.emit(3)
+	await process_frame
+	_check(session.score_of(r) == 600 and session.combo_of(r).mult == 1.0, "un truco suelto vale lo de siempre (%d)" % session.score_of(r))
+	_check(not hud._combo_box.visible, "con un solo truco el HUD todavía no dice COMBO")
+	# Un borde atrás del salto: ×2 en lo que junta y en el bonus.
+	var rate := ExoticTrick.points_per_sec(ExoticTrick.Kind.LIP)
+	var before := session.score_of(r)
+	r.start_exotic(ExoticTrick.Kind.LIP)
+	await _wait(1.0)
+	var piled := session.score_of(r) - before
+	_check(session.combo_of(r).mult == 2.0 and absf(piled - rate * 2.0) < rate * 0.2, "un borde atrás del salto junta el doble (%d en 1 s)" % piled)
+	_check(hud._combo_box.visible and hud._combo_label.text == "COMBO ×2", "arriba aparece el cartel de COMBO (%s)" % hud._combo_label.text)
+	_check(hud._combo_chain.text == "Aire + Borde", "con los trucos de la cadena (%s)" % hud._combo_chain.text)
+	var bonus1 := session.exotic_bonus_now(r)
+	before = session.score_of(r)
+	r.finish_exotic(true)
+	_check(bonus1 > 0 and session.score_of(r) - before == bonus1 * 2, "y el bonus también se multiplica (%d)" % (session.score_of(r) - before))
+	# Trucos en el aire al salir del borde: ×3.
+	before = session.score_of(r)
+	r.trick_landed.emit(1)
+	await process_frame
+	_check(session.combo_of(r).mult == 3.0 and session.score_of(r) - before == 300, "trucos en el aire al salir del borde: ×3 (%d)" % (session.score_of(r) - before))
+	_check(hud._combo_label.text == "COMBO ×3", "el HUD lo va mostrando (%s)" % hud._combo_label.text)
+	_check(hud._paparazzi.level > 0.0, "con mucho combo aparecen los aficionados y las fotos")
+	# La motivación dura lo que el combo: llegar rápido a la próxima ola es
+	# parte del combo.
+	await _wait(r.stats.motivation_time + 1.0)
+	_check(session.combo_of(r).active() and r.motivation_timer > 0.0, "mientras el combo vive sigue motivado (más que el %.1f s de siempre)" % r.stats.motivation_time)
+	# En el aire, en un salto de verdad, el tiempo del combo espera.
+	var left := session.combo_of(r).time_left
+	_into_the_air(r, 14.0)
+	await _wait(1.0)
+	_check(session.in_action(r) and absf(session.combo_of(r).time_left - left) < 0.1, "en el aire el tiempo del combo espera (%.1f s)" % session.combo_of(r).time_left)
+	await _wait_until_state(&"riding", 4.0)
+	_check(ended.is_empty(), "caer sin trucos no lo corta")
+	# Sin otro truco a tiempo, se corta (y con él la motivación).
+	await _wait(TrickCombo.WINDOW + 0.3)
+	_check(not session.combo_of(r).active() and ended.size() == 1 and ended[0][1] == 3.0 and ended[0][2] == 3, "si no llega otro truco a tiempo, el combo se corta (%s)" % str(ended))
+	_check(r.motivation_timer <= 0.05, "y se le va la motivación")
+	await process_frame
+	_check(not hud._combo_box.visible, "el cartel de COMBO se va")
+	var best := session.best_combo_of(r)
+	_check(float(best.get("mult", 0.0)) == 3.0 and str(best.get("chain", "")) == "Aire + Borde + Aire", "queda anotado el mejor combo de la partida (%s)" % str(best))
+	# Caerse lo corta.
+	r.trick_landed.emit(1)
+	r.start_exotic(ExoticTrick.Kind.LIP)
+	_check(session.combo_of(r).chained(), "otro combo")
+	r.finish_exotic(false)
+	r.fall()
+	_check(not session.combo_of(r).active() and ended.size() == 2, "caerse corta el combo")
+	await _mash_until_standing(12.0, 8.0)
+	# COMBO MAXIMO: trucos en el aire y todos los exóticos de siempre.
+	var before_max := session.score_of(r)
+	r.last_landing_clean = true
+	r.trick_landed.emit(1)
+	r.start_exotic(ExoticTrick.Kind.LIP)
+	r.finish_exotic(true)
+	_check(maximos.is_empty(), "con trucos en el aire y un solo exótico todavía no")
+	r.start_exotic(ExoticTrick.Kind.TUBE)
+	_check(maximos.is_empty(), "ni al empezar el que falta")
+	r.finish_exotic(true)
+	_check(maximos == [TrickCombo.MAXIMO_BONUS], "al completar todos en la misma cadena: COMBO MAXIMO (%s)" % str(maximos))
+	_check(session.score_of(r) - before_max >= TrickCombo.MAXIMO_BONUS + 100 and TrickCombo.MAXIMO_BONUS >= 20000, "que da muchísimos puntos (%d)" % (session.score_of(r) - before_max))
+	await process_frame
+	_check(hud._maximo_label.visible and hud._maximo_label.text.contains("COMBO MÁXIMO"), "con su cartel (%s)" % hud._maximo_label.text)
+	_check(hud._paparazzi.level >= 1.0, "y el público enloquecido")
+	# Los aficionados de la pantalla son la misma gente del público del juego
+	# (los modelos de BeachCrowd), no dibujos aparte.
+	var fans: Paparazzi = hud._paparazzi
+	var crowd := fans.models_used()
+	_check(crowd.size() >= 6 and crowd.all(func(k: String) -> bool: return BeachCrowd.is_person(k) and BeachCrowd.models().has(k)),
+		"los aficionados de la pantalla son la gente del público del juego (%s)" % str(crowd))
+	await _wait(1.6)
+	var up := fans.fans_up()
+	_check(up.size() >= 6 and fans.fans_up(true).size() >= 1 and fans.fans_up(true).size() < up.size(),
+		"asoman muchos, algunos con cámara de fotos (%d, %d fotógrafos)" % [up.size(), fans.fans_up(true).size()])
+	_check(fans.visible and fans._view.render_target_update_mode == SubViewport.UPDATE_ALWAYS, "y se dibujan")
+	var free_m := fans.clear_left / fans.size.y * Paparazzi.SCREEN_M
+	_check(fans.clear_left > 0.0 and up.all(func(f: Dictionary) -> bool: return f.pos.x > free_m), "sin tapar el minimapa (%.1f m libres)" % free_m)
+	var s := fans.strip()
+	_check(up.all(func(f: Dictionary) -> bool:
+		var head: Vector2 = fans._on_screen(fans._fan_xf(f) * Vector3(0.0, 1.7, 0.0))
+		return s.has_point(head) and head.y > fans.size.y * 0.62),
+		"todos abajo de la pantalla, sin tapar al surfista")
+	_check(up.any(func(f: Dictionary) -> bool: return not f.photo and absf(float(f.yaw)) > PI * 0.5)
+		and fans.fans_up(true).all(func(f: Dictionary) -> bool: return fans.turned(f) == 0.0),
+		"miran al surfista (hacia adentro de la pantalla); los fotógrafos no se dan vuelta")
+	r.start_exotic(ExoticTrick.Kind.LIP)
+	r.finish_exotic(true)
+	_check(maximos.size() == 1, "una sola vez por combo")
+	m.queue_free()
+	await process_frame
+
+
+## Tiempo extra: cuando el reloj llega a cero, el que está en medio de algo
+## que suma (en el aire, en un borde, en un tubo) lo termina; después queda
+## quieto como todos.
+func _test_overtime() -> void:
+	var m: Node = await _open_tricks(5)
+	var session := m.get_node("Session") as TrickAttack
+	var waves := m.get_node("WaveManager") as WaveManager
+	var r := session.racers[0]
+	var hud := (m.get_node("Views") as SplitScreen).huds[0]
+	waves.enabled = false
+	_go(session)
+	await _wait(0.2)
+	_water.clear_swells()
+	_teleport(Vector3(500.0, 0.0, 500.0))
+	session.time_left = 0.5
+	_into_the_air(r, 18.0)
+	await _wait(0.8)
+	_check(session.state == TrickAttack.State.OVERTIME and session.time_left == 0.0, "el reloj llega a cero en medio de un salto: tiempo extra")
+	_check(not r.controls_locked and session.in_overtime(r), "el que está en el aire sigue jugando")
+	_check(hud._clock_label.text == "0:00" and hud._overtime_label.visible, "el HUD avisa el tiempo extra (%s)" % hud._overtime_label.text)
+	var results := m.get_node("Results") as TrickResults
+	_check(not results._panel.visible, "todavía no aparecen los resultados")
+	var before := session.score_of(r)
+	r.last_landing_clean = true
+	r.trick_landed.emit(2)
+	_check(session.score_of(r) - before == 300, "y lo que hace todavía suma")
+	await _wait_until_state(&"riding", 4.0)
+	await _wait(0.1)
+	_check(session.state == TrickAttack.State.FINISHED and r.controls_locked, "cuando termina el salto, se terminó: queda quieto")
+	before = session.score_of(r)
+	r.trick_landed.emit(2)
+	_check(session.score_of(r) == before, "y ya no suma más")
+	_check(results._panel.visible and not hud._overtime_label.visible, "ahí aparecen los resultados")
+	m.queue_free()
+	await process_frame
+	# En un truco exótico (un borde, un tubo): lo mismo, hasta que lo termina.
+	m = await _open_tricks(5)
+	session = m.get_node("Session") as TrickAttack
+	r = session.racers[0]
+	(m.get_node("WaveManager") as WaveManager).enabled = false
+	_go(session)
+	await _wait(0.2)
+	_water.clear_swells()
+	_teleport(Vector3(500.0, 0.0, 500.0))
+	session.time_left = 0.3
+	r.start_exotic(ExoticTrick.Kind.TUBE)
+	await _wait(0.5)
+	before = session.score_of(r)
+	await _wait(1.0)
+	_check(session.state == TrickAttack.State.OVERTIME and session.score_of(r) > before, "en un tubo cuando se termina el tiempo: lo sigue y sigue sumando")
+	before = session.score_of(r)
+	r.finish_exotic(true)
+	_check(session.score_of(r) > before, "con su bonus al completarlo")
+	await _wait(0.1)
+	_check(session.state == TrickAttack.State.FINISHED and r.controls_locked, "y ahí se termina")
+	m.queue_free()
+	await process_frame
+
+
 ## Pone al surfista sobre la ola `s`: `u` metros hacia adelante de la cresta
 ## (negativo: atrás) y `w` a lo largo, apoyado en el agua y yendo con la ola.
 func _place_on(s: Swell, u: float, w: float) -> void:
@@ -1048,23 +1513,25 @@ func _test_menu() -> void:
 	menu.auto_start = false
 	root.add_child(menu)
 	await process_frame
-	menu.go_setup()
+	var saved_mode := GameSettings.game_mode
+	var saved_count := GameSettings.player_count
+	_check("Trucos" in GameSettings.MODE_NAMES, "los trucos son uno de los modos del menú principal")
+	GameSettings.player_count = 3
+	menu.choose_mode(GameSettings.GameMode.TRICKS)
 	await process_frame
-	var found := false
-	for b in menu.find_children("*", "Button", true, false):
-		if (b as Button).text == "Modo trucos":
-			found = true
-	_check(found, "en Armá la partida hay un botón Modo trucos")
+	_check(menu.screen == "players" and menu.cards.size() == 1,
+		"es de una sola persona: al elegirlo va directo al surfista, sin preguntar cuántos juegan")
+	GameSettings.player_count = saved_count
 	menu.go_tricks()
 	await process_frame
-	_check(menu.screen == "tricks", "Modo trucos abre su pantalla")
-	var labels: Array[String] = []
-	for b in menu.find_children("*", "Button", true, false):
-		labels.append((b as Button).text)
-	_check("Isla" in labels and "2 minutos" in labels, "se elige el mapa y el tiempo (%s)" % str(labels))
+	_check(menu.screen == "setup" and menu.setup.mode == GameSettings.GameMode.TRICKS, "Modo trucos abre su pantalla")
+	var labels: Array = menu.setup.map_names()
+	var times: Array = menu.setup.find_row("Tiempo").names
+	_check("Isla" in labels and "2 minutos" in times, "se elige el mapa y el tiempo (%s, %s)" % [str(labels), str(times)])
 	var asked := [false]
 	menu.tricks_requested.connect(func() -> void: asked[0] = true)
 	menu.start_tricks()
 	_check(asked[0] and menu.started_config.mode == RaceConfig.Mode.TRICKS, "¡A surfear! arranca el modo trucos")
+	GameSettings.game_mode = saved_mode
 	menu.queue_free()
 	await process_frame

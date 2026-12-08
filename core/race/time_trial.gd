@@ -1,7 +1,9 @@
 class_name TimeTrial
 extends Node
 ## Contrarreloj: J1 solo contra su fantasma (su mejor vuelta... su mejor
-## carrera en ese mapa), con las olas siempre en los mismos lugares.
+## carrera en ese mapa), con el mismo mar en cada intento (ver FixedSea): cada
+## ola está en el mismo lugar en el mismo momento, así el fantasma salta olas
+## que están de verdad.
 ##
 ## Guarda, por mapa, los 3 mejores tiempos (con el personaje que se usó) y el
 ## recorrido del mejor (el fantasma), en user://contrarreloj.dat. El fantasma
@@ -11,9 +13,10 @@ extends Node
 ## Los récords van por el nombre del mapa (su id), con su número (order) al
 ## lado como salvavidas (ver _map_entry). Y cada récord vale solo en la pista
 ## donde se hizo: se guarda con la huella de la pista (TrackMap.track_shape).
-## Si el mapa cambia de recorrido, de vueltas o de ancho (o cambian las olas
-## fijas, ver WaveManager.FIXED_VERSION), los récords viejos quedan archivados (no se borran, no se muestran y no hay fantasma) y se
-## arranca de cero; si la pista vuelve a ser la de antes, vuelven solos.
+## Si el mapa cambia de recorrido, de vueltas o de ancho (o cambia el mar de
+## la contrarreloj, ver WaveManager.FIXED_VERSION), los récords viejos quedan
+## archivados (no se borran, no se muestran y no hay fantasma) y se arranca de
+## cero; si la pista vuelve a ser la de antes, vuelven solos.
 
 const SAVE_PATH := "user://contrarreloj.dat"
 ## Formato del archivo de récords:

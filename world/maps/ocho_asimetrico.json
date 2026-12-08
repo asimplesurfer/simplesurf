@@ -1,0 +1,41 @@
+{
+	"format": 1,
+	"id": "ocho_asimetrico",
+	"name": "Ocho asimétrico",
+	"order": 8,
+	"laps": 14,
+	"path": [
+		[33.865,-32.423],
+		[2.278,0.037],
+		[-10.45,12.765],
+		[-15.722,25.493],
+		[-10.45,38.221],
+		[2.278,43.493],
+		[15.006,38.221],
+		[20.278,25.493],
+		[15.006,12.765],
+		[2.278,0.037],
+		[-28.12,-31.536]
+	],
+	"smoothing": 20,
+	"start": {"x":2.048,"z":-58.968,"angle":0,"back":18,"front":18},
+	"half_width": 9,
+	"ring_count": 0,
+	"rock_count": 0,
+	"max_bots": 7,
+	"pieces": [
+		{"type":"checkpoint","x":20.888,"z":-16.583},
+		{"type":"checkpoint","x":-13.98,"z":18.839},
+		{"type":"checkpoint","x":2.276,"z":43.359},
+		{"type":"checkpoint","x":18.543,"z":18.841},
+		{"type":"checkpoint","x":-16.246,"z":-16.674},
+		{"type":"checkpoint","x":-6.352,"z":-58.968},
+		{"type":"nitro_ring","x":14.961,"z":-11.211,"look":"arco3"},
+		{"type":"nitro_ring","x":-10.36,"z":-11.256,"look":"arco3"},
+		{"type":"nitro_ring","x":13.623,"z":11.099,"look":"arco3"},
+		{"type":"nitro_ring","x":-9.815,"z":12.031,"look":"arco3"},
+		{"type":"calm_zone","shape":[{"p":[2.479,-25.018],"in":[0,0],"out":[0,0]},{"p":[27.304,0.271],"in":[0,0],"out":[0,0]},{"p":[0.969,24.685],"in":[0,0],"out":[0,0]},{"p":[-24.146,-1.572],"in":[0,0],"out":[0,0]}]},
+		{"type":"nitro_ring","x":-13.677,"z":33.295,"look":"delfines3"},
+		{"type":"nitro_ring","x":-24.827,"z":-26.407,"look":"delfines3"}
+	]
+}

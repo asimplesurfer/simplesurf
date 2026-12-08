@@ -62,10 +62,21 @@ Si el teclado no responde, haz clic dentro del juego.
 
 ## Cómo se juega una carrera
 
-1. **Elegí tu surfista** (después de JUGAR y de decir cuántos juegan): cada jugador se
+1. **Menú principal**: elegí el modo (Carrera, Contrarreloj, Trucos, Sumo o Libre) con
+   las flechas y ESPACIO / A. En Carrera, Sumo y Libre después se dice **cuántos
+   juegan** (de 1 a 4; ESC / B vuelve a los modos). Contrarreloj y Trucos son de una
+   sola persona: pasan directo al surfista.
+   - Arriba de la lista va el **logo** ("simple SURF", en blanco): es un dibujo en
+     vector, así que se ve nítido en cualquier pantalla.
+   - De fondo está el mar del juego con **tu surfista andando solo**: va doblando
+     suave y cada tanto hace una curva cerrada que levanta agua, un derrape o un
+     salto con truco (si lo clava, festeja mirando a la cámara).
+   - **Se lo puede girar** para verlo de todos lados: Q / E, la palanca derecha del
+     mando, o arrastrando con el mouse (o el dedo) sobre el mar. Al soltarlo, a los
+     pocos segundos vuelve solo a su lugar. Mientras se lo gira no arranca la demo.
+2. **Elegí tu surfista**: cada jugador se
    une con ESPACIO / A, elige un surfista de la grilla con las flechas y marca ¡LISTO!
-   (ENTER / Start). Cuando todos están listos se pasa a **Armá la partida** (bots,
-   dificultad, mapa, clima...).
+   (ENTER / Start). Cuando todos están listos se pasa a la partida del modo elegido.
    - PERSONALIZAR abre el creador. Q / E (LB / RB): cambiar de pestaña (Cuerpo, Cara,
      Pelo, Ropa, Accesorios, Tabla) · Arriba / abajo: elegir fila · Izquierda / derecha:
      cambiar · ESC / B: volver.
@@ -79,8 +90,20 @@ Si el teclado no responde, haz clic dentro del juego.
    - Tiene que responder al instante: el cursor se mueve apenas tocás y el surfista
      grande cambia enseguida. Las fotos de las opciones aparecen cuando dejás de
      moverte (la primera vez; después ya están guardadas).
-2. **Carrera**: cuenta regresiva, 5 vueltas alrededor de la isla.
-3. **Resultados**: R o Start para otra carrera; C o Esc para volver al menú.
+3. **La partida** (el título dice el modo): a la izquierda, la foto del mapa elegido y
+   el resumen de la partida; a la derecha, las pestañas **Mapa** (una foto de cada
+   mapa, con el dibujo de su recorrido), **Reglas** y **Ambiente** (clima y hora con
+   foto, y la música). Cada modo muestra solo lo que usa.
+   - Q / E (LB / RB): cambiar de pestaña · flechas: elegir (en los mapas, moverse ya
+     elige) · ESPACIO / A: bajar a ¡A SURFEAR! y arrancar · ENTER / Start: arrancar
+     desde cualquier lado · ESC / B: volver a los surfistas.
+   - **Carrera**: se eligen las vueltas (de 1 a 30; por defecto las del mapa, y al
+     cambiar de mapa vuelven a ser las de ese mapa), los bots, la dificultad y las olas.
+     La **contrarreloj** va siempre con las vueltas del mapa (así los récords se comparan).
+   - **Libre**: "Mar abierto" (para practicar) o cualquier mapa (para recorrerlo sin
+     carrera).
+4. **Carrera**: cuenta regresiva, 5 vueltas alrededor de la isla.
+5. **Resultados**: R o Start para otra carrera; C o Esc para volver al menú.
 
 ## Qué hay por ahora
 
@@ -126,12 +149,12 @@ Si el teclado no responde, haz clic dentro del juego.
   pista, sumando vueltas: con una vuelta de atraso, el handicap es el máximo). La barra muestra "NITRO ×1.8" cuando hay ayuda.
 - **Motivación:** mini sprint automático al pasar por un círculo o tirar a alguien.
 - **Rocas:** chocarlas tira de la tabla (saltando se esquivan). Chocar la isla también.
-- **Mapa** (fila **Mapa** en el menú):
+- **Mapa** (pestaña **Mapa** de la partida):
   - **Archipiélago** (por defecto): un recorrido con curvas a izquierda y derecha entre
     muchas islas (siempre ves islas alrededor). 3 vueltas.
   - **Isla (anillo)**: el circuito de siempre alrededor de una isla. 5 vueltas.
   - La ola constante a la izquierda por ahora solo existe en el mapa Isla.
-- **Modo de olas** (fila **Olas** en el menú, con flechas o el mando):
+- **Modo de olas** (fila **Olas**, en las Reglas de la carrera, con flechas o el mando):
   - **Grandes que aparecen** (por defecto): ver abajo.
   - **Constante a la izquierda:** una ola que da toda la vuelta por el lado de afuera de la
     pista (a tu izquierda). Por su cresta vienen picos de frente: andá por arriba de la ola

@@ -104,7 +104,9 @@ var tubes: TubeDirector
 func _ready() -> void:
 	add_to_group("race_manager")
 	course = get_node(course_path) as Course
-	_setup_input()
+	# Una partida para mirar (ver RaceConfig.backdrop) no toca los mandos.
+	if not config.backdrop:
+		_setup_input()
 	_setup_gates()
 	_spawn_racers()
 	_update_guides()
@@ -121,7 +123,8 @@ func _ready() -> void:
 		time_trial.name = "TimeTrial"
 		add_child(time_trial)
 		time_trial.setup(self)
-		# Olas siempre en los mismos lugares (para que los tiempos se comparen).
+		# El mismo mar en cada intento, con su reloj (ver FixedSea): para que
+		# los tiempos se comparen y el fantasma salte olas que están.
 		var waves := get_parent().get_node_or_null("WaveManager") as WaveManager
 		if waves:
 			waves.set_mode(GameSettings.WaveMode.SURGES)
@@ -153,12 +156,16 @@ func _ready() -> void:
 		var warm := ShaderWarmup.new()
 		warm.name = "ShaderWarmup"
 		add_child(warm)
+	for r in racers:
+		r.controls_locked = true
+	if config.backdrop:
+		# Para mirar: sin sonido de carrera y ya largada.
+		skip_countdown.call_deferred()
+		return
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio:
 		audio.race_started()
 		audio.connect_race(self)
-	for r in racers:
-		r.controls_locked = true
 
 
 ## Descarga el registro de la carrera. Devuelve dónde quedó ("" si no hay).
@@ -175,6 +182,8 @@ func is_demo() -> bool:
 
 
 func config_for_players() -> RaceConfig:
+	if config.is_map_test():
+		return RaceConfig.map_test(config.custom_map, config.slots.size() > humans().size(), GameSettings.player_count)
 	if config.is_explore():
 		return RaceConfig.explore()
 	return RaceConfig.demo() if is_demo() else RaceConfig.from_settings()
@@ -232,6 +241,12 @@ static func grid_slot(i: int, n: int, half_width: float, track_length: float) ->
 		spacing = minf(GRID_SPACING, usable / (in_row - 1))
 	var angle := START_ANGLE - row * GRID_ROW_GAP / maxf(track_length, 1.0) * TAU
 	return Vector2(angle, (col - (in_row - 1) * 0.5) * spacing)
+
+
+## El reloj de la carrera contando la cuenta regresiva: negativo mientras
+## cuenta (de -3 a 0) y después race_time. El de la contrarreloj (FixedSea).
+func clock() -> float:
+	return -maxf(_countdown, 0.0) if state == State.COUNTDOWN else race_time
 
 
 ## Termina la cuenta regresiva ya (para tests).
@@ -766,8 +781,9 @@ func is_wrong_way(r: Rider) -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	# En la demo, cualquier tecla, botón o toque vuelve al menú.
-	if is_demo() and is_any_press(event):
+	# En la demo, cualquier tecla, botón o toque vuelve al menú (en una partida
+	# para mirar, no: ver RaceConfig.backdrop).
+	if is_demo() and not config.backdrop and is_any_press(event):
 		get_viewport().set_input_as_handled()
 		if not CharacterSelect.is_touch(event):
 			CharacterSelect.someone_played = true
@@ -775,6 +791,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if config.backdrop:
+		return
 	var key := event as InputEventKey
 	# Y: prueba de la ola tubo (aparece adelante de J1).
 	if key and key.pressed and not key.echo and key.physical_keycode == KEY_Y and tubes and state == State.RACING:
@@ -790,7 +808,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key and key.pressed and not key.echo and key.physical_keycode == KEY_R:
 		# En la contrarreloj, R reinicia en cualquier momento (otro intento ya).
-		if state == State.FINISHED or time_trial:
+		# Y probando un mapa desde el editor también.
+		if state == State.FINISHED or time_trial or config.is_map_test():
 			get_viewport().set_input_as_handled()
 			restart()
 		return

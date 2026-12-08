@@ -116,9 +116,8 @@ func spawn_rider(slot: RacerSlot, position: Vector3, heading: float, initial_sta
 		var old := rider.get_node("Controller")
 		rider.remove_child(old)
 		old.free()
-		var ai := AIController.new()
+		var ai := _make_bot(slot)
 		ai.name = "Controller"
-		ai.difficulty = slot.difficulty
 		rider.add_child(ai)
 	rider.position = position
 	rider.rotation.y = heading
@@ -126,6 +125,15 @@ func spawn_rider(slot: RacerSlot, position: Vector3, heading: float, initial_sta
 	parent.add_child(rider)
 	racers.append(rider)
 	return rider
+
+
+## El que maneja a un bot: por defecto, el bot de carrera (AIController). Cada
+## modo puede poner el suyo (el sumo usa SumoBot, que no comparte nada con el
+## de carrera más que los controles: los dos devuelven un RiderInput).
+func _make_bot(slot: RacerSlot) -> BaseController:
+	var ai := AIController.new()
+	ai.difficulty = slot.difficulty
+	return ai
 
 
 ## Para que cada modo ajuste el surfista antes de que entre a la escena.
@@ -153,6 +161,10 @@ func restart() -> void:
 
 func back_to_menu() -> void:
 	get_tree().paused = false
+	# De una prueba de mapa se vuelve al editor (ver MapEditor).
+	if config.is_map_test():
+		MapEditor.back_from_test(get_tree())
+		return
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 
@@ -216,13 +228,39 @@ func preview_next_trick() -> void:
 	_preview_index += 1
 
 
-## Teclas generales. Devuelve true si la usó. En carrera solo la pausa y el
-## contador de FPS: las teclas de prueba (cambiar de jugadores, visor de
-## trucos, cámara lenta, volver al menú de golpe) quedan para el modo libre.
-const RACE_KEYS: Array[Key] = [KEY_ESCAPE, KEY_P]
+## La versión siguiente del agua (tecla N; ver WaterLooks): se ve al instante,
+## queda guardada y arriba aparece cuál es.
+func next_water_look() -> void:
+	GameSettings.water_look = (GameSettings.water_look + 1) % WaterLooks.count()
+	GameSettings.save_settings()
+	var water := find_in_scene(self, &"water") as Water
+	if water:
+		water.set_look(GameSettings.water_look)
+	var parent := get_parent()
+	var views := parent.get_node_or_null("Views") as SplitScreen if parent else null
+	if views:
+		for hud in views.huds:
+			hud.show_center(WaterLooks.label(GameSettings.water_look), Color.WHITE, 2.5)
+
+
+## Teclas generales. Devuelve true si la usó. En carrera solo la pausa, el
+## contador de FPS y la versión del agua: las teclas de prueba (cambiar de
+## jugadores, visor de trucos, cámara lenta, volver al menú de golpe) quedan
+## para el modo libre.
+const RACE_KEYS: Array[Key] = [KEY_ESCAPE, KEY_P, KEY_N]
 
 
 func _handle_common_key(key: InputEventKey) -> bool:
+	# Probando un mapa desde el editor: ESC vuelve derecho al editor (para
+	# retocar y probar de nuevo), y la pausa queda en ENTER.
+	if config.is_map_test():
+		match key.physical_keycode:
+			KEY_ESCAPE:
+				back_to_menu()
+				return true
+			KEY_ENTER, KEY_KP_ENTER:
+				toggle_pause()
+				return true
 	if not free_ride() and not key.physical_keycode in RACE_KEYS:
 		return false
 	match key.physical_keycode:
@@ -243,6 +281,9 @@ func _handle_common_key(key: InputEventKey) -> bool:
 		KEY_P:
 			# Contador de FPS en el HUD (para ver si anda lento).
 			Hud.show_fps = not Hud.show_fps
+		KEY_N:
+			# Prueba: la versión siguiente del agua.
+			next_water_look()
 		_:
 			return false
 	return true

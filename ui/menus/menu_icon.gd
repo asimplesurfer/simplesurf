@@ -6,9 +6,10 @@ extends Control
 ##   PLAY: continuar, RESTART: reiniciar (flecha que da la vuelta), SETTINGS:
 ##   ajustes (engranaje), HOME: volver al menú (casita), BACK: volver (flecha
 ##   que dobla hacia la izquierda), EDIT: personalizar (lápiz), CHECK: listo
-##   (tilde).
+##   (tilde), MAP: el mapa (un plano plegado), FLAG: las reglas de la partida
+##   (una bandera), SUN: el ambiente (un sol).
 
-enum Kind { PLAY, RESTART, SETTINGS, HOME, BACK, EDIT, CHECK }
+enum Kind { PLAY, RESTART, SETTINGS, HOME, BACK, EDIT, CHECK, MAP, FLAG, SUN }
 
 var kind: Kind = Kind.PLAY:
 	set(value):
@@ -42,6 +43,12 @@ func _draw() -> void:
 			_pencil(c, s)
 		Kind.CHECK:
 			_check(c, s)
+		Kind.MAP:
+			_map(c, s)
+		Kind.FLAG:
+			_flag(c, s)
+		Kind.SUN:
+			_sun(c, s)
 
 
 ## Triángulo que apunta a la derecha, con las puntas redondeadas.
@@ -120,6 +127,43 @@ func _check(c: Vector2, s: float) -> void:
 		c + Vector2(-0.4, 0.02) * s, c + Vector2(-0.12, 0.3) * s, c + Vector2(0.42, -0.3) * s,
 	])
 	draw_polyline(line, color, width, true)
+
+
+## Plano plegado en tres, con sus dos dobleces.
+func _map(c: Vector2, s: float) -> void:
+	var width := maxf(s * 0.075, 1.2)
+	var outline := PackedVector2Array([
+		c + Vector2(-0.44, -0.26) * s, c + Vector2(-0.15, -0.36) * s, c + Vector2(0.15, -0.26) * s,
+		c + Vector2(0.44, -0.36) * s, c + Vector2(0.44, 0.26) * s, c + Vector2(0.15, 0.36) * s,
+		c + Vector2(-0.15, 0.26) * s, c + Vector2(-0.44, 0.36) * s, c + Vector2(-0.44, -0.26) * s,
+	])
+	draw_polyline(outline, color, width, true)
+	draw_line(c + Vector2(-0.15, -0.36) * s, c + Vector2(-0.15, 0.26) * s, color, width, true)
+	draw_line(c + Vector2(0.15, -0.26) * s, c + Vector2(0.15, 0.36) * s, color, width, true)
+
+
+## Bandera en su mástil, flameando.
+func _flag(c: Vector2, s: float) -> void:
+	var width := maxf(s * 0.075, 1.2)
+	var x := c.x - s * 0.3
+	draw_line(Vector2(x, c.y - s * 0.44), Vector2(x, c.y + s * 0.44), color, width, true)
+	var cloth := PackedVector2Array()
+	for k in 13:
+		var t := k / 12.0
+		cloth.append(Vector2(x + s * 0.72 * t, c.y - s * 0.4 + sin(t * TAU) * s * 0.05))
+	for k in 13:
+		var t := 1.0 - k / 12.0
+		cloth.append(Vector2(x + s * 0.72 * t, c.y + s * 0.04 + sin(t * TAU) * s * 0.05))
+	draw_polyline(cloth, color, width, true)
+
+
+## Sol: un círculo con ocho rayos.
+func _sun(c: Vector2, s: float) -> void:
+	var width := maxf(s * 0.075, 1.2)
+	draw_arc(c, s * 0.19, 0.0, TAU, 28, color, width, true)
+	for k in 8:
+		var dir := Vector2.RIGHT.rotated(TAU * k / 8.0)
+		draw_line(c + dir * s * 0.31, c + dir * s * 0.45, color, width, true)
 
 
 ## Polígono relleno con el borde suavizado: una franja finita alrededor que se

@@ -17,6 +17,10 @@ func run() -> void:
 	GameSettings.track_layout = TrackMap.index_of("ida_y_vuelta")
 	_main = load("res://main.tscn").instantiate()
 	(_main.get_node("RaceManager") as RaceManager).config = RaceConfig.create(1, 1, 1)
+	# Sin olas grandes: salen al azar y una que pasa por el arco justo cuando
+	# se lo choca levanta al surfista por arriba de la palanca (en el CI falló
+	# así una vez). Acá se prueba el caído, no las olas.
+	(_main.get_node("WaveManager") as WaveManager).enabled = false
 	root.add_child(_main)
 	await process_frame
 	await process_frame

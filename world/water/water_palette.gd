@@ -56,6 +56,10 @@ const BASE := {
 ## Los ajustes de día (los climas cambian los que anotan en "values").
 const BASE_VALUES := {
 	"spray_light": 1.0,
+	# La luna en el agua (solo de noche; ver moon_glint en el shader).
+	"moon_glint": 0.0,
+	# Pleno día (ver daylight en el shader): los climas lo apagan.
+	"daylight": 1.0,
 }
 
 ## El agua de río de día: más oscura que el mar y verdosa (agua de selva).
@@ -95,7 +99,7 @@ const CLIMATES := {
 			# Mar lejano: naranja como el horizonte (no celeste).
 			"ocean_color": Color(0.96, 0.64, 0.5),
 		},
-		"values": {"spray_light": 0.8},
+		"values": {"spray_light": 0.8, "daylight": 0.0},
 	},
 	NIGHT: {
 		"colors": {
@@ -113,7 +117,7 @@ const CLIMATES := {
 			# Agua levantada: azul de luna (con la cuenta general queda gris).
 			"spray_color": Color(0.42, 0.6, 0.88),
 		},
-		"values": {"glow_strength": 0.18, "spray_light": 0.85},
+		"values": {"glow_strength": 0.18, "spray_light": 0.85, "moon_glint": 1.0, "daylight": 0.0},
 	},
 	STORM: {
 		"colors": {
@@ -128,7 +132,7 @@ const CLIMATES := {
 			"ocean_color": Color(0.1, 0.15, 0.2),
 			"spray_color": Color(0.5, 0.68, 0.74),
 		},
-		"values": {"glow_strength": 0.15, "sky_reflect": 0.6, "spray_light": 0.9},
+		"values": {"glow_strength": 0.15, "sky_reflect": 0.6, "spray_light": 0.9, "daylight": 0.0},
 	},
 }
 

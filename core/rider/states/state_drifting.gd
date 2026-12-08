@@ -47,8 +47,9 @@ func _hit_riders_in_cone() -> void:
 	var spray: DriftSpray = rider.visual.drift_spray() if rider.visual else null
 	for node in rider.get_tree().get_nodes_in_group("riders"):
 		var other := node as Rider
-		# Los del desfile (ya llegaron) no se caen.
-		if other == null or other == rider or other.is_fallen() or not other.grounded or other.in_tube() or other.parading:
+		# Los del desfile (ya llegaron) no se caen. Los que ya quedaron afuera
+		# de la ronda (modo sumo), tampoco.
+		if other == null or other == rider or other.is_fallen() or not other.grounded or other.in_tube() or other.parading or other.sidelined:
 			continue
 		var hit := false
 		if spray:

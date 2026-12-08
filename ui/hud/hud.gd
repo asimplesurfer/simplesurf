@@ -148,12 +148,42 @@ var _gain_label: Label
 var _gain_time: float = 0.0
 ## Últimos segundos: el reloj late en rojo.
 const CLOCK_WARN := 10.0
+## Modo trucos: el combo (ver TrickCombo), arriba a la izquierda: "COMBO ×3",
+## los trucos de la cadena, lo que lleva sumado y la barra del tiempo que
+## queda para seguirlo (llena mientras hace un truco).
+var _combo_box: VBoxContainer
+var _combo_label: Label
+var _combo_chain: Label
+var _combo_points: Label
+var _combo_bar: ProgressBar
+var _combo_fill: StyleBoxFlat
+var _combo_pop: float = 0.0
+## Colores del cartel de COMBO según el multiplicador (de ×2 al tope).
+const COMBO_COLORS: Array[Color] = [Color("ffe14d"), Color("ffae2b"), Color("ff6a3d"), Color("ff3d81"), Color("c86bff")]
+## COMBO MAXIMO: el cartel grande, al centro, y cuánto le queda (s).
+var _maximo_label: Label
+var _maximo_time: float = 0.0
+const MAXIMO_TIME := 3.5
+const MAXIMO_COLOR := Color("ffd23d")
+## Tiempo extra (el reloj en cero y sigue en medio de un truco): debajo del reloj.
+var _overtime_label: Label
+## Con mucho combo: los aficionados y las fotos (ver Paparazzi). Y cuánto
+## dura la locura después de un momento grande (un trucazo, el COMBO MAXIMO).
+var _paparazzi: Paparazzi
+var _frenzy: float = 0.0
+const FRENZY_TIME := 5.0
+## Desde qué multiplicador aparece el público y con cuál está la fila llena.
+const FANS_FROM := 3.0
+const FANS_FULL := 6.0
 ## Ola de borde (modo trucos): la barra de equilibrio, abajo al centro.
 var _lip_meter: LipMeter
 ## Modo trucos (por ahora, para ver cómo funciona): "Concentrado 63%".
 var _focus_label: Label
 ## Para probar: flecha hacia la ola de borde (ver TrickAttack.SHOW_LIP_POINTER).
 var _lip_pointer: LipPointer
+## Flecha hacia el evento en curso (ver TrickEvents) y el color de sus avisos.
+var _event_pointer: LipPointer
+const EVENT_COLOR := Color(1.0, 0.55, 0.35)
 ## Modo trucos: el minimapa de las olas gigantes y el tubo, abajo a la izquierda.
 var _wave_map: WaveMinimap
 ## Modo trucos: aviso del registro (Tab marcó un momento; L lo descargó), arriba
@@ -268,6 +298,17 @@ func _ready() -> void:
 		if TrickAttack.SHOW_LIP_POINTER:
 			tricks.lip_wave_spawned.connect(func(_w: Swell) -> void: show_message("¡Ola de borde!", PROMPT_COLOR))
 		tricks.finished.connect(func(_score: int, _rank: int) -> void: show_center("¡TIEMPO!", PROMPT_COLOR, 1.5))
+		tricks.combo_changed.connect(_on_combo_changed)
+		tricks.combo_ended.connect(_on_combo_ended)
+		tricks.combo_maximo.connect(_on_combo_maximo)
+		tricks.trucazo.connect(_on_trucazo)
+		tricks.overtime_started.connect(func() -> void: show_center("¡TIEMPO EXTRA!", PROMPT_COLOR, 1.3))
+		if tricks.events:
+			tricks.events.event_started.connect(func(_kind: StringName, text: String) -> void:
+				show_center(text, EVENT_COLOR, 2.6))
+			tricks.events.message.connect(func(r: Rider, text: String) -> void:
+				if r == null or r == rider:
+					show_message(text, PROMPT_COLOR))
 		_tricks_box.visible = true
 		_wave_map.visible = true
 		tricks.report_marked.connect(func(n: int, tube: String) -> void:
@@ -278,6 +319,9 @@ func _ready() -> void:
 		)
 		# Sin nitro: los trucos dan puntos.
 		_nitro_box.visible = false
+	var sumo := session as SumoMatch
+	if sumo:
+		_connect_sumo(sumo)
 	if race:
 		race.countdown_tick.connect(_on_countdown_tick)
 		race.lap_started.connect(_on_lap_started)
@@ -312,7 +356,7 @@ func _connect_rider() -> void:
 		if success:
 			show_center("¡Qué tubo!", PROMPT_COLOR, 1.4)
 	)
-	rider.lip_entered.connect(func() -> void: show_message("¡En el borde! Mantené el equilibrio", PROMPT_COLOR))
+	rider.lip_entered.connect(func() -> void: show_message("¡En el borde! Equilibrio (A: saltar)", PROMPT_COLOR))
 	rider.lip_exited.connect(func(success: bool) -> void:
 		if success:
 			show_center("¡Ola completa!", PROMPT_COLOR, 1.6)
@@ -328,6 +372,45 @@ func _connect_rider() -> void:
 			show_message("Salto: " + mode_name, Color.WHITE)
 			_update_help()
 		)
+
+
+## Modo sumo (ver SumoMatch): la cuenta regresiva y los avisos (quedaste
+## afuera, sacaste a alguien, quién ganó la ronda, el corral se achica, muerte
+## súbita). La ronda, las rondas ganadas y cuántos quedan van donde va la
+## vuelta en la carrera (ver _update_sumo).
+func _connect_sumo(sumo: SumoMatch) -> void:
+	sumo.countdown_tick.connect(_on_countdown_tick)
+	sumo.rider_out.connect(func(r: Rider, by: Rider) -> void:
+		if r == rider:
+			show_center("¡AFUERA!", BAD_COLOR, 2.2)
+		elif by == rider:
+			show_message("¡Lo sacaste!", PROMPT_COLOR)
+		else:
+			show_message("%s quedó afuera" % r.display_name, Color.WHITE)
+	)
+	sumo.round_ended.connect(func(who: Rider) -> void:
+		if who == null:
+			show_center("Nadie gana la ronda", Color.WHITE, 2.4)
+		elif who == rider:
+			show_center("¡Ganaste la ronda!", PROMPT_COLOR, 2.4)
+		else:
+			show_center("Ronda para %s" % who.display_name, Color.WHITE, 2.4)
+	)
+	sumo.corral_shrinking.connect(func() -> void: show_message("¡El corral se achica!", PROMPT_COLOR))
+	sumo.sudden_death_started.connect(func() -> void: show_center("¡MUERTE SÚBITA!", BAD_COLOR, 2.0))
+
+
+## Modo sumo: arriba a la izquierda, la ronda, las rondas que ganó y cuántos
+## quedan adentro del corral. Sin puesto.
+func _update_sumo(sumo: SumoMatch) -> void:
+	_place_label.visible = false
+	_lap_label.visible = true
+	var lines := "RONDA %d\nGANADAS %d/%d\nQUEDAN %d" % [
+		sumo.round_number, sumo.wins_of(rider), sumo.config.sumo_wins, sumo.alive.size()]
+	if rider.sidelined:
+		lines += "\nESTÁS AFUERA"
+	_lap_label.text = lines
+	_center_label.visible = _center_time > 0.0
 
 
 ## La carrera, si la partida es una carrera (en el modo libre, null).
@@ -563,6 +646,8 @@ func _process(delta: float) -> void:
 
 	if session is TrickAttack:
 		_update_tricks(delta)
+	elif session is SumoMatch:
+		_update_sumo(session as SumoMatch)
 	elif free_ride:
 		_place_label.visible = false
 		_lap_label.visible = false
@@ -652,13 +737,14 @@ func _update_tricks(delta: float) -> void:
 	_clock_label.scale = Vector2.ONE * (1.0 + 0.18 * exp(-6.0 * beat) if warn else 1.0)
 	_score_label.text = "%s pts" % TrickAttack.format_score(tricks.score_of(rider))
 	_update_lip_pointer(tricks)
+	_update_event_pointer(tricks)
 	var charge := tricks.focus_charge(rider)
 	_focus_label.visible = charge > 0.0
 	if _focus_label.visible:
 		_focus_label.text = "Concentrado %d%%" % roundi(charge * 100.0)
 		# Desde la mitad ya sube la velocidad: se pinta de amarillo.
 		_focus_label.add_theme_color_override("font_color", PROMPT_COLOR if rider.focus > 0.0 else Color.WHITE)
-	_lip_meter.visible = rider.on_lip()
+	_lip_meter.visible = rider.on_lip() or rider.on_whale()
 	if _lip_meter.visible:
 		_lip_meter.balance = rider.lip_balance
 		_lip_meter.danger = rider.lip_danger
@@ -666,6 +752,87 @@ func _update_tricks(delta: float) -> void:
 		_lip_meter.queue_redraw()
 	_gain_time = maxf(_gain_time - delta, 0.0)
 	_gain_label.modulate.a = clampf(_gain_time / 0.5, 0.0, 1.0)
+	_update_combo(tricks, delta)
+	# Tiempo extra: late debajo del reloj mientras él sigue jugando.
+	_overtime_label.visible = tricks.in_overtime(rider)
+	if _overtime_label.visible:
+		_overtime_label.modulate.a = 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.012)
+
+
+## El cartel de COMBO (arriba a la izquierda), el del COMBO MAXIMO y el
+## público con las fotos.
+func _update_combo(tricks: TrickAttack, delta: float) -> void:
+	var combo := tricks.combo_of(rider)
+	_combo_box.visible = combo.chained()
+	if _combo_box.visible:
+		_combo_label.text = "COMBO " + TrickCombo.mult_text(combo.mult)
+		_combo_chain.text = combo.chain_text(4)
+		_combo_points.text = "+%s pts" % TrickAttack.format_score(combo.points)
+		var k := clampf((combo.mult - 2.0) / (TrickCombo.MAX_MULT - 2.0), 0.0, 1.0) * (COMBO_COLORS.size() - 1)
+		var color := COMBO_COLORS[int(k)].lerp(COMBO_COLORS[mini(int(k) + 1, COMBO_COLORS.size() - 1)], k - int(k))
+		_combo_label.add_theme_color_override("font_color", color)
+		_combo_fill.bg_color = color
+		# El tiempo para seguirlo: lleno mientras hace algo que suma.
+		var left := 1.0 if tricks.in_action(rider) else clampf(combo.time_left / TrickCombo.WINDOW, 0.0, 1.0)
+		_combo_bar.value = left
+		_combo_bar.modulate = Color.WHITE if left > 0.3 else Color(1.0, 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.02), 0.55)
+		_combo_pop = maxf(_combo_pop - delta * 3.5, 0.0)
+		_combo_label.pivot_offset = Vector2(0.0, _combo_label.size.y * 0.5)
+		_combo_label.scale = Vector2.ONE * (1.0 + 0.35 * _combo_pop * _combo_pop)
+	_maximo_time = maxf(_maximo_time - delta, 0.0)
+	_maximo_label.visible = _maximo_time > 0.0
+	# (El cartel grande pasa por arriba del combo: mientras tanto se esconde.)
+	_combo_box.modulate.a = 1.0 - clampf(_maximo_time / 0.4, 0.0, 1.0)
+	if _maximo_label.visible:
+		var age := MAXIMO_TIME - _maximo_time
+		_maximo_label.pivot_offset = _maximo_label.size * 0.5
+		_maximo_label.scale = Vector2.ONE * (1.0 + 0.6 * exp(-7.0 * age) + 0.04 * sin(age * 14.0))
+		_maximo_label.modulate.a = clampf(_maximo_time / 0.5, 0.0, 1.0)
+		_maximo_label.add_theme_color_override("font_color", MAXIMO_COLOR.lerp(Color.WHITE, 0.5 + 0.5 * sin(age * 22.0)))
+	# El público: aparece con mucho combo; con un momento grande, enloquece.
+	_frenzy = maxf(_frenzy - delta, 0.0)
+	var fans := 0.0
+	if combo.chained() and combo.mult >= FANS_FROM:
+		fans = lerpf(0.3, 1.0, clampf((combo.mult - FANS_FROM) / (FANS_FULL - FANS_FROM), 0.0, 1.0))
+	if _frenzy > 0.0:
+		fans = maxf(fans, 1.4 if _frenzy > 1.0 else 1.0)
+	_paparazzi.level = fans
+	# No tapan el minimapa.
+	_paparazzi.clear_left = _wave_map.offset_right if _wave_map.visible else 0.0
+
+
+func _on_combo_changed(r: Rider, combo: TrickCombo) -> void:
+	if r != rider:
+		return
+	_combo_pop = 1.0
+	if combo.chained() and combo.mult >= FANS_FROM:
+		_paparazzi.burst(2)
+
+
+## Se cortó el combo: cuánto había sumado.
+func _on_combo_ended(r: Rider, points: int, mult: float, links: int) -> void:
+	if r != rider or links < 2:
+		return
+	show_message("Combo %s: %s pts" % [TrickCombo.mult_text(mult), TrickAttack.format_score(points)], Color.WHITE)
+
+
+func _on_combo_maximo(r: Rider, bonus: int) -> void:
+	if r != rider:
+		return
+	_maximo_label.text = "¡COMBO MÁXIMO!\n+%s" % TrickAttack.format_score(bonus)
+	_maximo_time = MAXIMO_TIME
+	_frenzy = FRENZY_TIME
+	_paparazzi.level = 1.4
+	_paparazzi.burst(10)
+
+
+## Un trucazo (saltar el crucero, la ballena...): cartel grande y fotos.
+func _on_trucazo(r: Rider, _kind: StringName, text: String, gained: int) -> void:
+	if r != rider:
+		return
+	show_center("%s\n+%s" % [text, TrickAttack.format_score(gained)], MAXIMO_COLOR, 2.2)
+	_frenzy = FRENZY_TIME
+	_paparazzi.burst(8)
 
 
 ## Flecha hacia la ola de borde (mientras no se la usó y no se la ve).
@@ -683,6 +850,18 @@ func _update_lip_pointer(tricks: TrickAttack) -> void:
 	var along := clampf(w.local_coords(p).y, -w.half_length + w.edge, w.half_length - w.edge)
 	var c := w.center + Vector2(-w.direction.y, w.direction.x) * along + w.direction * w.crest_u()
 	_lip_pointer.point_to(cam, Vector3(c.x, w.amplitude, c.y), rider.global_position)
+
+
+## Flecha hacia el evento en curso (el crucero, la ballena, la ola monstruo)
+## cuando no se lo ve.
+func _update_event_pointer(tricks: TrickAttack) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var target: Variant = tricks.events.pointer_target(rider) if tricks.events else null
+	if target == null or cam == null or rider.on_whale():
+		_event_pointer.visible = false
+		return
+	_event_pointer.label = tricks.events.label()
+	_event_pointer.point_to(cam, target as Vector3, rider.global_position)
 
 
 ## Sumó puntos con un truco: "+600" abajo de los puntos (más apagado si el
@@ -939,7 +1118,8 @@ func _on_wave_punched() -> void:
 ## Tubo: el borde se tiñe cuando está por perder el equilibrio (amarillo y
 ## después rojo, más fuerte del lado hacia donde se va).
 func _update_tube_warning(delta: float) -> void:
-	var target := rider.tube_danger if rider.in_tube() else (rider.lip_danger if rider.on_lip() else 0.0)
+	var balancing := rider.on_lip() or rider.on_whale()
+	var target := rider.tube_danger if rider.in_tube() else (rider.lip_danger if balancing else 0.0)
 	_tube_warning_amount = move_toward(_tube_warning_amount, target, delta * 4.0)
 	tube_warning.visible = _tube_warning_amount > 0.01
 	if not tube_warning.visible:
@@ -952,7 +1132,7 @@ func _update_tube_warning(delta: float) -> void:
 	# Hacia qué lado de la pantalla se va (la pared puede estar a la izquierda o a la derecha).
 	var side := 0.0
 	var state := rider.state_machine.current
-	if rider.on_lip():
+	if balancing:
 		side = signf(rider.lip_balance)
 	elif state and state.has_method("wall_on_right_sign"):
 		side = signf(rider.tube_balance) * float(state.call("wall_on_right_sign"))
@@ -1079,6 +1259,13 @@ func _build() -> void:
 	_speed_lines.material = _speed_lines_material
 	_speed_lines.visible = false
 	root.add_child(_speed_lines)
+
+	# Modo trucos: los aficionados y las fotos (detrás de los carteles).
+	_paparazzi = Paparazzi.new()
+	_paparazzi.name = "Paparazzi"
+	_paparazzi.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_paparazzi.visible = false
+	root.add_child(_paparazzi)
 
 	# Cartel de spam, abajo al centro.
 	_mash_box = VBoxContainer.new()
@@ -1238,6 +1425,61 @@ func _build() -> void:
 	_gain_label.modulate.a = 0.0
 	_style_number(_gain_label, 30)
 	_tricks_box.add_child(_gain_label)
+	_overtime_label = _make_label(30, BEHIND_COLOR)
+	_overtime_label.text = "TIEMPO EXTRA"
+	_overtime_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_overtime_label.visible = false
+	_style_number(_overtime_label, 30)
+	_tricks_box.add_child(_overtime_label)
+	_tricks_box.move_child(_overtime_label, 1)
+
+	# Modo trucos: el combo, arriba a la izquierda.
+	_combo_box = VBoxContainer.new()
+	_combo_box.offset_left = 28.0
+	_combo_box.offset_right = 620.0
+	_combo_box.offset_top = 14.0
+	_combo_box.offset_bottom = 190.0
+	_combo_box.add_theme_constant_override("separation", -6)
+	_combo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_box.visible = false
+	root.add_child(_combo_box)
+	_combo_label = _make_label(68, COMBO_COLORS[0])
+	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_style_number(_combo_label, 68)
+	_combo_box.add_child(_combo_label)
+	_combo_chain = _make_label(28, Color.WHITE)
+	_combo_chain.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_style_number(_combo_chain, 28)
+	_combo_box.add_child(_combo_chain)
+	_combo_points = _make_label(30, AHEAD_COLOR)
+	_combo_points.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_style_number(_combo_points, 30)
+	_combo_box.add_child(_combo_points)
+	var bar_gap := Control.new()
+	bar_gap.custom_minimum_size = Vector2(0.0, 12.0)
+	bar_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_box.add_child(bar_gap)
+	_combo_bar = _make_bar(COMBO_COLORS[0], 16.0)
+	_combo_bar.custom_minimum_size = Vector2(300.0, 16.0)
+	_combo_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_combo_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_fill = _combo_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	_combo_box.add_child(_combo_bar)
+
+	# COMBO MAXIMO: cartel grande, al centro (un poco arriba del medio).
+	_maximo_label = _make_label(104, MAXIMO_COLOR)
+	_maximo_label.anchor_left = 0.5
+	_maximo_label.anchor_right = 0.5
+	_maximo_label.anchor_top = 0.5
+	_maximo_label.anchor_bottom = 0.5
+	_maximo_label.offset_left = -700.0
+	_maximo_label.offset_right = 700.0
+	_maximo_label.offset_top = -330.0
+	_maximo_label.offset_bottom = -60.0
+	_maximo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_maximo_label.visible = false
+	_style_number(_maximo_label, 104)
+	root.add_child(_maximo_label)
 
 	# Modo trucos: el minimapa de las olas, abajo a la izquierda.
 	_wave_map = WaveMinimap.new()
@@ -1271,6 +1513,14 @@ func _build() -> void:
 	_lip_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lip_pointer.visible = false
 	root.add_child(_lip_pointer)
+
+	# Modo trucos: flecha hacia el evento en curso (el crucero, la ballena...).
+	_event_pointer = LipPointer.new()
+	_event_pointer.color = EVENT_COLOR
+	_event_pointer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_event_pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_pointer.visible = false
+	root.add_child(_event_pointer)
 
 	# Modo trucos: la barra de equilibrio de la ola de borde, abajo al centro.
 	_lip_meter = LipMeter.new()

@@ -199,6 +199,7 @@ def main():
     wind = bandpass(noise(length), 350 + 250 * gust, q=1.5) * gust
     save("rain_loop", seamless(hiss + patter + 0.8 * wind, 0.4), 0.6)
     crowd_sounds()
+    trick_sounds()
 
 
 def fft_band(x, lo, hi):
@@ -255,6 +256,41 @@ def crowd_sounds():
         if at + m < n:
             claps[at:at + m] += fft_band(r.standard_normal(m), 900, 4000)[:m] * np.exp(-np.arange(m) / (0.006 * SR)) * 0.5
     save("cheer", roar + whistles * shape.max() + claps * shape, 0.9)
+
+
+def trick_sounds():
+    """Modo trucos: la bocina del crucero, el canto de la ballena y el clic de
+    las cámaras de fotos (cuando el combo es muy grande)."""
+    r = np.random.default_rng(77)
+    # Bocina de barco: dos notas graves juntas, con cuerpo, que entran y se van despacio.
+    length = 1.9
+    x = np.arange(int(SR * length)) / SR
+    horn = np.zeros(len(x))
+    for f, a in ((146.8, 1.0), (185.0, 0.8)):
+        for h, ha in enumerate((1.0, 0.55, 0.4, 0.22, 0.12, 0.06)):
+            horn += a * ha * np.sin(2 * np.pi * f * (h + 1) * x + 0.3 * np.sin(2 * np.pi * 4.5 * x))
+    shape = np.clip(x / 0.12, 0, 1) * np.clip((length - x) / 0.5, 0, 1)
+    save("horn", horn * shape, 0.85)
+    # Canto de ballena: un lamento que sube y baja, con eco.
+    length = 2.6
+    x = np.arange(int(SR * length)) / SR
+    freq = 170 + 230 * np.sin(np.pi * np.clip(x / 1.5, 0, 1)) ** 2 - 60 * np.clip((x - 1.5) / 1.1, 0, 1)
+    freq = freq * (1 + 0.025 * np.sin(2 * np.pi * 5.0 * x))
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    song = np.sin(phase) + 0.35 * np.sin(2 * phase) + 0.12 * np.sin(3 * phase)
+    song *= np.clip(x / 0.25, 0, 1) * np.clip((length - x) / 0.9, 0, 1)
+    echo = np.zeros(len(song))
+    d = int(SR * 0.28)
+    echo[d:] = song[:-d] * 0.4
+    save("whale", song + echo, 0.8)
+    # Cámara de fotos: clic - clac.
+    n = int(SR * 0.12)
+    click = np.zeros(n)
+    for at, amp in ((0.0, 1.0), (0.055, 0.7)):
+        i = int(at * SR)
+        m = int(0.03 * SR)
+        click[i:i + m] += fft_band(r.standard_normal(m), 1800, 7000)[:m] * np.exp(-np.arange(m) / (0.004 * SR)) * amp
+    save("shutter", click, 0.7)
 
 
 if __name__ == "__main__":

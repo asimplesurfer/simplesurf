@@ -10,7 +10,8 @@ extends RiderState
 ## Equilibrio (como en el tubo de carrera): la ola lo empuja hacia un lado o el
 ## otro y él corrige con el stick. Muy hacia la pared, lo tapa el labio; muy
 ## hacia afuera, lo escupe la espuma. En los dos casos se cae (se queda con lo
-## que juntó). Si aguanta hasta que el tubo llega a la punta de la ola, sale
+## que juntó) y aparece atrás de la ola, afuera del tubo: la ola sigue de largo
+## y a ese tubo ya no vuelve a entrar. Si aguanta hasta que el tubo llega a la punta de la ola, sale
 ## disparado por adelante (bonus y motivación).
 
 ## Dónde va, respecto del punto de rotura (m, negativo = detrás).
@@ -38,9 +39,11 @@ const EXIT_REL := 11.0
 const EXIT_TURN := 0.15
 const EXIT_AWAY := 4.0
 const EXIT_MAX_SIN := 0.65
-## Al caerse, la ola lo escupe hasta esta distancia (m) más allá de la punta
-## del labio.
-const SPIT_MARGIN := 3.0
+## Al caerse sale a flote atrás de la ola, a esta distancia de la cresta
+## (veces el ancho de la ola): la ola ya le pasó por arriba.
+const WIPE_BEHIND := 1.8
+## Si igual llega a donde una isla dejó menos que esto de la ola, sale.
+const LAND_OUT := 0.5
 ## Al entrar, un ratito sin empujones (para acomodarse).
 const SETTLE_TIME := 1.0
 ## Al entrar, de dónde venía (por la cara de adelante) pasa a su línea adentro
@@ -53,8 +56,8 @@ const TURN_TIME := 0.4
 ## suave) y él cae adentro del tubo, sin golpe (m/s para arriba y para abajo).
 const ENTRY_RISE := 28.0
 const ENTRY_DROP := 14.0
-## Desde qué forma (Swell.curl) el tubo ya está armado: hasta ahí la ola no lo
-## empuja (se está formando encima).
+## Desde qué forma (Swell.curl) el tubo ya está armado y lo tapa: hasta ahí
+## (se está formando encima) la ola lo empuja pero no lo puede tirar.
 const FORMED := 0.9
 ## El espacio de adentro es el que se ve (Swell.tube_band): con el equilibrio
 ## al máximo toca la pared (o queda bajo la punta del labio). BODY_MARGIN: la
@@ -85,8 +88,9 @@ var wave: Swell
 var rel: float = POCKET
 ## Equilibrio: 0 en el medio, +1 tapado por el labio, -1 escupido por la espuma.
 var balance: float = 0.0
-## Dónde empezó y dónde termina (punto de rotura + rel, a lo largo de la
-## cresta): para el progreso.
+## Dónde empezó (punto de rotura + rel, a lo largo de la cresta), para el
+## progreso: sin contar lo que se alargó la ola después (ver Swell.grown y
+## `_start`).
 var _from: float = 0.0
 var _push: float = 0.0
 ## Por dónde venía al entrar (m hacia adelante de la ola) y hacia dónde
@@ -126,7 +130,7 @@ func enter(_previous: StringName) -> void:
 		var uw := wave.local_coords(Vector2(rider.position.x, rider.position.z))
 		rel = clampf((uw.y - wave.peel_w) * wave.peel_dir, -wave.barrel_len, 0.0)
 		_entry_u = uw.x
-		_from = _along()
+		_from = along() + wave.grown * 0.5
 	rider.set_recovery_stage(Rider.RecoveryStage.STANDING)
 	rider.grounded = true
 	rider.vertical_speed = 0.0
@@ -136,6 +140,7 @@ func enter(_previous: StringName) -> void:
 	rider.reset_steer()
 	rider.tube_balance = balance
 	rider.tube_danger = 0.0
+	rider.last_barrel_wave = wave
 	rider.start_exotic(ExoticTrick.Kind.TUBE)
 	rider.tube_entered.emit()
 
@@ -169,12 +174,14 @@ func update(delta: float, input: RiderInput) -> void:
 	if absf(balance) >= 1.0:
 		_wipe_out()
 		return
-	if _along() >= _end():
+	# Llegó a la punta, o a donde una isla apaga la ola (no tendría que pasar:
+	# TrickAttack no arranca tubos en olas que van hacia una isla).
+	if along() >= _end() or rider.water.land_fade(Vector2(rider.position.x, rider.position.z)) < LAND_OUT:
 		_complete()
 
 
 ## Dónde está a lo largo de la cresta (m desde el medio, hacia donde avanza la rotura).
-func _along() -> float:
+func along() -> float:
 	return wave.peel_w * wave.peel_dir + rel
 
 
@@ -209,7 +216,7 @@ func line_u() -> float:
 
 ## true en el tramo final: acelera hacia el ojo del tubo.
 func rushing() -> bool:
-	return wave != null and _end() - _along() < EXIT_RUSH_AT and wave.curl >= FORMED
+	return wave != null and _end() - along() < EXIT_RUSH_AT and wave.curl >= FORMED
 
 
 ## Hasta dónde llega (antes de la punta de la ola).
@@ -219,14 +226,28 @@ func _end() -> float:
 
 ## 0 al entrar .. 1 al llegar a la punta.
 func progress() -> float:
-	var span := maxf(_end() - _from, 1.0)
-	return clampf((_along() - _from) / span, 0.0, 1.0)
+	var span := maxf(_end() - _start(), 1.0)
+	return clampf((along() - _start()) / span, 0.0, 1.0)
+
+
+## Dónde entró, en las coordenadas de ahora: cuando la ola se alarga hacia
+## adelante (Swell.extend_front) el medio se corre la mitad.
+func _start() -> float:
+	return _from - wave.grown * 0.5
+
+
+## true cuando el tubo ya lo tapó y está en su lugar adentro: desde ahí ve
+## para dónde moverse (y recién ahí corre la gracia, ver _update_balance).
+func covered() -> bool:
+	return wave != null and wave.curl >= FORMED and _t_in >= ENTRY_TIME
 
 
 func _update_balance(delta: float, input: RiderInput) -> void:
-	# El stick que cuenta (ver ExoticGrace: el primer segundo no se cae y el
-	# stick que traía apretado no cuenta hasta que lo suelta).
-	var steer := _grace.steer(input.steer, delta)
+	# El stick que cuenta (ver ExoticGrace: no se cae y el stick que traía
+	# apretado no cuenta hasta que lo suelta). La gracia recién empieza a correr
+	# cuando el tubo lo tapó (covered): mientras se forma, la ola igual lo
+	# empuja (se ve para dónde) pero no lo puede tirar.
+	var steer := _grace.steer(input.steer, delta, covered())
 	rider.steer_amount = input.steer * 0.6
 	_push_timer -= delta
 	if _push_timer <= 0.0:
@@ -283,21 +304,22 @@ func _place(delta: float) -> void:
 
 
 ## Se cayó: el labio lo tapó (hacia la pared) o lo escupió la espuma (hacia
-## afuera). En los dos casos la ola lo escupe al agua de adelante, afuera del
-## tubo (no queda nadando debajo del labio). Se queda con lo que juntó.
+## afuera). En los dos casos la ola le pasa por arriba y sale a flote atrás de
+## ella, afuera del tubo (antes quedaba adelante: la ola lo alcanzaba y, al
+## levantarse, estaba otra vez adentro del tubo jugando el minijuego). Se queda
+## con lo que juntó.
 func _wipe_out() -> void:
 	var lip := balance > 0.0
-	var a := wave.max_amplitude
 	var uw := wave.local_coords(Vector2(rider.position.x, rider.position.z))
-	# Más allá de la punta del labio.
-	var u := (1.35 + Swell.TUBE_RX) * a + SPIT_MARGIN
-	var p := wave.center + wave.direction * u + Vector2(-wave.direction.y, wave.direction.x) * uw.y
+	var perp := Vector2(-wave.direction.y, wave.direction.x)
+	var u := wave.crest_u() - wave.width * WIPE_BEHIND
+	var p := wave.center + wave.direction * u + perp * uw.y
 	var tries := 0
 	while rider.water.under_roof(p.x, p.y, rider.water.floor_height_at(p.x, p.y)) and tries < 8:
-		p += wave.direction * 2.0
+		p -= wave.direction * 2.0
 		tries += 1
 	rider.position = Vector3(p.x, rider.water.height_at(p.x, p.y), p.y)
-	rider.speed = minf(rider.speed, 4.0)
+	rider.speed = minf(rider.speed, 3.0)
 	rider.finish_exotic(false)
 	rider.tube_exited.emit(false)
 	rider.tube_wiped_out.emit(lip)

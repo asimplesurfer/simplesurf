@@ -279,6 +279,47 @@ func to_dict() -> Dictionary:
 	return d
 
 
+## Lo que está mal en la pista de este mapa (vacío si está todo bien): que se
+## pueda armar, que nada la tape (islas y cualquier pieza que se choque) y que
+## los puntos de control estén en orden. Es lo que se revisa antes de publicar
+## (tools/validate_maps.gd) y antes de probar un mapa desde el editor (MapEditor).
+func track_problems() -> PackedStringArray:
+	var out := PackedStringArray()
+	var track := make_track()
+	if track.length() < 150.0:
+		out.append("la vuelta es muy corta (%.0f m)" % track.length())
+		return out
+	var samples := PackedVector2Array()
+	for i in 300:
+		var p := track.position_at(-PI + TAU * i / 300.0)
+		samples.append(Vector2(p.x, p.z))
+	# Los caminos alternativos tampoco pueden quedar tapados.
+	if track is PathTrack:
+		for k in (track as PathTrack).branches.size():
+			var b: PathTrack.Branch = (track as PathTrack).branches[k]
+			if b.length < 40.0:
+				out.append("el camino alternativo %d es muy corto (%.0f m)" % [k + 1, b.length])
+			for i in range(0, b.points.size(), 2):
+				samples.append(b.points[i])
+	# Cada pieza sabe si tapa la pista (ver MapPiece.blocks_track).
+	for d in pieces:
+		var piece := MapPiece.create(d)
+		if piece == null:
+			continue
+		var q: Variant = piece.blocks_track(samples)
+		if q is Vector2:
+			var what := "una isla tropical" if piece.type == "tropical_island" else "una pieza \"%s\"" % piece.type
+			out.append("%s tapa la pista cerca de (%d, %d)" % [what, roundi(q.x), roundi(q.y)])
+		var problem := piece.check(track, half_width)
+		if problem != "":
+			out.append(problem)
+	# Los puntos de control, en el orden de la carrera.
+	var order_problem := CheckpointPiece.check_order(pieces, track, half_width)
+	if order_problem != "":
+		out.append(order_problem)
+	return out
+
+
 ## Arma las piezas del mapa (nuevas, una por carrera).
 func make_pieces() -> Array[MapPiece]:
 	var out: Array[MapPiece] = []

@@ -10,8 +10,9 @@ extends Resource
 ## contrarreloj (solo J1 contra su fantasma, con las mismas olas siempre).
 ## EXPLORE: modo libre dentro del mapa elegido (sin bots, sin carrera; ver
 ## ExploreMode). TRICKS: modo trucos (puntos por trucos contra reloj, ver
-## TrickAttack).
-enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS }
+## TrickAttack). SUMO: modo sumo (sacar a los demás de un corral de boyas, por
+## rondas; ver SumoMatch).
+enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS, SUMO }
 
 @export var mode: Mode = Mode.RACE
 ## El mapa: su lugar en la lista de mapas (TrackMap.for_layout).
@@ -20,9 +21,38 @@ enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS }
 @export var time_of_day: GameSettings.TimeOfDay = GameSettings.TimeOfDay.DAY
 @export var laps: int = 5
 @export var slots: Array[RacerSlot] = []
-## Modo trucos: el mapa (su lugar en TrickWorld.MAPS) y cuánto dura (s).
+## Modo trucos: el mapa (su lugar en TrickMaps.MAPS) y cuánto dura (s).
 @export var trick_map: int = 0
 @export var trick_seconds: int = 120
+## Modo sumo: el mapa (su lugar en SumoMaps.MAPS) y cuántas rondas hay que
+## ganar para llevarse la partida.
+@export var sumo_map: int = 0
+@export var sumo_wins: int = 3
+## Una partida para mirar, sin nadie jugando (las fotos de los menús: ver
+## tools/shot_menu_photos.gd): sin cuenta regresiva, sin sonido, sin teclas y
+## sin final.
+@export var backdrop: bool = false
+
+## Un mapa que no está en la lista del juego: el que se está probando desde el
+## editor de mapas (ver MapEditor). Si está, la pista es esta y no `layout`.
+var custom_map: TrackMap
+
+
+## true si es una prueba de un mapa desde el editor (ver `map_test`).
+func is_map_test() -> bool:
+	return custom_map != null
+
+
+## Una carrera para probar `map` desde el editor de mapas: las personas (J1
+## si no se dice) y, con `with_bots`, los bots elegidos en el menú (uno por lo
+## menos, y nunca más de los que entran en el mapa). Con el clima y la hora
+## del menú y las vueltas del mapa. No toca nada guardado.
+static func map_test(map: TrackMap, with_bots: bool, people: int = 1) -> RaceConfig:
+	var bots := mini(maxi(GameSettings.bot_count, 1), map.max_bots) if with_bots else 0
+	var config := create(people, bots, GameSettings.bot_level)
+	config.custom_map = map
+	config.laps = maxi(map.laps, 1)
+	return config
 
 
 ## Una configuración nueva arranca con el mapa y el clima elegidos en el menú.
@@ -173,6 +203,19 @@ static func demo() -> RaceConfig:
 	return config
 
 
+## Una carrera para mirar (las fotos de los menús): bots solos en el mapa de
+## la demo, de día y con sol, que no termina nunca (ver `backdrop`).
+static func menu_backdrop() -> RaceConfig:
+	var config := create(0, GameSettings.BACKDROP_BOTS, GameSettings.BACKDROP_LEVEL)
+	config.mode = Mode.DEMO
+	config.backdrop = true
+	config.layout = TrackMap.find(GameSettings.DEMO_MAP)
+	config.weather = GameSettings.Weather.SUNNY
+	config.time_of_day = GameSettings.TimeOfDay.DAY
+	config.laps = 100000
+	return config
+
+
 ## Modo libre: solo las personas, sin bots; el clima arranca como en el menú.
 static func sandbox() -> RaceConfig:
 	var config := create(GameSettings.player_count, 0, 0)
@@ -181,8 +224,8 @@ static func sandbox() -> RaceConfig:
 	return config
 
 
-## Contrarreloj: J1 solo, en el mapa elegido, de día y con olas grandes que
-## salen siempre en los mismos lugares (así los tiempos se pueden comparar).
+## Contrarreloj: J1 solo, en el mapa elegido, de día y con el mismo mar en cada
+## intento (ver FixedSea: así los tiempos se pueden comparar).
 static func time_trial() -> RaceConfig:
 	var config := create(1, 0, 0)
 	config.mode = Mode.TIME_TRIAL
@@ -212,6 +255,24 @@ static func tricks() -> RaceConfig:
 	return config
 
 
+## Modo sumo: las personas de siempre más los bots que hagan falta para llegar
+## a `total` surfistas en el corral (de 2 a SumoMaps.MAX_RIDERS), en el mapa
+## elegido, de día y sin tormenta.
+static func sumo(total: int = -1) -> RaceConfig:
+	if total < 0:
+		total = GameSettings.sumo_riders
+	var people := GameSettings.player_count
+	total = clampi(total, maxi(people, SumoMaps.MIN_RIDERS), SumoMaps.MAX_RIDERS)
+	var config := create(people, total - people, GameSettings.bot_level)
+	config.mode = Mode.SUMO
+	config.laps = 1
+	config.weather = GameSettings.Weather.SUNNY
+	config.time_of_day = GameSettings.TimeOfDay.DAY
+	config.sumo_map = GameSettings.sumo_map
+	config.sumo_wins = SumoMaps.WINS
+	return config
+
+
 func is_explore() -> bool:
 	return mode == Mode.EXPLORE
 
@@ -223,4 +284,7 @@ func is_time_trial() -> bool:
 ## Configuración según lo elegido en el menú (GameSettings).
 static func from_settings() -> RaceConfig:
 	var bots := mini(GameSettings.bot_count, GameSettings.max_bots_for(GameSettings.track_layout))
-	return create(GameSettings.player_count, bots, GameSettings.bot_level)
+	var config := create(GameSettings.player_count, bots, GameSettings.bot_level)
+	# Las vueltas que se eligieron en el menú (si no, las del mapa).
+	config.laps = GameSettings.race_laps_now()
+	return config

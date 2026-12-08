@@ -14,7 +14,8 @@ fs.mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+// Pantalla chica: el CI dibuja por software y tarda según los píxeles.
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 
 const problems = [];
 page.on('console', (msg) => {
@@ -48,6 +49,26 @@ async function shot(name) {
   }
 }
 
+// Cada captura en carrera tarda unos 35 s en el CI: se saca una por momento
+// (menú, creador, largada, parado, andando, golpe de ola, pausa y demo). En
+// los demás momentos (caída, turbo, derrape, truco, gotas) alcanza con
+// esperar a que el juego dibuje un par de cuadros: así sus shaders se
+// compilan igual y un error se ve en la consola.
+async function frames(name, count = 2) {
+  const t0 = Date.now();
+  await page.evaluate(
+    (count) =>
+      new Promise((resolve) => {
+        let left = count;
+        const tick = () => (--left <= 0 ? resolve() : requestAnimationFrame(tick));
+        requestAnimationFrame(tick);
+        setTimeout(resolve, 60000);
+      }),
+    count
+  );
+  console.log(`dibujado: ${name} (${count} cuadros en ${Date.now() - t0} ms)`);
+}
+
 async function mash(times, intervalMs) {
   for (let i = 0; i < times; i++) {
     await page.keyboard.down('Space');
@@ -69,15 +90,32 @@ async function tap(key, times = 1) {
 await page.goto(url);
 await page.waitForSelector('canvas');
 // Esperar a que cargue el motor y arranque el menú. Si ya arrancó la demo
-// (10 s sin tocar nada), el clic vuelve al menú.
+// (10 s sin tocar nada), el clic vuelve al menú. (Arriba al medio: ahí el
+// menú principal no tiene nada para elegir.)
 await sleep(12000);
-await page.mouse.click(480, 270);
+await page.mouse.click(320, 6);
 await sleep(2500);
-// Título: si el clic cayó en JUGAR, ESC vuelve al botón. ESPACIO: JUGAR ->
-// cuántos juegan (1) -> tarjetas.
+// Menú principal (el clic cae en el mar, no elige nada; ESC por las dudas).
 await tap('Escape');
 await sleep(500);
 await shot('0_menu');
+// El surfista del fondo anda solo y cada tanto dobla fuerte, derrapa o salta:
+// unos segundos para que haga algo (y se dibujen su estela y sus
+// salpicaduras: si un shader no compila, se ve en la consola).
+await sleep(7000);
+await frames('0_menu_surfista', 3);
+// Se lo gira manteniendo E...
+await page.keyboard.down('KeyE');
+await sleep(900);
+await page.keyboard.up('KeyE');
+await frames('0_menu_girado', 2);
+// ...y arrastrando sobre el mar.
+await page.mouse.move(700, 300);
+await page.mouse.down();
+await page.mouse.move(820, 300, { steps: 6 });
+await page.mouse.up();
+await frames('0_menu_arrastrado', 2);
+// ESPACIO: Carrera -> cuántos juegan (1) -> tarjetas.
 await tap('Space');
 await sleep(500);
 await tap('Space');
@@ -91,12 +129,12 @@ await shot('0b_creador_pelo');
 await tap('Space');
 await tap('ArrowRight');
 await sleep(800);
-await shot('0c_creador_elegido');
-// ENTER: listo -> armar la partida; ENTER: ¡a surfear!
+await frames('0c_creador_elegido');
+// ENTER: listo -> la partida (armá la carrera); ENTER: ¡a surfear!
 await tap('Escape');
 await tap('Enter');
 await sleep(800);
-await shot('0d_partida');
+await frames('0d_partida');
 await tap('Enter');
 // Carga de la carrera y cuenta regresiva.
 await sleep(6000);
@@ -105,11 +143,11 @@ await shot('1_largada');
 // Caerse a propósito (F) para ver el agua y la barra de levantarse.
 await tap('KeyF');
 await sleep(1200);
-await shot('1b_caido');
+await frames('1b_caido');
 
 await mash(5, 100);
 await sleep(300);
-await shot('2_acostado');
+await frames('2_acostado');
 
 await mash(12, 100);
 await sleep(600);
@@ -120,31 +158,27 @@ await sleep(3000);
 await shot('4_andando');
 await page.keyboard.down('KeyE');
 await sleep(800);
-await shot('4b_turbo');
+await frames('4b_turbo');
 await page.keyboard.up('KeyE');
 
 await page.keyboard.down('KeyD');
 await sleep(500);
-await shot('5_estela');
+await frames('5_estela');
 await page.keyboard.down('ShiftLeft');
 await sleep(450);
-await shot('6_derrape');
+await frames('6_derrape');
 await page.keyboard.up('ShiftLeft');
 await page.keyboard.up('KeyD');
 await sleep(1500);
 
 await page.keyboard.down('Space');
 await sleep(350);
-await shot('7_truco');
+await frames('7_truco');
 await page.keyboard.up('Space');
 await sleep(2000);
 
 await sleep(3000);
-await shot('8_olas');
-await sleep(1500);
-await shot('8b_olas');
-await sleep(1500);
-await shot('8c_olas');
+await frames('8_olas');
 
 // Efecto de atravesar una ola (F8 lo dispara), en cámara lenta (F7) para verlo.
 await tap('F7');
@@ -152,11 +186,11 @@ await sleep(1500);
 await tap('F8');
 await shot('8d_golpe_ola');
 await sleep(2500);
-await shot('8e_golpe_ola_2');
+await frames('8e_golpe_ola_2');
 await sleep(4000);
-await shot('8f_gotas');
+await frames('8f_gotas');
 await sleep(5000);
-await shot('8g_gotas_tarde');
+await frames('8g_gotas_tarde');
 await tap('F7');
 
 
@@ -169,7 +203,44 @@ await shot('8h_pausa');
 await sleep(24500);
 await shot('9_demo');
 await sleep(8000);
-await shot('9b_demo');
+await frames('9b_demo');
+
+// El editor de mapas dentro del juego (ver core/editor/map_editor.gd): con
+// "?editor" abre solo; "Probar solo" arranca una carrera en el mapa del
+// editor, y ESC vuelve al editor.
+const editorOpen = () => page.evaluate(() => !!(window.simpleSurf && window.simpleSurf.visible));
+async function waitEditor(open, what) {
+  try {
+    await page.waitForFunction((open) => !!(window.simpleSurf && window.simpleSurf.visible) === open, open, { timeout: 120000 });
+  } catch {
+    problems.push(`editor de mapas: ${what}`);
+  }
+}
+await page.goto(url + '?editor');
+await page.waitForSelector('canvas');
+await waitEditor(true, 'no abrió con ?editor');
+const editor = page.frameLocator('#map-editor');
+try {
+  await editor.locator('#testSoloBtn').click({ timeout: 60000 });
+} catch {
+  problems.push('editor de mapas: no está el botón Probar solo');
+}
+await waitEditor(false, 'Probar no arrancó la carrera');
+// La carga de la carrera y la cuenta regresiva.
+await sleep(6000);
+await shot('10_prueba_de_mapa');
+await page.keyboard.press('Escape');
+await waitEditor(true, 'ESC en la prueba no volvió al editor');
+await sleep(1000);
+await shot('11_editor_de_mapas');
+try {
+  await editor.locator('#backBtn').click({ timeout: 60000 });
+} catch {
+  problems.push('editor de mapas: no está el botón Volver al juego');
+}
+await waitEditor(false, 'Volver al juego no cerró el editor');
+await frames('12_menu_tras_editor', 2);
+console.log(`editor de mapas: ${(await editorOpen()) ? 'quedó abierto' : 'cerrado, de vuelta en el menú'}`);
 
 await browser.close();
 

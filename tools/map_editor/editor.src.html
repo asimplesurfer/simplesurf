@@ -1,4 +1,5 @@
 <title>Editor de mapas SimpleSurf</title>
+<meta name="claude:search" content="Editor de mapas del juego de surf SimpleSurf. Se dibuja la pista vista desde arriba, se ponen islas, selva, aros de nitro, géiseres y otras piezas, y se revisa que el mapa esté bien. Un editor de niveles en 2D, con herramientas a la izquierda y propiedades a la derecha.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -73,6 +74,8 @@ select.btn { padding-right: 8px; }
 .app { flex: 1; min-height: 0; display: grid; grid-template-columns: auto 1fr 300px; grid-template-rows: minmax(0, 1fr); gap: 10px; }
 .tools { display: flex; flex-direction: column; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
 .tool[hidden] { display: none; }
+/* Lo escondido queda escondido (los botones y las secciones tienen su display). */
+[hidden] { display: none !important; }
 /* Pantalla baja: si las herramientas no entran en una columna, van en dos o
    tres (así se ven todas, también Punto de control y las de abajo). */
 @media (min-width: 861px) {
@@ -164,6 +167,9 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="btn" id="exportBtn">Ver JSON</button>
     <button class="btn" id="downloadBtn" title="Baja el archivo del mapa para subirlo a world/maps/ en GitHub">Descargar mapa</button>
     <button class="btn primary" id="saveBtn" title="Lo deja guardado para que Claude lo agregue al juego">Guardar para el juego</button>
+    <button class="btn primary" id="testBotsBtn" hidden title="Corré una carrera contra bots en este mapa, tal como está ahora (Ctrl+Enter). Con Esc volvés acá">Probar con bots</button>
+    <button class="btn primary" id="testSoloBtn" hidden title="Corré vos solo en este mapa, tal como está ahora (Ctrl+Shift+Enter). Con Esc volvés acá">Probar solo</button>
+    <button class="btn" id="backBtn" hidden title="Cierra el editor y vuelve al menú del juego. El mapa queda como lo dejaste">Volver al juego</button>
   </div>
 </header>
 
@@ -214,7 +220,7 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
       <div class="stats" id="stats"></div>
       <ul class="warns" id="warns"></ul>
     </section>
-    <section>
+    <section id="savedSection">
       <h2>Guardados para el juego</h2>
       <div class="saved-list" id="savedList"><p class="note">Cargando…</p></div>
     </section>
@@ -689,6 +695,14 @@ const cam = { x: 0, z: 0, zoom: 1 };
 const hist = { stack: [], at: -1 };
 let cache = null;
 let db = null;
+// El mismo editor anda en dos lugares: como artefacto de Claude y adentro del
+// juego (lo abre el menú del juego en un marco, con "?juego=1"; ver
+// core/editor/map_editor.gd). Adentro del juego se puede probar el mapa al
+// toque (Probar) y no está la base de Claude (Guardar para el juego).
+const GAME = (() => {
+  try { return new URLSearchParams(location.search).has("juego") && parent !== window && parent.simpleSurf ? parent.simpleSurf : null; }
+  catch { return null; }
+})();
 
 const cv = document.getElementById("cv");
 const ctx = cv.getContext("2d");
@@ -3681,6 +3695,16 @@ $("downloadBtn").onclick = async () => {
 $("jsonDownload").onclick = () => downloadMap();
 async function downloadMap() {
   const d = toJSON(map);
+  if (GAME) {
+    // Adentro del juego: baja el archivo derecho.
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([prettyJSON(d) + "\n"], { type: "application/json" }));
+    a.download = `${d.id}.json`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast(`Listo: ${d.id}.json. Pasáselo a Claude o subilo a world/maps/ en GitHub.`);
+    return;
+  }
   try {
     const dl = await window.claude?.use?.("downloads");
     if (!dl) throw { code: "unavailable" };
@@ -3759,7 +3783,7 @@ async function deleteSaved(id) {
 }
 // El borrador (un mapa nuevo o importado que no está guardado): se tira y se vuelve al mapa del juego.
 async function discardDraft() {
-  const text = "Se pierde todo lo que hiciste en este mapa (no está guardado). Si lo querés, antes tocá Guardar para el juego o Descargar mapa.";
+  const text = "Se pierde todo lo que hiciste en este mapa (no está guardado). Si lo querés, antes tocá " + (GAME ? "" : "Guardar para el juego o ") + "Descargar mapa.";
   if (!(await askConfirm(`¿Descartar el borrador "${cap(map.name)}"?`, text, "Descartar"))) return;
   openMap("builtin:" + START_MAP);
   toast("Borrador descartado.");
@@ -3776,6 +3800,44 @@ async function connectDb() {
     snap.docs.forEach((doc) => { try { const d = doc.data(); const m = JSON.parse(d.json); saved.set(doc.id, { ...m, updated: d.updated }); } catch {} });
     renderSaved(); fillPicker();
   }, () => renderSaved());
+}
+
+// ---------------------------------------------------------------------------
+// Adentro del juego: probar el mapa al toque.
+// ---------------------------------------------------------------------------
+// Le pasa al juego el mapa tal como está y el juego arranca una carrera ahí
+// (no se guarda en ningún lado). Con Esc, el juego vuelve a mostrar el editor.
+let lastTestBots = true;
+function testMap(withBots) {
+  if (!GAME) return;
+  if (drawing) finishDrawing();
+  const errs = review().out.filter((r) => r[0] === "bad");
+  if (errs.length) { toast("Primero arreglá los errores de la revisión: " + errs[0][1]); return; }
+  lastTestBots = withBots;
+  saveDraft();
+  toast("Armando el mapa…");
+  try { GAME.onTest(JSON.stringify(toJSON(map)), withBots); }
+  catch { toast("No se pudo pasar el mapa al juego. Recargá la página y probá de nuevo."); }
+}
+// El juego contesta: una lista con lo que está mal (vacía si arrancó).
+window.simpleSurfResult = (errors) => {
+  if (errors?.length) toast("El juego no pudo armar el mapa: " + errors[0] + ".");
+  else $("toast").hidden = true;
+};
+// El juego volvió a mostrar el editor (al abrirlo o al volver de una prueba).
+window.simpleSurfShown = () => { window.focus(); resize(); draw(); };
+if (GAME) {
+  for (const id of ["testBotsBtn", "testSoloBtn", "backBtn"]) $(id).hidden = false;
+  $("saveBtn").hidden = true;
+  $("savedSection").hidden = true;
+  $("downloadBtn").title = "Baja el archivo del mapa, para pasárselo a Claude o subirlo a world/maps/ en GitHub";
+  $("testBotsBtn").onclick = () => testMap(true);
+  $("testSoloBtn").onclick = () => testMap(false);
+  $("backBtn").onclick = () => { saveDraft(); try { GAME.onClose(); } catch {} };
+  // Ctrl+Enter prueba con bots; con Shift, solo.
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); testMap(!e.shiftKey); }
+  }, true);
 }
 
 // Borrador local (por si se cierra la página).
@@ -3804,5 +3866,5 @@ sel = { kind: "map" };
 setTool("select");
 requestAnimationFrame(() => { resize(); fit(); });
 document.fonts?.ready.then(draw);
-connectDb();
+if (!GAME) connectDb();
 </script>
