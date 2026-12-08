@@ -101,6 +101,11 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .hint .msg { background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; max-width: 60ch; font-size: 12.5px; }
 .hint .coords { font: 12px var(--f-mono); background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .zoom { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; }
+/* Mostrar u ocultar por tipo (aros, rocas...): una fila arriba del mapa. */
+.layers { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 330px);
+  background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line); border-radius: 99px; padding: 3px 5px 3px 11px; font-size: 12px; color: var(--muted); }
+.layers button { border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 99px; padding: 3px 9px; font: 500 12px var(--f-body); text-decoration: line-through; }
+.layers button[aria-pressed="true"] { background: var(--panel-2); border-color: var(--line); color: var(--ink); text-decoration: none; }
 .zoom .btn { width: 34px; height: 34px; justify-content: center; padding: 0; }
 
 aside { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: auto; min-height: 0; display: flex; flex-direction: column; }
@@ -195,6 +200,7 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="geyser" title="Géiser (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="19" rx="6" ry="2"/><path d="M12 17V6m-3 4l3-4 3 4M8 13c-1-2 0-4 1-5m7 5c1-2 0-4-1-5"/></svg><span class="key">G</span></button>
     <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
     <button class="tool" data-tool="checkpoint" title="Punto de control: clic sobre la pista; la vuelta cuenta solo si se pasa por todos, en orden (C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v14"/><path d="M3 19h18" stroke-dasharray="2.5 2.5"/><circle cx="12" cy="7" r="3" fill="currentColor" stroke="none"/></svg><span class="key">C</span></button>
+    <button class="tool" data-tool="rock" title="Roca: clic para ponerla; después se arrastra para moverla (K). Chocarla tira de la tabla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 18l2-7 5-4 6 2 3 6-1 3z"/><path d="M11 7l1 5 5 2" stroke-linecap="round"/></svg><span class="key">K</span></button>
     <button class="tool" data-tool="rock_arch" title="Arco de roca (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20V12a9 9 0 0118 0v8h-4v-8a5 5 0 00-10 0v8z"/></svg></button>
     <button class="tool" data-tool="waterfall" title="Cascada (ponela en la salida de una cueva, cruzando la pista)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4h16M7 4v12M11 4v14M15 4v12M19 4v10"/><path d="M4 20c2-1.5 4-1.5 6 0s4 1.5 6 0 3-1 4-.5"/></svg></button>
     <button class="tool" data-tool="shipwreck" title="Barco hundido (paisaje)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 15h18l-3 5H6z"/><path d="M11 15V4l6 7h-6"/></svg></button>
@@ -202,6 +208,7 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
 
   <div class="stage">
     <canvas id="cv" aria-label="Mapa"></canvas>
+    <div class="layers" id="layers" aria-label="Qué se ve en el mapa"><span>Ver</span></div>
     <div class="zoom">
       <button class="btn" id="zoomIn" aria-label="Acercar">+</button>
       <button class="btn" id="zoomOut" aria-label="Alejar">−</button>
@@ -285,7 +292,7 @@ const isClosed = (p) => DRAWN[p.type]?.closed !== false;
 const MAP_FIELDS = [
   ["name", "Nombre en el menú", "text"], ["order", "Número de mapa", "int"], ["laps", "Vueltas", "int"],
   ["half_width", "Mitad del ancho de pista (m)", "num"], ["smoothing", "Redondeo de curvas", "int"],
-  ["ring_count", "Aros de nitro al azar", "int"], ["rock_count", "Rocas en la pista", "int"],
+  ["ring_count", "Aros de nitro al azar", "int"], ["rock_count", "Rocas al azar", "int"],
   ["max_bots", "Bots como máximo (0 a 7)", "int"],
 ];
 
@@ -823,7 +830,7 @@ function draw() {
     else if (p.type === "tropical_island" || p.type === "island_split" || p.type === "jungle_bank") return; // ya dibujadas
     else if (DRAWN[p.type]) drawShapeGeneric(p, shapes[i], C, on);
     else if (p.a && p.b) drawTwoGeneric(p, C, on);
-    else drawPiece(p, C, on);
+    else if (!layerHidden(p.type)) drawPiece(p, C, on);
   });
   drawPaint(C);
   if (pendingLights) {
@@ -919,6 +926,38 @@ function drawStart(line, hw) {
     ctx.beginPath(); ctx.moveTo(p0[0] + (p1[0] - p0[0]) * i / n, p0[1] + (p1[1] - p0[1]) * i / n);
     ctx.lineTo(p0[0] + (p1[0] - p0[0]) * (i + 1) / n, p0[1] + (p1[1] - p0[1]) * (i + 1) / n); ctx.stroke();
   }
+  // Para dónde salen: una flecha grande pegada a la meta (siempre a la vista).
+  const s = toScreen(add(a, mul(d, Math.min(hw * 0.9, 14) / l))), k = Math.max(9, Math.min(hw * 0.55 * cam.zoom, 26));
+  ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(Math.atan2(d[1], d[0]));
+  ctx.beginPath(); ctx.moveTo(k * 1.5, 0); ctx.lineTo(0, -k); ctx.lineTo(0, -k * 0.4); ctx.lineTo(-k * 1.3, -k * 0.4); ctx.lineTo(-k * 1.3, k * 0.4); ctx.lineTo(0, k * 0.4); ctx.lineTo(0, k); ctx.closePath();
+  ctx.fillStyle = "#ffd23f"; ctx.fill(); ctx.strokeStyle = "#0b2230"; ctx.lineWidth = 1.5; ctx.lineJoin = "round"; ctx.stroke();
+  ctx.restore();
+}
+// Da vuelta la largada: la carrera sale para el otro lado, por la misma pista
+// (la meta queda donde está). Los puntos de la pista, los caminos
+// alternativos y los puntos de control pasan a ir en el otro orden.
+function flipStart() {
+  const n = map.path.length;
+  if (!n || map.open) { toast("Primero cerrá la pista."); return; }
+  const flipNode = (q) => ({ ...q, in: q.out, out: q.in });
+  // Sin recta de meta, la largada es el primer punto: ese queda primero.
+  const at = (i) => (map.start ? n - 1 - i : (n - i) % n);
+  if (!map.start && (map.branches || []).some((b) => b.from === 0)) { toast("Con un camino alternativo que sale de la largada, primero poné la recta de la meta (M)."); return; }
+  const path = map.path.map(flipNode);
+  map.path = map.start ? path.reverse() : [path[0], ...path.slice(1).reverse()];
+  map.branches = (map.branches || []).map((b) => ({ ...b, from: at(b.to), to: at(b.from), path: b.path.map(flipNode).reverse() }));
+  if (map.start) {
+    const st = map.start, a = st.angle + 180;
+    st.angle = Math.round((a > 180 ? a - 360 : a) * 10) / 10;
+    [st.back, st.front] = [st.front, st.back];
+    if (st.bend) st.bend = -st.bend;
+  }
+  // Los puntos de control, en el orden nuevo (los mismos lugares).
+  const cps = map.pieces.map((p, i) => (p.type === "checkpoint" ? i : -1)).filter((i) => i >= 0);
+  const order = cps.map((i) => map.pieces[i]).reverse();
+  cps.forEach((i, k) => (map.pieces[i] = order[k]));
+  commit(); refreshPanel();
+  toast("Listo: ahora salen para el otro lado (mirá la flecha amarilla en la meta).");
 }
 function ring(s, r, color, handle) {
   ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
@@ -1064,6 +1103,11 @@ function drawPiece(p, C, on) {
     ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(e0[0], e0[1]); ctx.lineTo(e1[0], e1[1]); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = "#fff"; ctx.font = "600 11px Inter, sans-serif"; ctx.textAlign = "center"; ctx.fillText("cascada", s[0], s[1] - 9); ctx.textAlign = "start";
     if (on) { ring(s, Math.max(10, half * cam.zoom), C.sel, false); const h = toScreen([p.x + dx[0], p.z + dx[1]]); ctx.fillStyle = C.sel; ctx.beginPath(); ctx.arc(h[0], h[1], 6, 0, Math.PI * 2); ctx.fill(); }
+  } else if (p.type === "rock") {
+    const r = Math.max(4, (p.size ?? 2) * cam.zoom);
+    ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, Math.PI * 2); ctx.fillStyle = "#5b5f68"; ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 1.5; ctx.stroke();
+    if (on) ring(s, r, C.sel, false);
   } else if (p.type === "shipwreck") {
     const a = ((p.angle ?? 40.107) * Math.PI) / 180, k = Math.max(0.6, cam.zoom) * (p.size ?? 1.5);
     ctx.save(); ctx.translate(s[0], s[1]); ctx.rotate(-a);
@@ -2468,7 +2512,7 @@ function hitTest(s) {
   // Piezas chicas arriba de todo, después islas, rocas y la pista.
   for (let i = map.pieces.length - 1; i >= 0; i--) {
     const p = map.pieces[i];
-    if (!("x" in p)) continue;
+    if (!("x" in p) || layerHidden(p.type)) continue;
     const r = p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12
       : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : GEYSER_RADIUS + 2;
     if (dist(w, [p.x, p.z]) < Math.max(r, 9 / cam.zoom)) return { kind: "piece", i };
@@ -2549,6 +2593,7 @@ function onDown(e) {
     else {
       const p = { type: tool, x: w[0], z: w[1] };
       map.pieces.push(p); sel = { kind: "piece", i: map.pieces.length - 1 };
+      if (tool === "rock" && map.rock_count > 0) toast(`Además el juego reparte ${map.rock_count} rocas al azar. En el panel Mapa podés pasarlas al mapa para moverlas.`);
       if (tool === "nitro_ring" && map.ring_count > 0) toast(`Además el juego reparte ${map.ring_count} aros al azar. En el panel Mapa podés pasarlos al mapa para moverlos.`);
     }
     // Los puntos de control se ponen varios seguidos (1, 2, 3...): la herramienta sigue puesta.
@@ -2876,8 +2921,37 @@ function setHint() {
   }
   $("hint").textContent = h;
 }
+// ---------------------------------------------------------------------------
+// Mostrar u ocultar por tipo: lo que se pone de a muchos (aros, rocas, puntos
+// de control) se puede esconder para que no tape el mapa mientras se edita
+// otra cosa. Lo escondido no se dibuja ni se puede tocar; en el juego sale igual.
+// ---------------------------------------------------------------------------
+const LAYERS = [["nitro_ring", "Aros"], ["rock", "Rocas"], ["checkpoint", "Puntos de control"]].filter((l) => PIECES[l[0]]);
+const hiddenLayers = new Set((() => { try { return JSON.parse(localStorage.getItem("simplesurf-editor-hidden") || "[]"); } catch { return []; } })());
+function layerHidden(type) { return hiddenLayers.has(type); }
+function setLayer(type, show) {
+  if (show) hiddenLayers.delete(type); else hiddenLayers.add(type);
+  try { localStorage.setItem("simplesurf-editor-hidden", JSON.stringify([...hiddenLayers])); } catch {}
+  // Lo que se esconde no queda elegido.
+  if (!show && sel?.kind === "piece" && map.pieces[sel.i]?.type === type) { sel = { kind: "map" }; refreshPanel(); }
+  renderLayers(); draw();
+}
+function renderLayers() {
+  const box = $("layers");
+  box.querySelectorAll("button").forEach((b) => b.remove());
+  for (const [type, name] of LAYERS) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = name;
+    const on = !layerHidden(type);
+    b.setAttribute("aria-pressed", String(on));
+    b.title = on ? `Ocultar: ${name.toLowerCase()} (en el juego salen igual)` : `Mostrar: ${name.toLowerCase()}`;
+    b.onclick = () => setLayer(type, !on);
+    box.append(b);
+  }
+}
 function setTool(t) {
   if (drawing && t !== tool) cancelDrawing();
+  // Para poner algo hay que verlo.
+  if (layerHidden(t)) setLayer(t, true);
   if (PIECES[t]?.place !== "two_points") pendingLights = null;
   tool = t;
   syncPathDrawing();
@@ -3165,7 +3239,7 @@ window.addEventListener("keydown", (e) => {
   if (mod && isV) { e.preventDefault(); pasteClipboard(mouseWorld); return; }
   if (mod && isD) { e.preventDefault(); if (copySelection()) pasteClipboard(null); return; }
   if (selectedShape() && (k === "q" || k === "e")) { rotateSelection(k === "q" ? -15 : 15); return; }
-  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", o: "border", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser", n: "nitro_ring", c: "checkpoint" };
+  const map_ = { v: "select", h: "pan", d: "paint", j: "jungle_bank", o: "border", p: "track", b: "branch", r: "rock_formation", t: "tropical_island", m: "start", i: "island", g: "geyser", n: "nitro_ring", c: "checkpoint", k: "rock" };
   if (map_[k]) setTool(map_[k]);
   if (k === "f") fit();
   if (k === "+" || k === "=") zoomAt([W / 2, H / 2], 1.25);
@@ -3233,8 +3307,10 @@ function refreshPanel() {
       if (k === "smoothing" && (!map.path.length || isShuttle(map))) continue;
       box.append(field(label, kind, map[k], (v) => { map[k] = v; if (k === "name" && !lockedId()) map.id = slug(v); }, { id: k }));
       if (k === "ring_count") ringsNote(box);
+      if (k === "rock_count") rocksNote(box);
       if (k === "max_bots") box.append(note("Cuántos bots se pueden elegir en el menú con este mapa. Con 3 o menos anda bien en cualquier mapa; más bots (hasta 7) solo en mapas livianos, sin mucha selva ni islas."));
     }
+    if (map.path.length && !map.open) box.append(btn("Dar vuelta la largada", flipStart));
     if (!map.path.length && map.ring) box.append(field("Radio del anillo (m)", "num", map.ring_radius, (v) => (map.ring_radius = v), { id: "ring_radius" }));
     // Todas las guirnaldas a la vez: cuántos cables lleva cada una.
     const strings = map.pieces.filter((p) => p.type === "light_string");
@@ -3275,6 +3351,8 @@ function refreshPanel() {
     if (!isShuttle(map)) box.append(field("Curva leve (°, –10 a 10)", "num", st.bend, (v) => (st.bend = Math.max(-10, Math.min(10, v))), { bind: "bend" }));
     box.append(field("Dirección (°)", "num", st.angle, (v) => (st.angle = v), { bind: "angle" }));
     box.append(note(isShuttle(map) ? SHUTTLE_NOTE : "La largada siempre va en esta recta. La pista sale de la punta de adelante, pasa por tus puntos y vuelve por la de atrás. Arrastrá las puntas para alargarla o girarla; el círculo la mueve."));
+    box.append(note("Los surfistas salen para donde apunta la flecha amarilla de la meta."));
+    box.append(btn("Dar vuelta la largada", flipStart));
     box.append(btn("Quitar la recta (la meta vuelve al primer punto)", () => { map.start = null; sel = { kind: "map" }; commit(); refreshPanel(); }));
   } else if (s.kind === "path") {
     title.textContent = s.node >= 0 ? `Pista · punto ${s.node + 1}${s.node === 0 ? " (largada)" : ""}` : "Pista";
@@ -3434,6 +3512,65 @@ function ringsNote(box) {
       ? `${placed} ${placed === 1 ? "aro puesto" : "aros puestos"} en el mapa: siempre salen ahí. Arrastralos para moverlos; con Aro de nitro (N) agregás más.`
       : "No hay aros de nitro. Ponelos con la herramienta Aro de nitro (N)."));
   }
+}
+// Rocas en el panel del mapa: cuántas hay puestas y, si el juego reparte
+// otras al azar, el botón para pasarlas al mapa.
+function rocksNote(box) {
+  const placed = map.pieces.filter((p) => p.type === "rock").length;
+  const line = computed().line;
+  if (map.rock_count > 0) {
+    box.append(note(`El juego reparte ${map.rock_count} rocas al azar por la pista (acá no se ven)${placed ? `, además de las ${placed} puestas en el mapa` : ""}. Pasalas al mapa para ver dónde va cada una, moverlas o borrarlas.`));
+    if (line.length > 2 && !line.open) box.append(btn("Pasar las rocas al mapa", rocksToMap, true));
+  } else {
+    box.append(note(placed
+      ? `${placed} ${placed === 1 ? "roca puesta" : "rocas puestas"} en el mapa: siempre salen ahí. Arrastralas para moverlas; con Roca (K) agregás más.`
+      : "No hay rocas. Ponelas con la herramienta Roca (K)."));
+  }
+}
+// Pasa las rocas que el juego reparte al azar al mapa, una por una. Las
+// reparte parecido al juego (CourseObstacles.place): al azar por la vuelta y
+// por los caminos alternativos (según su largo), lejos de la largada, y a 10 m
+// o más de los aros y de las otras rocas. Desde ahí el juego ya no reparte.
+function rocksToMap() {
+  const { line, branches } = computed();
+  if (line.length < 3 || line.open) { toast("Primero cerrá la pista."); return; }
+  let seed = 4242;
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const range = (a, b) => a + (b - a) * rnd();
+  const lane = Math.max(map.half_width - 5, 0), total = lineLength(line), n = map.rock_count;
+  const taken = map.pieces.filter((p) => p.type === "rock" || p.type === "nitro_ring").map((p) => [p.x, p.z]);
+  const free = (q) => taken.every((t) => dist(t, q) >= 10);
+  let count = 0;
+  const put = (q) => {
+    taken.push(q); count++;
+    map.pieces.push({ type: "rock", x: round(q[0]), z: round(q[1]), size: round(range(1.4, 2.8)), shape_seed: 1 + Math.floor(rnd() * 1000) });
+  };
+  for (let done = 0, tries = 0; done < n && tries < 500; tries++) {
+    const s = rnd() * total;
+    // Lejos de la largada (Course.in_start_zone).
+    if (s < 0.0716 * total || s > total * (1 - 0.019)) continue;
+    const q = pointAlong(line, true, s, range(-lane, lane));
+    if (!free(q)) continue;
+    put(q); done++;
+  }
+  for (const bl of branches) {
+    if (bl.length < 2) continue;
+    const bLen = openLength(bl), k = Math.round((n * bLen) / total);
+    for (let done = 0, tries = 0; done < k && tries < 200; tries++) {
+      const q = pointAlong(bl, false, range(25, Math.max(bLen - 25, 26)), range(-lane, lane));
+      if (!free(q)) continue;
+      put(q); done++;
+    }
+  }
+  map.rock_count = 0;
+  if (layerHidden("rock")) setLayer("rock", true);
+  commit(); refreshPanel();
+  toast(`Listo: ${count} rocas en el mapa. Arrastralas para moverlas; siempre van a salir ahí.`);
 }
 // Pasa los aros que el juego reparte al azar al mapa, uno por uno, para
 // moverlos. Los reparte parecido al juego (CourseObstacles.place): parejos por
@@ -3863,6 +4000,7 @@ loadDraft();
 resetHistory();
 fillPicker();
 sel = { kind: "map" };
+renderLayers();
 setTool("select");
 requestAnimationFrame(() => { resize(); fit(); });
 document.fonts?.ready.then(draw);

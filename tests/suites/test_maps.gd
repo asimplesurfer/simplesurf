@@ -28,6 +28,7 @@ func run() -> void:
 	await _test_ring_looks()
 	await _test_ring_designs_fit()
 	await _test_placed_rings()
+	await _test_placed_rocks()
 	await _test_calm_zone()
 	await _test_archipelago()
 	await _test_atoll()
@@ -1791,3 +1792,40 @@ func _test_jungle_bank() -> void:
 		"el mapa de río tiene el agua de río")
 	m.queue_free()
 	await process_frame
+
+
+## Las rocas puestas a mano (piezas "rock"): salen en su lugar y con su
+## tamaño, y las que el mapa reparte al azar las esquivan.
+func _test_placed_rocks() -> void:
+	print("Rocas puestas a mano:")
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/maps/classic.json"))
+	var at: Vector3 = TrackMap.from_dict(data).make_track().position_at(2.0, 3.0)
+	data["rock_count"] = 0
+	data["pieces"] = (data.get("pieces", []) as Array) + [{"type": "rock", "x": at.x, "z": at.z, "size": 2.5, "shape_seed": 7}]
+	var errors := PackedStringArray()
+	var m := TrackMap.from_dict(data, errors)
+	var course := _course_for(m)
+	await process_frame
+	_check(errors.is_empty() and m.track_problems().is_empty(), "un mapa con una roca puesta a mano se carga %s" % str(errors))
+	_check(course.rocks.size() == 1, "sin rocas al azar, quedan solo las puestas a mano (%d)" % course.rocks.size())
+	if course.rocks.size() == 1:
+		var rock := course.rocks[0]
+		_check(Vector2(rock.position.x - at.x, rock.position.z - at.z).length() < 0.01 and is_equal_approx(rock.radius, 2.5),
+			"la roca sale donde dice el mapa, con su tamaño")
+	course.queue_free()
+	await process_frame
+	# Con rocas al azar además: ninguna pegada a la puesta a mano.
+	data["rock_count"] = 12
+	var course2 := _course_for(TrackMap.from_dict(data))
+	await process_frame
+	var near := 0
+	for rock in course2.rocks:
+		var d := Vector2(rock.position.x - at.x, rock.position.z - at.z).length()
+		if d > 0.01 and d < 10.0:
+			near += 1
+	_check(course2.rocks.size() == 13 and near == 0, "las rocas al azar esquivan a la puesta a mano (%d rocas, %d pegadas)" % [course2.rocks.size(), near])
+	course2.queue_free()
+	await process_frame
+	errors = PackedStringArray()
+	MapPiece.create({"type": "rock", "x": 0.0, "z": 0.0, "size": 40.0}, errors)
+	_check(not errors.is_empty(), "una roca de un tamaño imposible es un error del mapa")

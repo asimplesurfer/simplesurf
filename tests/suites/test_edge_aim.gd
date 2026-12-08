@@ -1,7 +1,8 @@
 extends "res://tests/test_base.gd"
 ## El rebote contra las boyas te endereza, a lo largo de la línea de boyas,
 ## para el lado que más te acerca a tu próximo control por la pista (ponderado
-## con hacia dónde mirás). En Ida y vuelta, ya pasado el control de la punta:
+## con hacia dónde mirás). En Ida y vuelta (se sale hacia el fondo), ya pasado
+## el control de la punta:
 ## a mitad del giro te deja volviendo (no hacia el fondo); un roce yendo
 ## derecho hacia la punta no te da vuelta; en la curva del fondo te lleva para
 ## el lado al que mirás. Antes del control, te sigue mandando hacia él.
@@ -29,19 +30,14 @@ func run() -> void:
 	await _wait(0.3)
 	var lim := _course.half_width - Course.EDGE_MARGIN - 0.1
 
-	# Punta de arriba: pasado el control 1, yendo hacia la punta (+z).
-	var a := await _walk(_race.progress_of(_rider), func() -> bool:
-		return _race.next_checkpoint(_rider) == 2 and _rider.position.z > 34.0)
-	var go := await _touch(Vector2(LANE_X - lim, 38.0), Vector2(-0.98, -0.2))
-	_check(go.y < -0.5, "punta de arriba, a mitad del giro: te deja volviendo (%.2f, %.2f)" % [go.x, go.y])
-
-	# Ida, antes del control 2: girando para volver, te sigue mandando a buscarlo.
-	a = await _walk(a, func() -> bool: return _rider.position.z < -195.0)
-	go = await _touch(Vector2(LANE_X - lim, -200.0), Vector2(-0.98, 0.2))
+	# Ida (la carrera sale hacia el fondo), antes del control 1, el de la punta
+	# de abajo: girando para volver, te sigue mandando a buscarlo.
+	var a := await _walk(_race.progress_of(_rider), func() -> bool: return _rider.position.z < -195.0)
+	var go := await _touch(Vector2(LANE_X - lim, -200.0), Vector2(-0.98, 0.2))
 	_check(go.y < -0.5, "antes del control de la punta, te manda a buscarlo (%.2f, %.2f)" % [go.x, go.y])
 
-	# Pasado el control 2 (el de la punta de abajo).
-	a = await _walk(a, func() -> bool: return _race.next_checkpoint(_rider) == 3)
+	# Pasado el control 1 (el de la punta de abajo).
+	a = await _walk(a, func() -> bool: return _race.next_checkpoint(_rider) == 2)
 	go = await _touch(Vector2(LANE_X - lim, -214.0), Vector2(-0.98, 0.2))
 	_check(go.y > 0.5, "a mitad del giro por la izquierda: te deja volviendo (%.2f, %.2f)" % [go.x, go.y])
 	go = await _touch(Vector2(LANE_X + lim, -214.0), Vector2(0.98, 0.2))
@@ -58,6 +54,12 @@ func run() -> void:
 	_check(go.x < -0.3, "en la curva del fondo, mirando a la izquierda: te lleva por la izquierda (%.2f, %.2f)" % [go.x, go.y])
 	go = await _touch(bottom + Vector2(1.0, 0.0), Vector2(0.3, -0.95))
 	_check(go.x > 0.3, "en la curva del fondo, mirando a la derecha: te lleva por la derecha (%.2f, %.2f)" % [go.x, go.y])
+
+	# Punta de arriba: pasado el control 2, yendo hacia la punta (+z).
+	a = await _walk(a, func() -> bool:
+		return _race.next_checkpoint(_rider) == 3 and _rider.position.z > 34.0)
+	go = await _touch(Vector2(LANE_X - lim, 38.0), Vector2(-0.98, -0.2))
+	_check(go.y < -0.5, "punta de arriba, a mitad del giro: te deja volviendo (%.2f, %.2f)" % [go.x, go.y])
 
 	_main.queue_free()
 	await process_frame
