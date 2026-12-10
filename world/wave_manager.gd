@@ -239,6 +239,7 @@ func _physics_process(delta: float) -> void:
 ## Pone una ola de carrera en el agua: al irse se achica entera (Swell.shrinks).
 func _add_race_swell(s: Swell) -> void:
 	s.shrinks = true
+	s.splits = true
 	_water.add_swell(s)
 
 
@@ -254,6 +255,7 @@ func _update_sea(delta: float) -> void:
 	if sea == null:
 		var lap_m := track.length()
 		sea = FixedSea.build(course.map.id, lap_m, wrapf(RaceManager.START_ANGLE, 0.0, TAU) / TAU * lap_m)
+		_sea_arches = _arches_on_track(track, lap_m, course.half_width)
 	var t := race.clock()
 	# El surfista de esta compu (online, los demás pueden ser de otras).
 	var r := race.sea_focus()
@@ -338,8 +340,55 @@ func _place_sea_swell(s: Swell, w: Array, track: TrackSpace, half_width: float, 
 	s.grow_time = FixedSea.GROW
 	s.fade_time = FixedSea.FADE
 	s.age = float(w[2])
+	_sea_cuts(s, w, track)
 	# La altura según la edad (sin moverla: el agua la mueve en cada paso).
 	s.update(0.0)
+
+
+## Contrarreloj: dónde está cada arco que parte las olas (Water.breakers) por la
+## pista: [cuál, metro de la vuelta, lateral], uno por cada vez que la pista
+## pasa por ahí (en Ida y vuelta, de ida y de vuelta).
+var _sea_arches: Array = []
+
+
+func _arches_on_track(track: TrackSpace, lap_m: float, half_width: float) -> Array:
+	var out: Array = []
+	for i in _water.breakers.size():
+		var b := _water.breakers[i]
+		var p := Vector3(b.x, 0.0, b.y)
+		for a in track.angles_near(p, half_width + 2.0):
+			var mid := track.position_at(a, 0.0)
+			var side := track.position_at(a, 1.0) - mid
+			var lateral := Vector2(p.x - mid.x, p.z - mid.z).dot(Vector2(side.x, side.z).normalized())
+			out.append([i, fposmod(a / TAU * lap_m, lap_m), lateral])
+	return out
+
+
+## Contrarreloj: los arcos que ya alcanzó la ola `w` del mar (ver
+## Water._split_swells), según el reloj: como las olas, los cortes son iguales en
+## todos los intentos (y en el mar del fantasma).
+func _sea_cuts(s: Swell, w: Array, track: TrackSpace) -> void:
+	var slot: Array = sea.slots[w[3]]
+	var angle := float(w[1]) / sea.lap_m * TAU
+	var mid := track.position_at(angle, 0.0)
+	var side := track.position_at(angle, 1.0) - mid
+	# Un metro hacia el costado de la pista, cuánto es a lo ancho de la ola.
+	var across := Vector2(-s.direction.y, s.direction.x).dot(Vector2(side.x, side.z).normalized())
+	var age := float(w[2])
+	var ids: Array[int] = []
+	for arch in _sea_arches:
+		var b := _water.breakers[int(arch[0])]
+		var reach := s.width * Water.BREAK_LEAD + b.w
+		# Cuánto le falta a la ola (que va hacia atrás en la pista) para llegar al arco.
+		var d := sea.ahead_of(float(arch[1]), float(w[1]), FixedSea.SPEED * FixedSea.LIFE.y + reach)
+		if d > reach or d + FixedSea.SPEED * age < -(s.width * 2.0 + b.w):
+			continue
+		var gw := (float(arch[2]) - float(slot[2])) * across
+		if absf(gw) > s.half_length + b.z or ids.has(int(arch[0])):
+			continue
+		ids.append(int(arch[0]))
+		s.hit_breaker(int(arch[0]), gw, b.z - Water.BREAK_INSIDE, maxf(age - (reach - d) / FixedSea.SPEED, 0.0))
+	s.keep_hits(ids)
 
 
 ## Corredores a los que se les garantizan olas: todos, personas y bots (antes

@@ -23,6 +23,11 @@ const FREE_DIRECTIONS := 16
 var _ring: MeshInstance3D
 var look: RingLook
 var _cooldowns: Dictionary = {}
+## Dónde estaba cada surfista en el paso anterior: id -> [paso de física,
+## punto]. Para ver si cruzó por adentro.
+var _last: Dictionary = {}
+## Más que esto (m) de un paso al otro no es moverse: lo pusieron en otro lado.
+const MAX_STEP := 3.0
 var _pulse: float = 0.0
 var _time: float = 0.0
 
@@ -54,16 +59,16 @@ func _ready() -> void:
 	add_child(_ring)
 
 
-## Llamado por Course cada frame. Devuelve true si el Rider lo agarró.
+## Llamado por Course cada frame. Devuelve true si el Rider lo agarró: si está
+## en el centro, o si de un paso al otro cruzó el diseño por adentro (por
+## cualquier lugar del hueco por donde se pasa sin chocar: ver
+## RingLook.opening_has).
 func try_collect(rider: Rider, now: float) -> bool:
 	var id := rider.get_instance_id()
+	var crossed := _crossed_inside(rider, id)
 	if _cooldowns.get(id, -100.0) > now:
 		return false
-	var d := Vector2(rider.position.x - position.x, rider.position.z - position.z).length()
-	# Altura del medio del cuerpo sobre el agua (el círculo flota más arriba).
-	var body := rider.position.y + 0.9 - (position.y - radius * 0.8)
-	var top := look.catch_top if look and look.catch_top > 0.0 else radius * 1.8 + 0.6
-	if d > catch_radius() or body > top or body < -radius * 0.2 - 0.6:
+	if not crossed and not _in_center(rider):
 		return false
 	_cooldowns[id] = now + cooldown
 	_pulse = 1.0
@@ -73,6 +78,39 @@ func try_collect(rider: Rider, now: float) -> bool:
 	rider.trigger_motivation()
 	rider.ring_collected.emit()
 	return true
+
+
+## true si está en el centro (cerca del medio, a la altura del círculo).
+func _in_center(rider: Rider) -> bool:
+	var d := Vector2(rider.position.x - position.x, rider.position.z - position.z).length()
+	# Altura del medio del cuerpo sobre el agua (el círculo flota más arriba).
+	var body := rider.position.y + RingLook.BODY_MID - (position.y - radius * 0.8)
+	var top := look.catch_top if look and look.catch_top > 0.0 else radius * 1.8 + 0.6
+	return d <= catch_radius() and body <= top and body >= -radius * 0.2 - 0.6
+
+
+## true si desde el paso anterior cruzó el plano del diseño (de adelante hacia
+## atrás o al revés: en Ida y vuelta se lo pasa en los dos sentidos) por adentro.
+func _crossed_inside(rider: Rider, id: int) -> bool:
+	if look == null:
+		return false
+	var frame := Engine.get_physics_frames()
+	var here := rider.global_position
+	var prev: Array = _last.get(id, [])
+	_last[id] = [frame, here]
+	return not prev.is_empty() and int(prev[0]) == frame - 1 and passes_through(prev[1], here)
+
+
+## true si yendo de `from` a `to` (los pies, en el mundo) cruza el plano del
+## diseño por adentro (ver RingLook.opening_has).
+func passes_through(from: Vector3, to: Vector3) -> bool:
+	if look == null or from.distance_to(to) > MAX_STEP:
+		return false
+	var a := look.to_local(from)
+	var b := look.to_local(to)
+	if (a.z > 0.0) == (b.z > 0.0):
+		return false
+	return look.opening_has(a.lerp(b, a.z / (a.z - b.z)))
 
 
 ## Radio (m) del centro por donde se pasa y se agarra la velocidad.

@@ -120,6 +120,7 @@ func _connect_riders() -> void:
 		r.ring_collected.connect(func() -> void: _event(k, "ring", []))
 		r.wave_punched.connect(func() -> void: _event(k, "wave_punch", []))
 		r.geyser_launched.connect(func() -> void: _event(k, "geyser", []))
+		r.arch_bounced.connect(func() -> void: _event(k, "arch_bounce", [_r(r.speed)]))
 		r.bumped.connect(func(_d: Vector3, strength: float) -> void: _event(k, "bumped", [_r(strength)]))
 	race.lap_started.connect(func(r: Rider, lap: int) -> void: _event(race.racers.find(r), "lap", [lap]))
 	race.checkpoint_passed.connect(func(r: Rider, number: int, _count: int) -> void: _event(race.racers.find(r), "checkpoint", [number]))

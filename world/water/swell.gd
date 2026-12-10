@@ -39,6 +39,26 @@ const LEAVE_WIDTH := 0.5
 const LEAVE_LENGTH := 0.35
 ## Cuánto se achicó (1 = entera; ver `shrinks`).
 var _size: float = 1.0
+## Carreras: la ola se parte donde su cresta llega a un arco (ver
+## Water.set_breakers): ahí se deshace y quedan dos olas, una a cada costado,
+## que siguen sin volver a juntarse. Hasta dos cortes: (w del medio del corte,
+## medio ancho sin ola; w del otro, su medio ancho), en metros a lo ancho desde
+## el medio de la cresta. Medio ancho NO_GAP: sin corte. Al costado del corte la
+## ola sube hasta su altura en GAP_EDGE m (las puntas nuevas). Igual en
+## water_surface.gdshaderinc (swell_c).
+var gaps: Vector4 = Vector4(0.0, NO_GAP, 0.0, NO_GAP)
+const NO_GAP := -100.0
+const GAP_EDGE := 5.0
+## Carreras: se parte con los arcos que alcanza (ver Water.set_breakers). Las
+## del mar de la contrarreloj también se parten, pero los cortes se los pone
+## WaveManager según el reloj (ver hit_breaker); las del modo trucos, no.
+var splits: bool = false
+## Cuánto tarda en abrirse un corte (s): la cresta baja y se deshace contra el
+## arco mientras llega.
+const GAP_OPEN := 1.2
+## Los arcos que alcanzó: [cuál (índice en Water.breakers), w del medio del
+## corte, medio ancho final sin ola, edad al alcanzarlo, ya salpicó].
+var _gap_hits: Array = []
 ## Modo trucos: ola de un evento (la estela del crucero, la de la ballena): no
 ## se engancha en el borde ni rompe en tubo; es para saltar.
 var no_tricks: bool = false
@@ -156,6 +176,66 @@ func update(delta: float) -> void:
 	breaking = clampf((age - grow_time) / BREAK_TIME, 0.0, 1.0)
 	if shrinks:
 		_resize(smoothstep(0.0, 1.0, leave))
+	_update_gaps()
+
+
+## La cresta alcanzó el arco `id` (ver Water.breakers) cuando tenía `at_age` s:
+## ahí se parte, en `w` (m a lo ancho desde el medio), y el corte se abre en
+## GAP_OPEN s hasta dejar `half` m sin ola a cada lado de `w`.
+func hit_breaker(id: int, w: float, half: float, at_age: float) -> void:
+	for h in _gap_hits:
+		if h[0] == id:
+			h[1] = w
+			h[2] = half
+			h[3] = at_age
+			_update_gaps()
+			return
+	_gap_hits.append([id, w, half, at_age, false])
+	_update_gaps()
+
+
+func has_hit(id: int) -> bool:
+	for h in _gap_hits:
+		if h[0] == id:
+			return true
+	return false
+
+
+## Se olvida de los arcos que no están en `ids` (el mar de la contrarreloj
+## vuelve a poner los cortes en cada paso, según el reloj).
+func keep_hits(ids: Array[int]) -> void:
+	_gap_hits = _gap_hits.filter(func(h: Array) -> bool: return ids.has(int(h[0])))
+	_update_gaps()
+
+
+## Los cortes como están ahora (los dos primeros arcos que alcanzó).
+func _update_gaps() -> void:
+	var g := Vector4(0.0, NO_GAP, 0.0, NO_GAP)
+	for i in mini(_gap_hits.size(), 2):
+		var h: Array = _gap_hits[i]
+		var k := clampf((age - float(h[3])) / GAP_OPEN, 0.0, 1.0)
+		k = 1.0 - (1.0 - k) * (1.0 - k)
+		g[i * 2] = float(h[1])
+		g[i * 2 + 1] = lerpf(-GAP_EDGE, float(h[2]), k)
+	gaps = g
+
+
+## Los arcos alcanzados que todavía no salpicaron, con la cresta ya contra el
+## arco: los marca (salpican una vez). Ver Water._split_swells.
+func splash_due(breakers: Array[Vector4]) -> Array[int]:
+	var out: Array[int] = []
+	for h in _gap_hits:
+		if h[4] or int(h[0]) >= breakers.size():
+			continue
+		var b := breakers[int(h[0])]
+		var u := local_coords(Vector2(b.x, b.y)).x
+		# Recién (una ola del mar que vuelve a entrar ya lo había pasado hace rato).
+		if age - float(h[3]) > GAP_OPEN + 3.0 or u < -(b.w + width):
+			h[4] = true
+		elif u <= b.w + width * 0.3:
+			h[4] = true
+			out.append(int(h[0]))
+	return out
 
 
 ## Lo ancho y lo largo al tamaño `size` (1 = entera; 0 = lo que le queda al
@@ -238,10 +318,10 @@ func height_at(p: Vector2) -> float:
 	if match_drawn:
 		if aw >= half_length or uw.x < -width * 4.0 or uw.x > width * 4.0 + lean():
 			return 0.0
-		uw.x = _source_u(uw.x, aw)
+		uw.x = _source_u(uw.x, uw.y)
 	if aw >= half_length or absf(uw.x) > width * 4.0:
 		return 0.0
-	return amplitude * exp(-(uw.x * uw.x) / (width * width)) * _edge(aw)
+	return amplitude * exp(-(uw.x * uw.x) / (width * width)) * _cross(uw.y)
 
 
 ## Derivadas de la altura en el mundo: (dh/dx, dh/dz).
@@ -259,17 +339,17 @@ func gradient_at(p: Vector2) -> Vector2:
 	if match_drawn:
 		if aw >= half_length or uw.x < -width * 4.0 or uw.x > width * 4.0 + lean():
 			return Vector2.ZERO
-		uw.x = _source_u(uw.x, aw)
+		uw.x = _source_u(uw.x, uw.y)
 	if aw >= half_length or absf(uw.x) > width * 4.0:
 		return Vector2.ZERO
 	var g := exp(-(uw.x * uw.x) / (width * width))
-	var e := _edge(aw)
+	var e := _cross(uw.y)
 	if match_drawn:
 		# Como en el dibujo: la cara de adelante, apretada, queda más empinada.
 		var n := g * e
 		stretch = maxf(1.0 + lean() * 3.0 * n * n * (-2.0 * uw.x / (width * width)) * g * e, 0.12)
 	var dh_du := amplitude * (-2.0 * uw.x / (width * width)) * g * e / stretch
-	var dh_dw := amplitude * g * _edge_derivative(aw) * signf(uw.y)
+	var dh_dw := amplitude * g * _cross_derivative(uw.y)
 	var perp := Vector2(-direction.y, direction.x)
 	return direction * dh_du + perp * dh_dw
 
@@ -279,11 +359,11 @@ func gradient_at(p: Vector2) -> Vector2:
 ## water_surface.gdshaderinc), así que se busca u0 con u0 + lean·n(u0)³ = u.
 ## Está entre u - lean y u. Rompiendo fuerte, el labio se pliega sobre la cara
 ## y hay más de uno: se queda con el más alto (lo que se ve y se pisa).
-func _source_u(u: float, aw: float) -> float:
+func _source_u(u: float, w: float) -> float:
 	var lean_now := lean()
 	if lean_now <= 0.0:
 		return u
-	var e := _edge(aw)
+	var e := _cross(w)
 	var lo := u - lean_now
 	var best := u
 	var best_n := -1.0
@@ -336,7 +416,7 @@ func plain_n(p: Vector2) -> float:
 	var aw := absf(uw.y)
 	if aw >= half_length or absf(uw.x) > width * 4.0:
 		return 0.0
-	return exp(-(uw.x * uw.x) / (width * width)) * _edge(aw)
+	return exp(-(uw.x * uw.x) / (width * width)) * _cross(uw.y)
 
 
 ## Dónde está la cresta (lo más alto) a lo largo de la dirección de avance (m
@@ -415,6 +495,42 @@ func _edge_derivative(aw: float) -> float:
 	return -6.0 * t * (1.0 - t) / ed
 
 
+## Cuánto hay de ola a lo ancho, en `w` (con signo: metros desde el medio de
+## la cresta): las puntas (`_edge`) y los cortes de los arcos (`gaps`).
+func _cross(w: float) -> float:
+	return _edge(absf(w)) * _gap_part(w - gaps.x, gaps.y) * _gap_part(w - gaps.z, gaps.w)
+
+
+## Cuánto queda de ola en `w` con los cortes de los arcos (0..1; sin las puntas).
+func gap_at(w: float) -> float:
+	return _gap_part(w - gaps.x, gaps.y) * _gap_part(w - gaps.z, gaps.w)
+
+
+## Derivada de `_cross` a lo ancho (d/dw, con signo).
+func _cross_derivative(w: float) -> float:
+	var e := _edge(absf(w))
+	var g1 := _gap_part(w - gaps.x, gaps.y)
+	var g2 := _gap_part(w - gaps.z, gaps.w)
+	return _edge_derivative(absf(w)) * signf(w) * g1 * g2 \
+		+ e * (_gap_derivative(w - gaps.x, gaps.y) * g2 + g1 * _gap_derivative(w - gaps.z, gaps.w))
+
+
+## Un corte a `d` m de su medio, con `half` m sin ola: 0 adentro, sube a 1 en
+## GAP_EDGE m.
+static func _gap_part(d: float, half: float) -> float:
+	return smoothstep(half, half + GAP_EDGE, absf(d))
+
+
+static func _gap_derivative(d: float, half: float) -> float:
+	var t := clampf((absf(d) - half) / GAP_EDGE, 0.0, 1.0)
+	return 6.0 * t * (1.0 - t) / GAP_EDGE * signf(d)
+
+
+## Para el shader: los cortes (ver `gaps`).
+func shader_c() -> Vector4:
+	return gaps
+
+
 ## Cuánto se corre la cresta hacia adelante (m), igual que en water_surface.gdshaderinc.
 func lean() -> float:
 	return (0.35 + 0.95 * breaking) * amplitude
@@ -439,7 +555,7 @@ func shader_b() -> Vector4:
 ## la ola se achica) el tubo se achica pero queda abierto: la boca. Igual en
 ## water_surface.gdshaderinc.
 func profile(u0: float, w: float) -> Vector2:
-	var e := _edge(absf(w))
+	var e := _cross(w)
 	var n := exp(-(u0 * u0) / (width * width)) * e
 	var off := lean() * n * n * n
 	var h := amplitude * n
@@ -616,7 +732,7 @@ const BAND_STEPS := 36
 
 func tube_band(w: float, clearance: float = 2.0, hip: float = 1.0) -> Vector2:
 	var a := amplitude
-	var floor_top := TUBE_FLOOR_Y * a * _edge(absf(w)) + hip
+	var floor_top := TUBE_FLOOR_Y * a * _cross(w) + hip
 	var lo := 0.7 * a
 	var hi := 2.1 * a
 	var best := Vector2.ZERO

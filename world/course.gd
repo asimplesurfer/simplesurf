@@ -104,6 +104,16 @@ func _ready() -> void:
 			for side in 20:
 				circle.append(Vector2(zone.x, zone.y) + Vector2.from_angle(TAU * side / 20.0) * zone.z)
 			_water.add_calm(circle, zone.w - zone.z, false)
+		# Las olas de las carreras se parten contra los arcos (ver Water.set_breakers).
+		_breaker_rings.clear()
+		var breakers: Array[Vector4] = []
+		for ring in rings:
+			if ring.solid_half_width() > 0.0:
+				_breaker_rings.append(ring)
+				breakers.append(Vector4(ring.position.x, ring.position.z, ring.solid_half_width(), ring.solid_half_depth()))
+		_water.set_breakers(breakers)
+		if not _water.swell_broke.is_connected(_on_swell_broke):
+			_water.swell_broke.connect(_on_swell_broke)
 		# Las zonas sin olas que dibujó el mapa (ver CalmZonePiece), y las de
 		# olas más chicas de lo que flota (`keep`: ver RampPiece).
 		for zone in registered("calm"):
@@ -262,11 +272,14 @@ func _apply_to_rider(rider: Rider) -> void:
 			_crash(rider, _safe_position_beside(rock, rider, at), at)
 			return
 
-	# Los círculos con arco se chocan: por el centro se pasa (y da la velocidad);
-	# cualquier otra parte tira de la tabla.
+	# Los círculos con arco se chocan: por adentro se pasa (y da la velocidad);
+	# cualquier otra parte tira de la tabla. Cayendo arriba del arco, rebota
+	# (y un rato después del rebote no choca el arco: va pasándolo).
 	for ring in rings:
-		if ring.visible and not rider.is_fallen() and ring.is_hitting(rider):
+		if ring.visible and not rider.is_fallen() and rider.arch_grace <= 0.0 and ring.is_hitting(rider):
 			var at := aim_for(rider, rider.position)
+			if _bounce_off_top(ring, rider, at):
+				return
 			_crash(rider, _safe_position_past(ring, rider, at), at)
 			return
 
@@ -586,6 +599,19 @@ const CALM_MARGIN := 0.75
 const CALM_FADE := 4.0
 
 
+## Los arcos que parten las olas, en el orden de Water.breakers.
+var _breaker_rings: Array[NitroRing] = []
+
+
+## Una ola grande llegó a un arco: se deshace contra él (espuma que salpica).
+func _on_swell_broke(index: int, swell: Swell) -> void:
+	if index >= _breaker_rings.size():
+		return
+	var ring := _breaker_rings[index]
+	if is_instance_valid(ring) and ring.visible and ring.look:
+		ring.look.wave_splash(swell.direction, swell.amplitude)
+
+
 func calm_zones() -> Array[Vector4]:
 	var out: Array[Vector4] = []
 	for ring in rings:
@@ -594,6 +620,26 @@ func calm_zones() -> Array[Vector4]:
 		var r0 := maxf(ring.catch_radius(), ring.solid_half_depth()) + CALM_MARGIN
 		out.append(Vector4(ring.position.x, ring.position.z, r0, r0 + CALM_FADE))
 	return out
+
+
+## Cayendo arriba de un arco (en el aire y bien arriba del agua, tocándolo
+## desde arriba: ver RingLook.top_above) no se cae: rebota hacia adelante (el
+## sentido de la carrera) y arriba, con motivación. Devuelve true si rebotó.
+func _bounce_off_top(ring: NitroRing, rider: Rider, at: Vector4) -> bool:
+	if ring.look == null or rider.grounded:
+		return false
+	if rider.position.y - _water_height(rider.position.x, rider.position.z) < ARCH_TOP_MIN:
+		return false
+	var top := ring.look.top_above(rider.position)
+	if is_nan(top):
+		return false
+	rider.arch_bounce(top, aim_dir(at))
+	return true
+
+
+## Cuánto arriba del agua (m) tienen que estar los pies para rebotar en un arco
+## (más abajo, contra la base o una islita, se choca como siempre).
+const ARCH_TOP_MIN := 1.5
 
 
 ## Después de chocar un arco: pasando el arco hacia donde va el Rider en la

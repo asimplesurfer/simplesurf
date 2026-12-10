@@ -88,6 +88,11 @@ var catch_top: float = 0.0
 ## costados y hacia adelante y atrás. 0: no se choca.
 var solid_half_width: float = 0.0
 var solid_half_depth: float = 0.0
+## En los diseños que no se chocan, hasta dónde a cada costado (m, en el mundo,
+## desde el centro) cuenta como pasar por adentro (los delfines: todo lo que
+## queda debajo del salto). 0: el centro (`catch_radius`). En los que se
+## chocan sale de lo que se choca (ver `opening_has`).
+var open_half_width: float = 0.0
 
 ## Lo que se choca, en coordenadas propias (sin la escala): esferas, cápsulas
 ## y elipsoides.
@@ -95,6 +100,19 @@ var _solids: Array[Dictionary] = []
 ## El cuerpo del surfista: puntos a estas alturas sobre la tabla, con este radio (m).
 const BODY_HEIGHTS := [0.35, 1.0, 1.6]
 const BODY_RADIUS := 0.35
+## El medio del cuerpo (m sobre la tabla): hasta `catch_top`.
+const BODY_MID := 0.9
+## Desde abajo, lo que se choca es más chico que lo que se ve (m): saltando por
+## adentro del arco, el techo perdona (como en los juegos, donde lo que choca es
+## un poco más chico que el dibujo). De costado y desde arriba, como se ve.
+## Cuenta como "desde abajo" si lo que toca está mayormente arriba (ver `_from_below`).
+const ROOF_GIVE := 0.5
+## Cayendo sobre el arco: hasta cuánto (m) se lo puede subir para dejarlo
+## arriba de lo que choca (ver `top_above`).
+const LAND_LIFT := 1.2
+## Paso (m) con el que se busca qué hay a los costados y arriba (ver
+## `_solid_toward`).
+const OPEN_STEP := 0.1
 ## El centro se achica esto (m) para no agarrar la velocidad rozando una pata,
 ## y no pasa de MAX_CATCH (m; en un arco muy ancho, igual hay que apuntar).
 const CATCH_MARGIN := 0.1
@@ -249,6 +267,49 @@ func collected() -> void:
 	wake(burst, true, true)
 
 
+## Una ola grande llegó al arco (avanzando hacia `dir`, de `amplitude` m) y se
+## deshace contra él: espuma que salpica hacia arriba contra la cara del arco
+## que mira a la ola, a lo ancho del arco, más alta cuanto más grande la ola.
+func wave_splash(dir: Vector2, amplitude: float) -> void:
+	if solid_half_width <= 0.0 or dir.length() < 0.1:
+		return
+	var d := dir.normalized()
+	var fwd := Vector3(d.x, 0.0, d.y)
+	var across := Vector3(-d.y, 0.0, d.x)
+	var base := Vector3(global_position.x, global_position.y, global_position.z) - fwd * solid_half_depth
+	var place := Transform3D(Basis(across, Vector3.UP, fwd), base + Vector3.UP * 0.3)
+	var k := clampf(amplitude / 4.0, 0.3, 1.5)
+	# Gotas que saltan contra el arco y caen.
+	var drops := particles(int(70 * k) + 30, 1.4, 0.45, Color(0.95, 0.99, 1.0))
+	drops.top_level = true
+	drops.global_transform = place
+	drops.one_shot = true
+	drops.explosiveness = 0.75
+	drops.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	drops.emission_box_extents = Vector3(solid_half_width * 0.85, 0.3, 0.6)
+	drops.direction = Vector3(0.0, 1.0, -0.35)
+	drops.spread = 25.0
+	drops.initial_velocity_min = 5.0 * k + 3.0
+	drops.initial_velocity_max = 9.0 * k + 4.0
+	drops.gravity = Vector3(0.0, -14.0, 0.0)
+	wake(drops, true, true)
+	# Espuma blanca (bruma) que sube y se deshace.
+	var foam := WaterFx.soft_particles(int(36 * k) + 14, 1.8, 2.4)
+	add_child(foam)
+	foam.top_level = true
+	foam.global_transform = place
+	foam.one_shot = true
+	foam.explosiveness = 0.6
+	foam.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	foam.emission_box_extents = Vector3(solid_half_width * 0.9, 0.4, 0.8)
+	foam.direction = Vector3(0.0, 1.0, -0.2)
+	foam.spread = 30.0
+	foam.initial_velocity_min = 3.0 * k + 1.5
+	foam.initial_velocity_max = 6.0 * k + 2.0
+	foam.gravity = Vector3(0.0, -6.0, 0.0)
+	wake(foam, true, true)
+
+
 ## Partículas simples (bolitas que se achican al final), en el mundo.
 ## Arrancan dormidas (sin dibujarse): se prenden con `wake`.
 func particles(amount: int, lifetime: float, size: float, color: Color) -> CPUParticles3D:
@@ -350,27 +411,96 @@ func is_hitting_at(at: Vector3) -> bool:
 	var flat := Vector2(at.x - global_position.x, at.z - global_position.z)
 	if flat.length() > maxf(solid_half_width, solid_half_depth) + 1.0:
 		return false
+	return _body_hits(to_local(at))
+
+
+## true si el punto `p` (coordenadas propias) está a menos de `pad` de algo que
+## se choca. Lo que le queda arriba (lo toca desde abajo) choca `roof_give` m
+## (en el mundo) más chico.
+func _inside(p: Vector3, pad: float, roof_give: float = ROOF_GIVE) -> bool:
+	var give := roof_give / look_scale
+	for sh in _solids:
+		match sh.kind:
+			"sphere":
+				var to: Vector3 = sh.c - p
+				if to.length() < sh.r + pad - give * _from_below(to):
+					return true
+			"capsule":
+				var q := Geometry3D.get_closest_point_to_segment(p, sh.a, sh.b)
+				if p.distance_to(q) < sh.r + pad - give * _from_below(q - p):
+					return true
+			"ellipsoid":
+				var pe: float = pad - give * _from_below(sh.c - p)
+				if ((p - sh.c) / (sh.size + Vector3.ONE * pe)).length() < 1.0:
+					return true
+	return false
+
+
+## Cuánto se lo toca desde abajo (0..1) si lo que se choca está hacia `to`:
+## 1 si está justo arriba, 0 de costado o abajo.
+static func _from_below(to: Vector3) -> float:
+	var d := to.length()
+	if d < 0.0001:
+		return 0.0
+	return smoothstep(0.5, 0.9, to.y / d)
+
+
+## true si un cuerpo con los pies en `feet` (coordenadas propias) choca algo.
+func _body_hits(feet: Vector3, roof_give: float = ROOF_GIVE) -> bool:
 	var pad := BODY_RADIUS / look_scale
 	for h in BODY_HEIGHTS:
-		if _inside(to_local(at + Vector3.UP * h), pad):
+		if _inside(feet + Vector3.UP * h / look_scale, pad, roof_give):
 			return true
 	return false
 
 
-## true si el punto `p` (coordenadas propias) está a menos de `pad` de algo que se choca.
-func _inside(p: Vector3, pad: float) -> bool:
-	for sh in _solids:
-		match sh.kind:
-			"sphere":
-				if p.distance_to(sh.c) < sh.r + pad:
-					return true
-			"capsule":
-				if p.distance_to(Geometry3D.get_closest_point_to_segment(p, sh.a, sh.b)) < sh.r + pad:
-					return true
-			"ellipsoid":
-				if ((p - sh.c) / (sh.size + Vector3.ONE * pad)).length() < 1.0:
-					return true
+## true si un cuerpo con los pies en `c` (coordenadas propias, al cruzar el
+## plano del medio: z = 0) está pasando por adentro. En los que se chocan:
+## adentro del arco, con algo que se choca a la izquierda, a la derecha y
+## arriba (las patas y el techo, tengan la forma que tengan). Por dónde se puede
+## pasar sin chocar lo decide el choque (con la misma forma): acá solo se mira
+## que sea adentro. En los demás: hasta `open_half_width` a cada costado y con
+## el medio del cuerpo hasta `catch_top`.
+func opening_has(c: Vector3) -> bool:
+	var feet := c.y * look_scale
+	if feet < -1.5:
+		return false
+	if _solids.is_empty():
+		var half := open_half_width if open_half_width > 0.0 else catch_radius
+		return half > 0.0 and absf(c.x) * look_scale <= half and (catch_top <= 0.0 or feet + BODY_MID <= catch_top)
+	for dir in [Vector3.LEFT, Vector3.RIGHT, Vector3.UP]:
+		if not _solid_toward(c, dir):
+			return false
+	return true
+
+
+## true si, desde un cuerpo con los pies en `c` (coordenadas propias), hacia
+## `dir` hay algo que se choca (a lo sumo a OPEN_SCAN m).
+func _solid_toward(c: Vector3, dir: Vector3) -> bool:
+	var d := OPEN_STEP
+	while d <= OPEN_SCAN:
+		if _body_hits(c + dir * d / look_scale):
+			return true
+		d += OPEN_STEP * 2.0
 	return false
+
+
+## Hasta dónde se busca a los costados y arriba (m; ver _solid_toward).
+const OPEN_SCAN := 16.0
+
+
+## Cayendo sobre el arco: la altura (m, en el mundo) a la que hay que subir un
+## cuerpo parado en `at` para que no choque (hasta LAND_LIFT m): queda arriba de
+## lo que tocó. NAN si subiéndolo igual choca (no lo tocó desde arriba: le
+## pegó de costado o desde abajo).
+func top_above(at: Vector3) -> float:
+	var k := 1
+	while k * 0.1 <= LAND_LIFT + 0.001:
+		var up := at + Vector3.UP * 0.1 * k
+		if not is_hitting_at(up):
+			return up.y
+		k += 1
+	return NAN
 
 
 ## Con lo que se choca ya puesto: hasta dónde llega y el centro por donde se

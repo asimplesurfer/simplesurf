@@ -247,9 +247,52 @@ func _physics_process(delta: float) -> void:
 		swells[i].update(delta)
 		if swells[i].is_dead():
 			swells.remove_at(i)
+	_split_swells()
 	if ring_wave:
 		ring_wave.update(delta)
 	_push_swells()
+
+
+## Los arcos que parten las olas (ver Swell.gaps): (x, z del medio, medio ancho,
+## medio largo), en metros. Los pone Course.
+var breakers: Array[Vector4] = []
+## Una ola grande llegó a un arco (el `index` de breakers) y se deshace contra
+## él: para la espuma que salpica (ver Course).
+signal swell_broke(index: int, swell: Swell)
+## La cresta alcanza un arco cuando la cara de adelante lo toca: a tantas veces
+## el ancho de la ola (más el medio largo del arco) del medio del arco.
+const BREAK_LEAD := 1.2
+## El corte deja sin ola el ancho del arco menos esto (m) a cada lado: la ola
+## sube hasta su altura entre las patas y Swell.GAP_EDGE m más afuera.
+const BREAK_INSIDE := 1.0
+
+
+func set_breakers(list: Array[Vector4]) -> void:
+	breakers = list
+
+
+## Cada ola de carrera que alcanza un arco (la cara de adelante lo toca) se
+## parte ahí: la parte que choca se deshace y quedan dos olas, una a cada
+## costado, que siguen sin volver a juntarse. Una que nace con el arco ya
+## atrás, no.
+func _split_swells() -> void:
+	if breakers.is_empty():
+		return
+	for s in swells:
+		if s.splits and s.amplitude > 0.0:
+			for i in breakers.size():
+				if s.has_hit(i):
+					continue
+				var b := breakers[i]
+				var uw := s.local_coords(Vector2(b.x, b.y))
+				if uw.x > s.width * BREAK_LEAD + b.w or uw.x < -(s.width * 2.0 + b.w):
+					continue
+				if absf(uw.y) > s.half_length + b.z:
+					continue
+				s.hit_breaker(i, uw.y, b.z - BREAK_INSIDE, s.age)
+		if s.amplitude > 0.5:
+			for i in s.splash_due(breakers):
+				swell_broke.emit(i, s)
 
 
 ## Reloj de los efectos del shader (espuma, destellos, lluvia): da la vuelta cada
@@ -316,6 +359,27 @@ func height_ahead(x: float, z: float, dt: float) -> float:
 	if h != 0.0:
 		h *= _island_fade(p)
 	return waves.height_at(x, z, time + dt) + h
+
+
+## Cuánto está entera la ola grande que hay en (x, z), 0..1: lo que le queda
+## ahí de su altura (cortada por un arco, apagándose cerca de uno o de la
+## costa, mientras nace o se va) sobre la altura que tiene entera. Las puntas
+## de la cresta son parte de la ola entera. 1 si no hay ninguna.
+func swell_fullness_at(x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	var now := 0.0
+	var full := 0.0
+	for s in swells:
+		if s.max_amplitude <= 0.0:
+			continue
+		var uw := s.local_coords(p)
+		if absf(uw.y) >= s.half_length or absf(uw.x) > s.width * 2.0:
+			continue
+		now += s.amplitude * s.gap_at(uw.y)
+		full += s.max_amplitude
+	if full <= 0.0:
+		return 1.0
+	return clampf(now / full * _island_fade(p), 0.0, 1.0)
 
 
 ## Altura que aportan solo las olas grandes (para saber si está sobre una).
@@ -656,7 +720,7 @@ func _crossing_source(q: Vector2, crossing: Array[Swell]) -> Vector2:
 	var p := q
 	for s in crossing:
 		var uw := s.local_coords(q)
-		var u0 := s._source_u(uw.x, absf(uw.y))
+		var u0 := s._source_u(uw.x, uw.y)
 		p -= s.direction * (uw.x - u0)
 	for k in CROSSING_STEPS:
 		var disp := Vector2.ZERO
@@ -1049,11 +1113,14 @@ func _push_swells() -> void:
 	for i in MAX_SWELLS:
 		var a := Vector4(0.0, 0.0, 1.0, 0.0)
 		var b := Vector4.ZERO
+		var c := Vector4(0.0, Swell.NO_GAP, 0.0, Swell.NO_GAP)
 		if i < swells.size():
 			a = swells[i].shader_a()
 			b = swells[i].shader_b()
+			c = swells[i].shader_c()
 		_material.set_shader_parameter("swell_a%d" % i, a)
 		_material.set_shader_parameter("swell_b%d" % i, b)
+		_material.set_shader_parameter("swell_c%d" % i, c)
 	var ra := Vector4(0.0, 0.0, 1.0, 1.0)
 	var rb := Vector4.ZERO
 	if ring_wave:
