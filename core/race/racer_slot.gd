@@ -11,3 +11,6 @@ enum Kind { HUMAN, BOT }
 @export var character: CharacterData
 ## Solo para bots.
 @export var difficulty: AIDifficulty
+## Online: la compu que lo maneja (su número en el servidor; ver NetRace). En
+## las demás compus se ve como lo manda esa (sin simularlo). 0 = sin online.
+@export var net_owner: int = 0

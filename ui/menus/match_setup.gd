@@ -21,7 +21,7 @@ signal back_requested
 ## pestaña o los botones de abajo.
 enum Zone { TABS, GRID, ROWS, BUTTONS }
 
-const TITLES := ["Armá la carrera", "Contrarreloj", "Modo trucos", "Modo sumo", "Modo libre"]
+const TITLES := ["Armá la carrera", "Contrarreloj", "Modo trucos", "Modo sumo", "Modo libre", "Partida online"]
 const YELLOW := MenuKit.YELLOW
 const SOFT := MenuKit.SOFT
 ## Ancho de la vista de la izquierda, márgenes de la pantalla y del panel.
@@ -45,6 +45,8 @@ var button: int = 1
 var pad: bool = false
 ## Cuántas veces se rearmó el contenido (para los tests).
 var content_builds: int = 0
+## Online: ya hay sala (el botón de arrancar la actualiza en vez de armarla).
+var in_room: bool = false
 
 var _tabs: Array = []
 var _cursor: BoardCursor
@@ -101,7 +103,7 @@ func _make_tabs() -> Array:
 		"set": func(i: int) -> void: GameSettings.bot_level = i,
 	}
 	match mode:
-		GameSettings.GameMode.RACE:
+		GameSettings.GameMode.RACE, GameSettings.GameMode.ONLINE:
 			tabs.append(_map_tab(_race_maps(), func() -> int: return GameSettings.track_layout, set_track_layout))
 			var map_laps := GameSettings.laps_for(GameSettings.track_layout)
 			var laps := []
@@ -118,18 +120,30 @@ func _make_tabs() -> Array:
 			var bots := ["Sin bots"]
 			for n in range(1, most + 1):
 				bots.append("1 bot" if n == 1 else "%d bots" % n)
+			var online := mode == GameSettings.GameMode.ONLINE
 			rules.append({
 				"title": "Bots", "kind": "number", "names": bots,
 				"get": func() -> int: return GameSettings.bot_count,
 				"set": func(i: int) -> void: GameSettings.bot_count = i,
-				"note": "En este mapa entran hasta %d." % most,
+				"note": ("Completan los lugares libres: entran %d en este mapa." % (most + 1)) if online
+					else "En este mapa entran hasta %d." % most,
 			})
 			rules.append(level_row)
-			rules.append({
-				"title": "Olas", "kind": "chips", "names": _capitalized(GameSettings.WAVE_MODE_NAMES),
-				"get": func() -> int: return GameSettings.wave_mode,
-				"set": set_wave_mode,
-			})
+			if online:
+				# Online las olas son las de la contrarreloj (iguales en todas
+				# las compus: ver NetRace).
+				rules.append({
+					"title": "Partida", "kind": "chips", "names": ["Abierta", "Privada"],
+					"get": func() -> int: return 0 if GameSettings.online_open else 1,
+					"set": func(i: int) -> void: GameSettings.online_open = i == 0,
+					"note": "Abierta: aparece en la lista. Privada: solo con el código.",
+				})
+			else:
+				rules.append({
+					"title": "Olas", "kind": "chips", "names": _capitalized(GameSettings.WAVE_MODE_NAMES),
+					"get": func() -> int: return GameSettings.wave_mode,
+					"set": set_wave_mode,
+				})
 			ambience = [weather_row, time_row, music_row]
 		GameSettings.GameMode.TIME_TRIAL:
 			tabs.append(_map_tab(_race_maps(), func() -> int: return GameSettings.track_layout, set_track_layout))
@@ -528,12 +542,14 @@ func refresh_now() -> void:
 	_content.add_child(MenuKit.hints([
 		[MenuKit.key_name("accept", pad), "seguir"],
 		[MenuKit.key_name("start", pad), String(_start_words()).to_lower()],
-		[MenuKit.key_name("back", pad), "surfistas"],
+		[MenuKit.key_name("back", pad), "volver" if mode == GameSettings.GameMode.ONLINE else "surfistas"],
 	]))
 	_update_preview()
 
 
 func _start_words() -> String:
+	if mode == GameSettings.GameMode.ONLINE:
+		return "Listo" if in_room else "Crear partida"
 	return "¡A pelear!" if mode == GameSettings.GameMode.SUMO else "¡A surfear!"
 
 
@@ -807,7 +823,7 @@ func _buttons() -> Control:
 	line.name = "Buttons"
 	line.custom_minimum_size.y = 44.0
 	var defs := [
-		["Surfistas", MenuIcon.Kind.BACK, Color.WHITE, back],
+		["Volver" if mode == GameSettings.GameMode.ONLINE else "Surfistas", MenuIcon.Kind.BACK, Color.WHITE, back],
 		[_start_words(), MenuIcon.Kind.CHECK, YELLOW, start],
 	]
 	for i in defs.size():
@@ -845,7 +861,7 @@ func summary() -> Array[String]:
 	var ambience := "%s · %s" % [
 		GameSettings.WEATHER_NAMES[GameSettings.weather], GameSettings.TIME_NAMES[GameSettings.time_of_day]]
 	match mode:
-		GameSettings.GameMode.RACE:
+		GameSettings.GameMode.RACE, GameSettings.GameMode.ONLINE:
 			var laps := GameSettings.race_laps_now()
 			var bots := GameSettings.bot_count
 			var levels: Array = AIDifficulty.NAMES.duplicate()
@@ -854,6 +870,8 @@ func summary() -> Array[String]:
 				bots, "bot" if bots == 1 else "bots", String(levels[GameSettings.bot_level]).to_lower()]
 			out.append("%d %s · %s" % [laps, "vuelta" if laps == 1 else "vueltas", rivals])
 			out.append(ambience)
+			if mode == GameSettings.GameMode.ONLINE:
+				out.append("abierta: aparece en la lista" if GameSettings.online_open else "privada: solo con el código")
 		GameSettings.GameMode.TIME_TRIAL:
 			var laps := GameSettings.laps_for(GameSettings.track_layout)
 			out.append("%d %s · vos contra tu mejor tiempo" % [laps, "vuelta" if laps == 1 else "vueltas"])
@@ -887,7 +905,8 @@ func _update_preview() -> void:
 	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# La foto es de día y con sol: se tiñe con la hora y el clima elegidos.
 	var tint := Color.WHITE
-	if mode in [GameSettings.GameMode.RACE, GameSettings.GameMode.TIME_TRIAL, GameSettings.GameMode.FREE]:
+	if mode in [GameSettings.GameMode.RACE, GameSettings.GameMode.TIME_TRIAL, GameSettings.GameMode.FREE,
+			GameSettings.GameMode.ONLINE]:
 		tint = TIME_TINTS[GameSettings.time_of_day]
 		if mode != GameSettings.GameMode.TIME_TRIAL and GameSettings.weather == GameSettings.Weather.STORM:
 			tint *= STORM_TINT

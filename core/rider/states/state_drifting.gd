@@ -51,6 +51,9 @@ func _hit_riders_in_cone() -> void:
 		# de la ronda (modo sumo), tampoco.
 		if other == null or other == rider or other.is_fallen() or not other.grounded or other.in_tube() or other.parading or other.sidelined:
 			continue
+		# Solo los de la misma partida (en los tests puede haber varias abiertas).
+		if other.water != rider.water:
+			continue
 		var hit := false
 		if spray:
 			hit = spray.covers(other.global_position, VICTIM_RADIUS)

@@ -37,3 +37,14 @@ func transition_to(state_name: StringName) -> void:
 func update(delta: float, input: RiderInput) -> void:
 	if current:
 		current.update(delta, input)
+
+
+## Online: muestra el estado que manda la otra compu (ver NetPuppet), sin
+## entrar ni salir de los estados (no se simula acá).
+func show_state(state_name: StringName) -> void:
+	if state_name == current_name or not states.has(state_name):
+		return
+	var previous := current_name
+	current = states[state_name]
+	current_name = state_name
+	state_changed.emit(state_name, previous)

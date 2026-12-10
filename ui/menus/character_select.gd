@@ -12,6 +12,9 @@ extends Control
 ## 3. La partida del modo elegido (MatchSetup): el mapa, las reglas y el
 ##    ambiente, solo lo que ese modo usa. De ahí arranca. Cada jugador juega
 ##    con el dispositivo con el que se unió.
+## El modo Online tiene además su pantalla (OnlineMenu, "online"): primero el
+## nombre, después el surfista y ahí la lista de partidas y la sala; la
+## partida que se arma va en MatchSetup.
 ## Sin tocar nada 10 s arranca la demo (carrera de bots). Apenas alguien usa
 ## el juego (teclado, mouse o mando) la demo ya no arranca sola.
 
@@ -114,8 +117,17 @@ const SLIDER_ENDS := {
 
 ## Si es false, no cambia de escena al empezar (para tests); solo emite la señal.
 var auto_start: bool = true
-## Pantalla actual: "title", "players" o "setup".
+## Pantalla actual: "title", "players", "setup" u "online".
 var screen: String = "title"
+## El menú Online (pantalla "online").
+var online: OnlineMenu
+## Paso del menú Online que se muestra al armar su pantalla.
+var online_step: OnlineMenu.Step = OnlineMenu.Step.NAME
+## La conexión del online (la de todo el juego; en los tests, otra).
+var online_client: OnlineClient
+## Al abrir el menú, ir derecho al Online (se vuelve de una carrera online o
+## se salió de una): a la sala si sigue en una, si no a la lista.
+static var open_online: bool = false
 ## En el título: false = se elige el modo, true = cuántos juegan.
 var choosing_count: bool = false
 ## Paneles de los jugadores (pantalla "players").
@@ -170,6 +182,15 @@ func _ready() -> void:
 		backdrop = MenuBackdrop.new()
 		backdrop.name = "Backdrop"
 		add_child(backdrop)
+	if open_online:
+		open_online = false
+		GameSettings.game_mode = GameSettings.GameMode.ONLINE
+		screen = "online"
+		var client := _online_client()
+		online_step = OnlineMenu.Step.ROOM if client.in_room() else OnlineMenu.Step.LOBBY
+		# Quien armó la partida vuelve a la sala: se puede entrar de nuevo.
+		if client.is_host():
+			client.update_room({"started": false})
 	_build()
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio:
@@ -188,6 +209,7 @@ func _build() -> void:
 	cards.clear()
 	menu = null
 	setup = null
+	online = null
 	_dragging = false
 	_thumbs = ThumbRenderer.new()
 	add_child(_thumbs)
@@ -196,6 +218,8 @@ func _build() -> void:
 			_build_title()
 		"players":
 			_build_players()
+		"online":
+			_build_online()
 		_:
 			_build_setup()
 	_demo_label = _label("", 16, Palette.UI_SOFT_TEXT)
@@ -270,6 +294,10 @@ func turn_axis() -> float:
 func choose_mode(mode: int) -> void:
 	GameSettings.game_mode = clampi(mode, 0, GameSettings.MODE_NAMES.size() - 1) as GameSettings.GameMode
 	GameSettings.save_settings()
+	# Online: primero el nombre.
+	if GameSettings.game_mode == GameSettings.GameMode.ONLINE:
+		go_online(OnlineMenu.Step.NAME)
+		return
 	if GameSettings.mode_is_solo():
 		go_players()
 		return
@@ -393,6 +421,10 @@ func _check_all_ready() -> void:
 	for card in cards:
 		assignment[card.index] = card.device
 	InputSetup.assign_devices(assignment)
+	# Online: con el surfista elegido, a la lista de partidas.
+	if GameSettings.game_mode == GameSettings.GameMode.ONLINE:
+		go_online(OnlineMenu.Step.LOBBY)
+		return
 	go_setup()
 
 
@@ -439,8 +471,69 @@ func _build_setup() -> void:
 	setup.mode = GameSettings.game_mode
 	setup.pad = _pad
 	setup.start_requested.connect(start)
-	setup.back_requested.connect(go_players)
+	if setup.mode == GameSettings.GameMode.ONLINE:
+		# Online: se vuelve a la lista (o a la sala, si ya está en una).
+		var client := _online_client()
+		setup.in_room = client.in_room() and client.is_host()
+		setup.back_requested.connect(func() -> void:
+			go_online(OnlineMenu.Step.ROOM if setup.in_room else OnlineMenu.Step.LOBBY))
+	else:
+		setup.back_requested.connect(go_players)
 	add_child(setup)
+
+
+# ---------------------------------------------------------------- online
+
+## La conexión del online (la de todo el juego, salvo que un test ponga otra).
+func _online_client() -> OnlineClient:
+	if online_client == null:
+		online_client = OnlineClient.shared(get_tree())
+	return online_client
+
+
+func _build_online() -> void:
+	online = OnlineMenu.new()
+	online.name = "OnlineMenu"
+	online.client = _online_client()
+	online.pad = _pad
+	online.step = online_step
+	online.name_done.connect(_online_name_done)
+	online.back_requested.connect(_online_back)
+	online.setup_requested.connect(func() -> void: go_setup(GameSettings.GameMode.ONLINE))
+	online.race_started.connect(start_online)
+	add_child(online)
+	online.set_step(online_step)
+
+
+## El menú Online en el paso `step`.
+func go_online(step: OnlineMenu.Step) -> void:
+	GameSettings.game_mode = GameSettings.GameMode.ONLINE
+	GameSettings.save_settings()
+	online_step = step
+	screen = "online"
+	_build()
+
+
+## Ya escribió su nombre: a elegir el surfista (o, si ya lo eligió, a la lista).
+func _online_name_done() -> void:
+	if _joined.is_empty():
+		go_players()
+	else:
+		go_online(OnlineMenu.Step.LOBBY)
+
+
+## Volver desde el nombre (al menú principal) o desde la lista (al surfista).
+func _online_back() -> void:
+	if online and online.step == OnlineMenu.Step.LOBBY:
+		go_players()
+	else:
+		go_title()
+
+
+## Online: la carrera que largó quien armó la partida (esta compu o otra).
+func start_online(config: RaceConfig) -> void:
+	config.net_client = _online_client()
+	_launch(RACE_SCENE, config, start_requested)
 
 
 ## Música: una canción en bucle o aleatoria (suena enseguida, para escucharla).
@@ -479,6 +572,11 @@ func _setup_changed() -> void:
 ## Vuelve al menú principal: a elegir cuántos juegan si el modo lo pide, o a
 ## los modos.
 func go_title() -> void:
+	# Del online se sale del todo (de la sala y del servidor).
+	if online_client or get_tree().root.has_node("Online"):
+		var client := _online_client()
+		client.leave_room()
+		client.go_offline()
 	screen = "title"
 	choosing_count = not GameSettings.mode_is_solo()
 	_joined.clear()
@@ -520,6 +618,10 @@ func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
 ## Arranca la partida del modo elegido.
 func start() -> void:
 	match GameSettings.game_mode:
+		GameSettings.GameMode.ONLINE:
+			# Online, la pantalla de la partida arma la sala (o la cambia).
+			go_online(OnlineMenu.Step.ROOM)
+			online.host_or_update()
 		GameSettings.GameMode.RACE:
 			start_race()
 		GameSettings.GameMode.TIME_TRIAL:
@@ -681,6 +783,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		MapEditor.open()
 		return
+	# En el menú Online se escribe (el nombre y el código).
+	if typed and screen == "online" and online:
+		match online.key_input(typed):
+			OnlineMenu.KeyUse.USED:
+				get_viewport().set_input_as_handled()
+				return
+			OnlineMenu.KeyUse.TYPING:
+				return
 	var read := _read(event)
 	if read.is_empty():
 		return
@@ -692,6 +802,8 @@ func _input(event: InputEvent) -> void:
 			_title_action(action)
 		"players":
 			_players_action(device, action)
+		"online":
+			_online_action(action)
 		_:
 			_setup_action(action)
 
@@ -719,6 +831,9 @@ func _note_device(is_pad: bool) -> void:
 	_pad = is_pad
 	if menu:
 		menu.set_pad(_pad)
+	if online:
+		online.pad = _pad
+		online.refresh()
 	if setup:
 		setup.pad = _pad
 		setup.refresh()
@@ -743,6 +858,27 @@ func _title_action(action: String) -> void:
 			if choosing_count:
 				choosing_count = false
 				menu.set_step(MainMenu.Step.MODES)
+
+
+## Lo que se tocó en el menú Online.
+func _online_action(action: String) -> void:
+	if online == null:
+		return
+	match action:
+		"left":
+			online.move(Vector2i(-1, 0))
+		"right":
+			online.move(Vector2i(1, 0))
+		"up":
+			online.move(Vector2i(0, -1))
+		"down":
+			online.move(Vector2i(0, 1))
+		"accept":
+			online.accept()
+		"start":
+			online.start()
+		"back":
+			online.back()
 
 
 ## Lo que se tocó en la pantalla de la partida (la maneja cualquiera).
@@ -785,7 +921,8 @@ func _process(delta: float) -> void:
 		if axis != 0.0:
 			backdrop.spin(axis, delta)
 			_idle_time = 0.0
-	if someone_played:
+	# En el online (esperando en la sala, por ejemplo) la demo no arranca.
+	if someone_played or screen == "online":
 		if _demo_label:
 			_demo_label.text = ""
 		return

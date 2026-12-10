@@ -21,16 +21,19 @@ const TIME_NAMES := ["día", "atardecer", "noche"]
 
 ## Los modos de juego, en el orden del menú principal. SOLO: los que juega
 ## una sola persona (no preguntan cuántos juegan).
-enum GameMode { RACE, TIME_TRIAL, TRICKS, SUMO, FREE }
-const MODE_NAMES := ["Carrera", "Contrarreloj", "Trucos", "Sumo", "Libre"]
+## ONLINE: carreras contra gente de otras compus (ver ONLINE.md); una
+## persona por compu.
+enum GameMode { RACE, TIME_TRIAL, TRICKS, SUMO, FREE, ONLINE }
+const MODE_NAMES := ["Carrera", "Contrarreloj", "Trucos", "Sumo", "Libre", "Online"]
 const MODE_TEXTS := [
 	"Corré contra bots o contra tus amigos.",
 	"Vos solo contra tu mejor tiempo.",
 	"Sumá puntos con trucos antes de que se acabe el tiempo.",
 	"Sacá a los demás del corral.",
 	"Paseá y practicá sin apuro.",
+	"Corré contra gente de otras compus: armá una partida o unite a una.",
 ]
-const MODE_SOLO := [false, true, true, false, false]
+const MODE_SOLO := [false, true, true, false, false, true]
 ## Lo más que se puede elegir de vueltas en una carrera.
 const MAX_LAPS := 30
 
@@ -101,6 +104,10 @@ static var characters: Dictionary = {}
 ## CharacterData.to_dict). Se guarda aparte: si un día juega con uno de los
 ## surfistas armados, el suyo no se pierde.
 static var own_characters: Dictionary = {}
+## Online: el nombre con que te ven los demás ("" = todavía no lo eligió) y
+## si la partida que armás aparece en la lista (si no, solo con el código).
+static var online_name: String = ""
+static var online_open: bool = true
 ## La versión del agua (su lugar en WaterLooks.LOOKS). Se cambia jugando con la
 ## tecla N: es una prueba para elegir una.
 static var water_look: int = WaterLooks.DEFAULT
@@ -137,6 +144,8 @@ static func load_settings() -> void:
 		water_look = WaterLooks.index_of(str(cfg.get_value("video", "water", "")))
 		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 1.0)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 1.0)), 0.0, 1.0)
+		online_name = str(cfg.get_value("online", "name", ""))
+		online_open = bool(cfg.get_value("online", "open", true))
 		for i in InputSetup.MAX_PLAYERS:
 			var key := "player_%d" % i
 			if not cfg.has_section_key("characters", key):
@@ -176,6 +185,8 @@ static func save_settings() -> void:
 	cfg.set_value("video", "water", WaterLooks.name_of(water_look))
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("online", "name", online_name)
+	cfg.set_value("online", "open", online_open)
 	for i in characters:
 		cfg.set_value("characters", "player_%d" % i, (characters[i] as CharacterData).to_dict())
 	for i in own_characters:

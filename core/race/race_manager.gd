@@ -99,6 +99,8 @@ var recorder: RaceRecorder
 var time_trial: TimeTrial
 ## Olas tubo para el que va último (null en la contrarreloj y el modo libre).
 var tubes: TubeDirector
+## Online: la conexión de la carrera con las otras compus (null sin online).
+var net: NetRace
 
 
 func _ready() -> void:
@@ -129,6 +131,17 @@ func _ready() -> void:
 		if waves:
 			waves.set_mode(GameSettings.WaveMode.SURGES)
 			waves.fixed_waves = true
+	if config.online:
+		# Online: el mar con reloj de la contrarreloj (ver FixedSea): así
+		# todas las compus tienen las mismas olas en el mismo lugar.
+		var sea_waves := get_parent().get_node_or_null("WaveManager") as WaveManager
+		if sea_waves:
+			sea_waves.set_mode(GameSettings.WaveMode.SURGES)
+			sea_waves.fixed_waves = true
+		net = NetRace.new()
+		net.name = "Net"
+		add_child(net)
+		net.setup(self)
 	if config.is_explore():
 		# Modo libre dentro del mapa: sin cuenta regresiva ni final, con los
 		# controles de olas, tormenta y boyas (ver ExploreMode).
@@ -249,6 +262,13 @@ func clock() -> float:
 	return -maxf(_countdown, 0.0) if state == State.COUNTDOWN else race_time
 
 
+## Online: la largada llegó `seconds` tarde (ver NetRace): la cuenta se
+## adelanta eso, así el reloj de la carrera va igual que en las otras compus.
+func catch_up(seconds: float) -> void:
+	if state == State.COUNTDOWN:
+		_countdown = maxf(_countdown - seconds, 0.0)
+
+
 ## Termina la cuenta regresiva ya (para tests).
 func skip_countdown() -> void:
 	if state == State.COUNTDOWN:
@@ -266,6 +286,10 @@ func _start_race() -> void:
 ## En pasos fijos (cuenta regresiva, progreso, tiempos): igual con cualquier FPS.
 func _physics_process(delta: float) -> void:
 	if state == State.COUNTDOWN:
+		# Online: la cuenta arranca cuando lo dice quien armó la partida
+		# (ver NetRace: espera a que estén todos).
+		if net and not net.started:
+			return
 		_countdown -= delta
 		var tick := ceili(_countdown)
 		if tick != _last_tick and tick > 0:
@@ -315,7 +339,9 @@ func _update_progress(r: Rider, delta: float) -> void:
 	else:
 		_wrong_way_time[r] = 0.0
 
-	if now >= config.laps * TAU:
+	# Online: la llegada de los que maneja otra compu la avisa esa compu
+	# (ver net_finish), con su tiempo.
+	if now >= config.laps * TAU and r.net == null:
 		_finish(r)
 
 
@@ -613,7 +639,7 @@ func _update_catchup() -> void:
 	var leader := -1e9
 	var people := 0
 	for r in racers:
-		if r.is_human:
+		if is_person(r):
 			people += 1
 			if not finished(r):
 				leader = maxf(leader, progress_of(r))
@@ -626,16 +652,57 @@ func _update_catchup() -> void:
 
 
 func _finish(r: Rider, at_time: float = -1.0) -> void:
+	var t := race_time if at_time < 0.0 else at_time
 	_start_parade(r)
+	finish_times[r] = t
 	_finish_order.append(r)
+	if config.online:
+		# Las llegadas de otras compus llegan un poco tarde: van en el orden
+		# de sus tiempos, no en el de los avisos.
+		_finish_order.sort_custom(func(a: Rider, b: Rider) -> bool:
+			return float(finish_times[a]) < float(finish_times[b]))
 	_update_guides()
-	finish_times[r] = race_time if at_time < 0.0 else at_time
 	r.race_finished = true
-	racer_finished.emit(r, _finish_order.size())
-	# Termina cuando llegan todas las personas (o todos, si solo hay bots).
-	var waiting := humans()
-	if waiting.is_empty():
+	if net and r.net == null:
+		net.send_finish(r, t)
+	racer_finished.emit(r, _finish_order.find(r) + 1)
+	_check_all_done()
+
+
+## Online: llegó uno que maneja otra compu, con su tiempo.
+func net_finish(r: Rider, at_time: float) -> void:
+	if not finished(r) and r in racers:
+		_finish(r, at_time)
+
+
+## true si es una persona (de esta compu o, online, de otra).
+func is_person(r: Rider) -> bool:
+	return r.is_human or r.remote_person
+
+
+## A quiénes espera la carrera para terminar: las personas (online, también
+## las de otras compus, salvo las que se fueron) o todos, si solo hay bots.
+func _waiting_for() -> Array[Rider]:
+	var waiting: Array[Rider] = []
+	for r in racers:
+		if is_person(r) and not (r.net and r.net.gone):
+			waiting.append(r)
+	if waiting.is_empty() and not config.online:
 		waiting = racers
+	return waiting
+
+
+## Online: el surfista de esta compu (alrededor de él se ponen las olas).
+func sea_focus() -> Rider:
+	for r in racers:
+		if r.is_human:
+			return r
+	return racers[0] if not racers.is_empty() else null
+
+
+## Termina cuando llegan todas las personas que espera (ver _waiting_for).
+func _check_all_done() -> void:
+	var waiting := _waiting_for()
 	var all_done := true
 	for h in waiting:
 		if not finished(h):
@@ -659,7 +726,9 @@ func _simulate_the_rest() -> void:
 	for r in _finish_order:
 		done_pace = maxf(done_pace, config.laps * TAU / maxf(float(finish_times[r]), 1.0))
 	for r in ranking():
-		if finished(r):
+		# Online: los de otras compus los resuelve su compu (los bots, la de
+		# quien armó la partida).
+		if finished(r) or r.net:
 			continue
 		var run := maxf(progress_of(r), 0.0)
 		var pace := run / maxf(race_time, 0.1)
