@@ -321,7 +321,8 @@ func _slide_along_edge(rider: Rider, loc: Vector2, side: float, route: int = 0, 
 ## Contra las boyas: hacia dónde lo endereza (antes de meterlo apenas hacia
 ## adentro). Con puntos de control, a lo largo de la línea de boyas (`out`:
 ## hacia afuera de la pista), para el lado que más lo acerca a su próximo
-## control por la pista, ponderado con hacia dónde mira (EDGE_FACING_WEIGHT):
+## control (ver RaceManager.goal_gains: cuenta volver a un cruce y doblar),
+## ponderado con hacia dónde mira (EDGE_FACING_WEIGHT):
 ## si los dos lados lo acercan parecido, el que más se parece a hacia dónde
 ## mira. Un roce no lo da vuelta (más de EDGE_MAX_TURN) si para el otro lado
 ## también avanza por su tramo (en Ida y vuelta, yendo hacia la punta después
@@ -330,14 +331,13 @@ func _along_edge(rider: Rider, out: Vector2, fallback: Vector2) -> Vector2:
 	var race := _race_manager()
 	if race == null or not race.has_method("edge_passes"):
 		return fallback
-	var info: Dictionary = race.edge_passes(rider, rider.position)
+	var along := Vector2(-out.y, out.x)
+	var info: Dictionary = race.edge_passes(rider, rider.position, along)
 	if info.is_empty():
 		return fallback
-	var best: Vector2 = info["best"]
 	var f := rider.forward()
 	var fwd := Vector2(f.x, f.z)
-	var along := Vector2(-out.y, out.x)
-	var plus := along.dot(best) + EDGE_FACING_WEIGHT * along.dot(fwd)
+	var plus: float = info["gain"] + EDGE_FACING_WEIGHT * along.dot(fwd)
 	var go := along if plus >= 0.0 else -along
 	if go.dot(fwd) < cos(EDGE_MAX_TURN):
 		var other := -go
