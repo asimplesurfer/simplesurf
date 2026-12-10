@@ -28,6 +28,17 @@ var lip: bool = false
 var lip_used: bool = false
 ## No sacarla para hacer lugar (alguien la está usando).
 var keep: bool = false
+## Al irse (al final de su vida o cuando se la saca) se achica entera: baja, se
+## angosta y la cresta se acorta, y se hunde en el agua (con el color y la
+## espuma, que van con la altura). Sin esto solo baja: queda una loma chata
+## que se apaga. Las olas de las carreras (ver WaveManager); las del modo
+## trucos, no.
+var shrinks: bool = false
+## Lo que le queda de ancho y de largo al terminar de irse (veces su tamaño).
+const LEAVE_WIDTH := 0.5
+const LEAVE_LENGTH := 0.35
+## Cuánto se achicó (1 = entera; ver `shrinks`).
+var _size: float = 1.0
 ## Modo trucos: ola de un evento (la estela del crucero, la de la ballena): no
 ## se engancha en el borde ni rompe en tubo; es para saltar.
 var no_tricks: bool = false
@@ -139,14 +150,54 @@ func update(delta: float) -> void:
 	center += direction * speed * delta
 	if curl > 0.0:
 		peel_w += peel_dir * peel_speed * delta
-	var k := minf(age / grow_time, 1.0) * clampf((lifetime - age) / fade_time, 0.0, 1.0)
+	var leave := clampf((lifetime - age) / fade_time, 0.0, 1.0)
+	var k := minf(age / grow_time, 1.0) * leave
 	amplitude = max_amplitude * smoothstep(0.0, 1.0, k)
 	breaking = clampf((age - grow_time) / BREAK_TIME, 0.0, 1.0)
+	if shrinks:
+		_resize(smoothstep(0.0, 1.0, leave))
+
+
+## Lo ancho y lo largo al tamaño `size` (1 = entera; 0 = lo que le queda al
+## terminar de irse), desde como está: si algo más la cambia (el modo libre la
+## agranda o la achica), se respeta.
+func _resize(size: float) -> void:
+	if size == _size:
+		return
+	width *= lerpf(LEAVE_WIDTH, 1.0, size) / lerpf(LEAVE_WIDTH, 1.0, _size)
+	half_length *= lerpf(LEAVE_LENGTH, 1.0, size) / lerpf(LEAVE_LENGTH, 1.0, _size)
+	_size = size
+
+
+## Pone el ancho y la mitad del largo que tiene entera (si se está yendo, el
+## próximo `update` la achica).
+func set_full_size(full_width: float, full_half_length: float) -> void:
+	width = full_width
+	half_length = full_half_length
+	_size = 1.0
 
 
 ## Que se termine pronto (ya pasó y no le sirve a nadie): se desvanece.
 func retire() -> void:
 	lifetime = minf(lifetime, age + fade_time)
+
+
+## true si ya se está yendo (se desvanece o se achica; también recién
+## retirada).
+func is_leaving() -> bool:
+	return lifetime - age <= fade_time
+
+
+## Que se vaya en a lo sumo `seconds` s, de a poco (nunca de golpe). Si ya se
+## estaba yendo, sigue desde como está, más rápido.
+func leave_within(seconds: float) -> void:
+	if not is_leaving():
+		fade_time = minf(fade_time, seconds)
+		retire()
+	elif seconds < fade_time:
+		var k := clampf((lifetime - age) / fade_time, 0.0, 1.0)
+		fade_time = seconds
+		lifetime = age + k * seconds
 
 
 func is_dead() -> bool:
