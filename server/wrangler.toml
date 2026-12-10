@@ -1,0 +1,17 @@
+# El servidor del online (ver ONLINE.md). Lo publica el CI con wrangler; queda
+# en https://simplesurf-online.<tu-subdominio>.workers.dev
+name = "simplesurf-online"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+# Publicado en workers.dev (ahí lo busca el juego).
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "HubObject"
+
+# En el plan gratis los Durable Objects tienen que ser "sqlite" (aunque este no
+# guarda nada: todo vive en memoria mientras hay alguien conectado).
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["HubObject"]

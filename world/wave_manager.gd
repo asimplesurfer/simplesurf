@@ -240,7 +240,8 @@ func _update_sea(delta: float) -> void:
 		var lap_m := track.length()
 		sea = FixedSea.build(course.map.id, lap_m, wrapf(RaceManager.START_ANGLE, 0.0, TAU) / TAU * lap_m)
 	var t := race.clock()
-	var r := race.racers[0]
+	# El surfista de esta compu (online, los demás pueden ser de otras).
+	var r := race.sea_focus()
 	var me := Vector2(r.global_position.x, r.global_position.z)
 	var f := r.forward()
 	var look := Vector2(f.x, f.z).normalized()

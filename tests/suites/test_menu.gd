@@ -341,7 +341,7 @@ func _test_narrow_panels() -> void:
 	GameSettings.own_characters = saved_own
 
 
-## El menú principal: los cinco modos en una lista sobre el mar, y el
+## El menú principal: los seis modos en una lista sobre el mar, y el
 ## recorrido de cada modo (los de una sola persona no preguntan cuántos juegan).
 func _test_main_menu() -> void:
 	print("Menú principal:")
@@ -354,8 +354,8 @@ func _test_main_menu() -> void:
 	await process_frame
 	await process_frame
 	var main := menu.menu
-	_check(main != null and main.shown_modes() == GameSettings.MODE_NAMES.size() and main.shown_modes() == 5,
-		"se ven los cinco modos (%d)" % main.shown_modes())
+	_check(main != null and main.shown_modes() == GameSettings.MODE_NAMES.size() and main.shown_modes() == 6,
+		"se ven los seis modos (%d)" % main.shown_modes())
 	_check(main.find_child("StyleSwitch", true, false) == null and main.find_child("Cards", true, false) == null,
 		"ya no están los menús de prueba ni su cartel")
 	# El logo es un dibujo en vector (no pierde calidad en pantallas grandes),
@@ -376,7 +376,7 @@ func _test_main_menu() -> void:
 	# Q / E giran al surfista del fondo: en el menú no cambian nada.
 	await _key(KEY_E)
 	await _key(KEY_Q)
-	_check(menu.screen == "title" and menu.menu == main and main.mode == GameSettings.GameMode.RACE and main.shown_modes() == 5,
+	_check(menu.screen == "title" and menu.menu == main and main.mode == GameSettings.GameMode.RACE and main.shown_modes() == 6,
 		"Q y E no cambian el menú")
 	# Los modos van en una lista: para arriba y para abajo.
 	await _key(KEY_DOWN)
