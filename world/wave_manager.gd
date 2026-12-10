@@ -93,6 +93,13 @@ const SEA_BEHIND_PENALTY := 150.0
 ## m, en la bruma) aparece de a poco, en SEA_FADE_IN s: nunca de golpe.
 const SEA_FADE_FROM := 150.0
 const SEA_FADE_IN := 1.0
+## Una ola que deja de estar entre las más cercanas se va achicando en esto (s).
+const SEA_FADE_OUT := 2.5
+## Las olas del mar que tendrían que estar en el agua pero esperan lugar
+## (otra se está yendo): id -> true. Al entrar, aparecen de a poco.
+var _sea_waiting: Dictionary = {}
+## Las que salieron y se están yendo (achicándose): id -> Swell.
+var _sea_leaving: Dictionary = {}
 
 
 func _ready() -> void:
@@ -215,16 +222,24 @@ func _physics_process(delta: float) -> void:
 				if _water.can_add_swell():
 					var incoming := _make_incoming_retry(target)
 					if incoming:
-						_water.add_swell(incoming)
-	# Además, olas al azar (más variedad).
+						_add_race_swell(incoming)
+	# Además, olas al azar (más variedad), sin ocupar el último lugar: queda
+	# para la que tiene que venir (si no, habría que esperar a que otra se
+	# termine de ir para hacerle lugar).
 	_timer -= delta
 	if _timer > 0.0:
 		return
 	_timer = _rng.randf_range(spawn_interval_min, spawn_interval_max)
-	if _water.can_add_swell():
+	if _water.swells.size() < Water.MAX_SWELLS - 1:
 		var s := make_swell()
 		if s:
-			_water.add_swell(s)
+			_add_race_swell(s)
+
+
+## Pone una ola de carrera en el agua: al irse se achica entera (Swell.shrinks).
+func _add_race_swell(s: Swell) -> void:
+	s.shrinks = true
+	_water.add_swell(s)
 
 
 ## Contrarreloj: pone en el agua las olas del mar (FixedSea) más cercanas al
@@ -265,24 +280,45 @@ func _update_sea(delta: float) -> void:
 	var keep := {}
 	for e in near:
 		keep[e[1][0]] = true
+	# Las que salen no se sacan de golpe (de atrás también se ven: "Mirar
+	# atrás", la vuelta en Ida y vuelta): se van achicando en SEA_FADE_OUT s,
+	# siguiendo de largo (el agua las mueve). Mientras, ocupan su lugar.
 	for id in _sea_swells.keys():
 		if not keep.has(id):
-			_water.swells.erase(_sea_swells[id])
+			var gone: Swell = _sea_swells[id]
+			if _water.swells.has(gone):
+				gone.leave_within(SEA_FADE_OUT)
+				_sea_leaving[id] = gone
 			_sea_swells.erase(id)
 			_sea_fade.erase(id)
+	for id in _sea_leaving.keys():
+		if not _water.swells.has(_sea_leaving[id]):
+			_sea_leaving.erase(id)
 	for e in near:
 		var w: Array = e[1]
 		var id: Vector2i = w[0]
 		var s: Swell = _sea_swells.get(id)
 		if s == null or not _water.swells.has(s):
+			# Si no hay lugar (otra se está yendo), o es una que se está yendo
+			# y vuelve a estar entre las cercanas (no se la duplica), espera.
+			if not _water.can_add_swell() or _sea_leaving.has(id):
+				_sea_waiting[id] = true
+				continue
 			s = Swell.new()
+			s.shrinks = true
 			_sea_swells[id] = s
-			# Entra lejos y ya crecida (se acercó, o se hizo lugar): de a poco.
-			var from_far := _sea_started and float(e[2]) > SEA_FADE_FROM and float(w[2]) > FixedSea.GROW
-			_sea_fade[id] = 0.0 if from_far else 1.0
+			# Entra lejos y ya crecida (se acercó, o se hizo lugar), o tuvo que
+			# esperar: de a poco.
+			var grown := float(w[2]) > FixedSea.GROW
+			var late := _sea_started and ((grown and float(e[2]) > SEA_FADE_FROM) or _sea_waiting.has(id))
+			_sea_fade[id] = 0.0 if late else 1.0
+			_sea_waiting.erase(id)
 			_water.add_swell(s)
 		_sea_fade[id] = minf(float(_sea_fade[id]) + delta / SEA_FADE_IN, 1.0)
 		_place_sea_swell(s, w, track, course.half_width, float(_sea_fade[id]))
+	for id in _sea_waiting.keys():
+		if not keep.has(id):
+			_sea_waiting.erase(id)
 	_sea_started = true
 
 
@@ -297,8 +333,7 @@ func _place_sea_swell(s: Swell, w: Array, track: TrackSpace, half_width: float, 
 	s.direction = -Vector2(tangent.x, tangent.z).normalized().rotated(float(slot[5]))
 	s.speed = FixedSea.SPEED
 	s.max_amplitude = float(slot[1]) * fade
-	s.width = float(slot[1]) * float(slot[3])
-	s.half_length = half_width + 10.0
+	s.set_full_size(float(slot[1]) * float(slot[3]), half_width + 10.0)
 	s.lifetime = float(slot[4])
 	s.grow_time = FixedSea.GROW
 	s.fade_time = FixedSea.FADE
@@ -345,7 +380,8 @@ func has_wave_ahead(r: Rider) -> bool:
 	return false
 
 
-## Las olas que ya no le sirven a nadie se desvanecen (dejan lugar a nuevas).
+## Las olas que ya no le sirven a nadie se van (dejan lugar a nuevas): en las
+## carreras, achicándose (ver Swell.shrinks).
 ## Una ola sirve si algún corredor la tiene adelante y cerca, o si alguna
 ## persona la puede estar viendo (así nunca se ve desaparecer una ola).
 func _retire_passed() -> void:
@@ -395,12 +431,47 @@ func _seen_by_people(s: Swell) -> bool:
 	return false
 
 
-## Si no entra otra ola, saca la menos útil que nadie esté viendo (la que ya
-## se está yendo, o la más vieja). Si todas se ven, no saca ninguna de golpe:
-## la menos útil empieza a desvanecerse y la nueva espera.
+## Si no entra otra ola, hace lugar. En las carreras, nunca de golpe: aunque
+## nadie la tenga adelante, una ola de atrás se ve con "Mirar atrás" o al dar
+## la vuelta en Ida y vuelta. La menos útil se va achicando (en
+## MAKE_ROOM_FADE s) y la nueva espera; si ya hay una yéndose, esa termina
+## (a lo sumo en MAKE_ROOM_FADE s). En el modo trucos, como antes (ver
+## _free_slot_tricks).
 func _free_slot() -> void:
 	if _water.can_add_swell() or _water.swells.is_empty():
 		return
+	if trick_mode:
+		_free_slot_tricks()
+		return
+	var soonest: Swell = null
+	var worst: Swell = null
+	var worst_score := -INF
+	for s in _water.swells:
+		if s.keep:
+			continue
+		if s.is_leaving():
+			if soonest == null or s.lifetime - s.age < soonest.lifetime - soonest.age:
+				soonest = s
+			continue
+		# La más vieja y más baja; mejor una que nadie tenga adelante.
+		var score := s.age - s.amplitude + (0.0 if _seen_by_people(s) else 1000.0)
+		if score > worst_score:
+			worst_score = score
+			worst = s
+	if soonest:
+		soonest.leave_within(MAKE_ROOM_FADE)
+	elif worst:
+		worst.leave_within(MAKE_ROOM_FADE)
+
+
+## En cuánto se va (achicándose) una ola cuando hay que hacer lugar (s).
+const MAKE_ROOM_FADE := 2.0
+
+
+## Modo trucos: si no entra otra ola, saca la menos útil que nadie esté viendo
+## (la que ya se está yendo, o la más vieja). Si todas se ven, no saca ninguna
+## de golpe: la menos útil empieza a desvanecerse y la nueva espera.
+func _free_slot_tricks() -> void:
 	var worst: Swell = null
 	var worst_score := -INF
 	var worst_seen: Swell = null
