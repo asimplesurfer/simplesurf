@@ -12,6 +12,9 @@
 //   (short, gorra), 0.875 = pelo (de la lista), 1 = blanco que acompaña
 //   (rayas).
 // UV.x marca lo que se mueve (ver crowd_motion.gdshaderinc).
+// Con `winter` (el público de los mapas de hielo, ver PolarCrowd) nadie anda
+// sin remera: la mayoría lleva campera inflable (con costuras), algunos con
+// una franja de otro color en el pecho y otros con un buzo de copos de nieve.
 shader_type spatial;
 // Sin brillo: los ojos son puntos negros lisos (el brillo los hacía parecer
 // pupilas con iris).
@@ -32,10 +35,14 @@ uniform vec3 hair_tones[10];
 // Remeras y shorts de la gente (BeachCrowd.SHIRT_COLORS y SHORTS_COLORS).
 uniform vec3 shirt_colors[16];
 uniform vec3 shorts_colors[8];
+// 1 en el público abrigado de los mapas de hielo (ver arriba).
+uniform float winter = 0.0;
 
 varying vec3 v_col;
-// Dibujo de la remera: 0 lisa, 1 rayas, 2 lunares (con v_col2) y dónde
-// está cada punto en la persona (para que el dibujo no se corra al saltar).
+// Dibujo de la remera: 0 lisa, 1 rayas, 2 lunares (con v_col2), 3 campera
+// inflable, 4 campera inflable con una franja en el pecho (de v_col2), y
+// dónde está cada punto en la persona (para que el dibujo no se corra al
+// saltar).
 varying vec3 v_col2;
 varying vec3 v_local;
 varying float v_pattern;
@@ -66,7 +73,13 @@ void vertex() {
 			float s = c.x * 16.0;
 			col = shirt_colors[clamp(int(s), 0, 15)];
 			float style = fract(s);
-			if (style > 0.9) {
+			if (winter > 0.5) {
+				pattern = style > 0.82 ? 2.0 : (style > 0.56 ? 4.0 : 3.0);
+				col2 = shirt_colors[clamp(int(fract(s * 3.7 + 0.5) * 16.0), 0, 15)];
+				if (pattern < 2.5 || distance(col, col2) < 0.25) {
+					col2 = vec3(0.97);
+				}
+			} else if (style > 0.9) {
 				// Sin remera.
 				col = skin;
 			} else if (style > 0.74) {
@@ -108,7 +121,15 @@ void vertex() {
 
 void fragment() {
 	vec3 col = v_col;
-	if (v_pattern > 1.5) {
+	if (v_pattern > 2.5) {
+		// Campera inflable: costuras horizontales un poco más oscuras y, en
+		// algunas, una franja en el pecho (a la altura de la cabeza menos un
+		// tanto, así sirve parado y sentado).
+		col *= mix(1.0, 0.74, step(0.86, fract(v_local.y * 5.2)));
+		if (v_pattern > 3.5) {
+			col = mix(col, v_col2, step(abs(v_local.y - head_pos.y + 0.6), 0.075));
+		}
+	} else if (v_pattern > 1.5) {
 		vec2 q = fract(vec2(v_local.x + v_local.z, v_local.y) * 5.5) - 0.5;
 		col = mix(col, v_col2, step(length(q), 0.2));
 	} else if (v_pattern > 0.5) {

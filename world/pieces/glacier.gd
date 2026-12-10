@@ -171,6 +171,8 @@ func build(course: Course) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	_add_chunks(root, course, far)
+	# El público (gente abrigada y pingüinos) en la orilla que da a la pista.
+	PolarCrowd.build(root, course, self)
 
 
 ## true si (x, z) está sobre el glaciar (con el borde que se choca).
@@ -661,6 +663,8 @@ func _add_multi(root: Node3D, node_name: String, model: String, items: Array, sh
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
 	mmi.multimesh = mm
+	# Para PolarCrowd (sin pantalla, en los tests, MultiMesh no las devuelve).
+	mmi.set_meta("items", items)
 	if not shadows:
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mmi)
