@@ -3,6 +3,11 @@ extends "res://tests/test_base.gd"
 
 const AvatarDump := preload("res://tests/avatar_dump.gd")
 
+## Rayos desde el eje del torso (camisa y medalla): en cuántas direcciones y
+## en qué franjas de altura se guardan los triángulos.
+const RAY_SECTORS := 48
+const RAY_BAND := 0.05
+
 
 func run() -> void:
 	_test_avatar()
@@ -11,6 +16,7 @@ func run() -> void:
 	_test_hair_models()
 	_test_geo_cache()
 	_test_photo_keys()
+	_test_legend_pieces()
 
 
 func _test_avatar() -> void:
@@ -308,8 +314,8 @@ func _test_hair_models() -> void:
 	var names := CharacterData.HAIR_STYLES
 	_check(names.size() == HairModels.FIRST + HairModels.MODELS.size(),
 		"los pelos de Blender están al final del creador (%d peinados)" % names.size())
-	_check(names[HairModels.FIRST] == "Lacio con raya" and names[names.size() - 1] == "Media cola",
-		"del Lacio con raya a la Media cola")
+	_check(names[HairModels.FIRST] == "Lacio con raya" and names[names.size() - 1] == "Melena de leyenda",
+		"del Lacio con raya a la Melena de leyenda")
 	var built := true
 	var heaviest := 0
 	for i in HairModels.MODELS.size():
@@ -320,7 +326,7 @@ func _test_hair_models() -> void:
 		else:
 			heaviest = maxi(heaviest, (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3)
 		av.free()
-	_check(built, "los 9 pelos de Blender se arman (pelo y contorno)")
+	_check(built, "los %d pelos de Blender se arman (pelo y contorno)" % HairModels.MODELS.size())
 	_check(heaviest <= 20000, "livianos para la web (el más pesado: %d triángulos)" % heaviest)
 	# Cabeza: ningún pelo adentro del cráneo, con cada forma que cambia el perfil
 	# (las demás solo agrandan la cabeza, con el pelo).
@@ -347,8 +353,10 @@ func _test_hair_models() -> void:
 	var deepest := 0.0
 	var deepest_at := ""
 	for body in [{"build": 0, "weight": 0.0}, {"build": 0, "weight": 1.0}, {"build": 1, "weight": 1.0},
-			{"build": 0, "weight": 0.5, "top": 3}, {"build": 1, "weight": 0.1}]:
-		for style in [0, 2, 3, 6, 8]:
+			{"build": 0, "weight": 0.5, "top": 3}, {"build": 1, "weight": 0.1},
+			{"build": 0, "weight": 0.5, "top": CharacterData.HAWAIIAN},
+			{"build": 0, "weight": 1.0, "top": CharacterData.HAWAIIAN}]:
+		for style in [0, 2, 3, 6, 8, 9]:
 			var cfg := {"hair": HairModels.FIRST + style, "top": 1, "bottom": 1}
 			cfg.merge(body, true)
 			var av := _hair_avatar(cfg)
@@ -478,6 +486,240 @@ func _test_photo_keys() -> void:
 	av.queue_free()
 
 
+## Piezas del maestro de surf (barba, camisa hawaiana, medalla, sombrero
+## viejo, anteojos en la punta de la nariz, pulseras y tabla de madera vieja).
+func _test_legend_pieces() -> void:
+	print("Piezas del maestro:")
+	_check(CharacterData.FACE_EXTRAS[AvatarFeatures.LEGEND_BEARD] == "Barba de leyenda"
+		and CharacterData.HATS[AvatarFeatures.OLD_HAT] == "Sombrero viejo"
+		and CharacterData.GLASSES[AvatarFeatures.NOSE_TIP_GLASSES] == "En la punta de la nariz"
+		and CharacterData.NECKLACES[AvatarFeatures.CHAMPION_MEDAL] == "Medalla de campeón"
+		and CharacterData.TOPS[CharacterData.HAWAIIAN] == "Camisa hawaiana"
+		and CharacterData.BOARD_DESIGNS[CharacterData.OLD_WOOD] == "Madera vieja",
+		"el creador tiene la barba, el sombrero, los anteojos, la medalla, la camisa y la tabla")
+	# Barba: se arma con cada forma de cabeza, del color del pelo, sin meterse
+	# en la cara (nace sobre la piel: se tolera lo que roza el borde).
+	var worst := 1.0
+	var worst_at := 0
+	var built := true
+	for shape in [0, 4, 5, 6, 7]:
+		var av := _hair_avatar({"extra": AvatarFeatures.LEGEND_BEARD, "head": shape, "hair_color": 4})
+		var mi := av.find_child(HairModels.BEARD_NODE, true, false) as MeshInstance3D
+		if mi == null or mi.mesh.get_surface_count() != 2:
+			built = false
+		else:
+			var inside := _hair_inside_skull(av, HairModels.BEARD_NODE)
+			if inside < worst:
+				worst = inside
+				worst_at = shape
+		av.free()
+	_check(built, "la barba de leyenda se arma con todas las cabezas (barba y contorno)")
+	_check(worst > -0.02, "la barba no se mete en la cara (lo más adentro: %.3f, cabeza %d)" % [worst, worst_at])
+	var plain := _hair_avatar({"extra": 0})
+	_check(plain.find_child(HairModels.BEARD_NODE, true, false) == null, "sin la barba de leyenda no hay barba de Blender")
+	plain.free()
+	# Camisa hawaiana: con cualquier cuerpo, el cuerpo no la atraviesa.
+	var deepest := 0.0
+	var deepest_at := ""
+	var covered := 100000
+	var shirts := true
+	for body in [{"weight": 0.0}, {"weight": 0.5}, {"weight": 1.0}, {"build": 1, "weight": 0.2},
+			{"build": 1, "weight": 1.0}, {"weight": 0.3}]:
+		var cfg := {"top": CharacterData.HAWAIIAN}
+		cfg.merge(body, true)
+		var av := _hair_avatar(cfg)
+		var shirt := av.find_child(HawaiianShirt.NODE_NAME, true, false) as MeshInstance3D
+		if shirt == null or shirt.mesh.get_surface_count() != 2:
+			shirts = false
+			av.free()
+			continue
+		var through := _body_through_shirt(av, shirt)
+		covered = mini(covered, int(through.y))
+		if through.x > deepest:
+			deepest = through.x
+			deepest_at = str(body)
+		av.free()
+	_check(shirts, "la camisa hawaiana se arma con todos los cuerpos (tela y contorno)")
+	_check(covered > 300 and deepest < 0.005,
+		"el cuerpo no atraviesa la camisa (%d puntos tapados; lo más afuera: %.3f %s)" % [covered, deepest, deepest_at])
+	var lycra := _hair_avatar({"top": CharacterData.LYCRA})
+	_check(lycra.find_child(HawaiianShirt.NODE_NAME, true, false) == null, "sin camisa hawaiana no hay camisa")
+	lycra.free()
+	# Medalla: por delante del pecho o de la panza (con y sin camisa).
+	var hidden := 0.0
+	var hidden_at := ""
+	for body in [{"weight": 0.0}, {"weight": 0.5}, {"weight": 1.0}, {"weight": 0.5, "top": CharacterData.HAWAIIAN},
+			{"weight": 1.0, "top": CharacterData.HAWAIIAN}, {"build": 1, "weight": 0.2}]:
+		var cfg := {"neck": AvatarFeatures.CHAMPION_MEDAL}
+		cfg.merge(body, true)
+		var av := _hair_avatar(cfg)
+		var depth := _medal_depth(av)
+		if depth > hidden:
+			hidden = depth
+			hidden_at = str(body)
+		av.free()
+	_check(hidden < 0.005, "la medalla queda por delante del cuerpo (lo más hundida: %.3f %s)" % [hidden, hidden_at])
+	# Sombrero viejo: el ala (con el agujero y el borde mordido) es cerrada,
+	# así el contorno la rodea entera.
+	var feats := AvatarFeatures.new()
+	var brim := feats._old_brim()
+	var edges := {}
+	var tris: PackedInt32Array = brim.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+	for t in range(0, tris.size(), 3):
+		for k in 3:
+			var a := tris[t + k]
+			var b := tris[t + (k + 1) % 3]
+			var key := Vector2i(mini(a, b), maxi(a, b))
+			edges[key] = int(edges.get(key, 0)) + 1
+	var open := 0
+	for key in edges:
+		if edges[key] != 2:
+			open += 1
+	_check(open == 0 and tris.size() > 0, "el ala del sombrero viejo es cerrada (%d bordes sueltos)" % open)
+	_check(AvatarFeatures.OLD_HAT in CharacterData.HAT_COLORABLE, "al sombrero viejo se le cambia el color de la cinta")
+	_check(not AvatarFeatures.NOSE_TIP_GLASSES in AvatarFeatures.OPAQUE_GLASSES,
+		"con los anteojos en la punta de la nariz se ven los ojos")
+	# Pulseras: en las dos manos (y nada sin pulseras).
+	var with := _hair_avatar({"wrists": 1})
+	var wrists := with.find_children("WristFeatures", "Node3D", true, false)
+	var both := wrists.size() == 2
+	for w in wrists:
+		both = both and (w as Node3D).get_child_count() > 0
+	_check(both, "las pulseras van en las dos manos")
+	with.free()
+	var without := _hair_avatar({"wrists": 0})
+	_check(without.find_children("WristFeatures", "Node3D", true, false).is_empty(), "sin pulseras, nada en las manos")
+	without.free()
+	# Tabla de madera vieja: es toda de madera (sin color de tabla) y el parche
+	# es de un solo color.
+	var wood := CharacterData.from_dict({"board_design": CharacterData.OLD_WOOD})
+	_check(not wood.field_applies("board") and wood.field_applies("board_design_color")
+		and not wood.field_applies("board_design_color2"), "la tabla de madera vieja no usa el color de la tabla")
+	var shirt_data := CharacterData.from_dict({"top": CharacterData.HAWAIIAN})
+	_check(shirt_data.field_applies("top_color") and shirt_data.field_applies("top_color2"),
+		"la camisa hawaiana usa los dos colores de arriba (la tela y las flores)")
+
+
+## Cuánto se sale el torso por afuera de la camisa: desde el eje del cuerpo,
+## hacia cada vértice de la piel, lo que pasa la cara de afuera de la tela
+## (medido de frente a la tela: arriba de los hombros la tela es casi chata).
+func _body_through_shirt(av: Avatar, shirt: MeshInstance3D) -> Vector2:
+	var torso := av.find_child("Torso", true, false) as Node3D
+	var inv := torso.global_transform.affine_inverse()
+	var outer := _ray_tris(inv * shirt.global_transform, shirt.mesh, 0, false, true)
+	var deepest := 0.0
+	var covered := 0
+	for p in _skin_points(torso, inv):
+		var r := Vector2(p.x, p.z).length()
+		if r < 0.02:
+			continue
+		var from := Vector3(0.0, p.y, 0.0)
+		var hits := _ray_hits(outer, from, from + (p - from) / r, true)
+		if not hits.is_empty():
+			covered += 1
+		for hit in hits:
+			deepest = maxf(deepest, (r - hit.x) * hit.y)
+	return Vector2(deepest, covered)
+
+
+## Cuánto queda la medalla (su disco dorado) adentro del cuerpo: desde el eje,
+## hacia cada vértice del disco, lo que la piel llega más lejos que él.
+func _medal_depth(av: Avatar) -> float:
+	var torso := av.find_child("Torso", true, false) as Node3D
+	var inv := torso.global_transform.affine_inverse()
+	var body := torso.get_node("Mesh") as MeshInstance3D
+	var skin := _ray_tris(inv * body.global_transform, body.mesh, 0, false)
+	var gold := Color("#c9a33a")
+	var found := false
+	var deepest := 0.0
+	for mi in av.find_children("Outlined", "MeshInstance3D", true, false):
+		var inst := mi as MeshInstance3D
+		if not String(inst.get_parent().name).begins_with("Chest"):
+			continue
+		var xf := inv * inst.global_transform
+		var arr := inst.mesh.surface_get_arrays(0)
+		var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		for i in vs.size():
+			if not cs[i].is_equal_approx(gold):
+				continue
+			found = true
+			var q := xf * vs[i]
+			var from := Vector3(0.0, q.y, 0.0)
+			var r := Vector2(q.x, q.z).length()
+			var hits := _ray_hits(skin, from, from + (q - from) * (1.0 / r))
+			if not hits.is_empty():
+				deepest = maxf(deepest, hits.max() - r)
+	return deepest if found else 1.0
+
+
+## Los vértices de la piel del torso, en el espacio del torso.
+func _skin_points(torso: Node3D, inv: Transform3D) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var body := torso.get_node("Mesh") as MeshInstance3D
+	var xf := inv * body.global_transform
+	for v in (body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+		out.append(xf * v)
+	return out
+
+
+## Los triángulos de una superficie (en el espacio del torso), por dirección
+## alrededor del eje y por altura, para tirarles rayos desde el eje. Con
+## `inner_only`, solo los de la cara de adentro de la camisa (COLOR.r = 1).
+func _ray_tris(xf: Transform3D, mesh: Mesh, surface: int, inner_only: bool, outer_only := false) -> Dictionary:
+	var arr := mesh.surface_get_arrays(surface)
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR] if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
+	var buckets := {}
+	for t in range(0, idx.size(), 3):
+		var tri := [xf * vs[idx[t]], xf * vs[idx[t + 1]], xf * vs[idx[t + 2]]]
+		if inner_only and (cs[idx[t]].r < 0.5 or cs[idx[t + 1]].r < 0.5 or cs[idx[t + 2]].r < 0.5):
+			continue
+		if outer_only and (cs[idx[t]].r > 0.5 or cs[idx[t + 1]].r > 0.5 or cs[idx[t + 2]].r > 0.5):
+			continue
+		var angs := []
+		var ys := []
+		for p in tri:
+			angs.append(fposmod(atan2(p.x, p.z), TAU))
+			ys.append(p.y)
+		var lo: float = angs.min()
+		var hi: float = angs.max()
+		if hi - lo > PI:
+			lo = INF
+			hi = -INF
+			for a in angs:
+				var w: float = a if a > PI else a + TAU
+				lo = minf(lo, w)
+				hi = maxf(hi, w)
+		for s in range(int(floor(lo / TAU * RAY_SECTORS)), int(floor(hi / TAU * RAY_SECTORS)) + 1):
+			for band in range(int(floor(ys.min() / RAY_BAND)), int(floor(ys.max() / RAY_BAND)) + 1):
+				var key := Vector2i(posmod(s, RAY_SECTORS), band)
+				if not buckets.has(key):
+					buckets[key] = []
+				buckets[key].append(tri)
+	return buckets
+
+
+## Dónde corta el rayo (del eje hacia afuera, de `from` a `to`, un metro) a
+## los triángulos: las distancias desde el eje. Con `facing`, cada corte es
+## Vector2(distancia, cuánto mira la tela hacia el rayo).
+func _ray_hits(tris: Dictionary, from: Vector3, to: Vector3, facing := false) -> Array:
+	var out := []
+	var key := Vector2i(int(floor(fposmod(atan2(to.x - from.x, to.z - from.z), TAU) / TAU * RAY_SECTORS)),
+		int(floor(from.y / RAY_BAND)))
+	for tri in tris.get(key, []):
+		var hit = Geometry3D.segment_intersects_triangle(from, to, tri[0], tri[1], tri[2])
+		if hit != null:
+			var d := Vector2((hit as Vector3).x, (hit as Vector3).z).length()
+			if facing:
+				var n: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized()
+				out.append(Vector2(d, absf(n.dot((to - from).normalized()))))
+			else:
+				out.append(d)
+	return out
+
+
 func _hair_avatar(cfg: Dictionary) -> Avatar:
 	var av := Avatar.new()
 	av.data = CharacterData.from_dict(cfg)
@@ -488,7 +730,7 @@ func _hair_avatar(cfg: Dictionary) -> Avatar:
 ## Lo más adentro de la piel del cráneo que llega el pelo (negativo = adentro),
 ## en el espacio de la cabeza. Cada vértice del pelo se compara con el de la
 ## piel más cercano (y su normal).
-func _hair_inside_skull(av: Avatar) -> float:
+func _hair_inside_skull(av: Avatar, node_name := HairModels.NODE_NAME) -> float:
 	var head := av.find_child("Head", true, false) as Node3D
 	var inv := head.global_transform.affine_inverse()
 	var cell := 0.08
@@ -510,7 +752,7 @@ func _hair_inside_skull(av: Avatar) -> float:
 				if not grid.has(key):
 					grid[key] = []
 				grid[key].append([p, (nb * ns[i]).normalized()])
-	var hair := av.find_child(HairModels.NODE_NAME, true, false) as MeshInstance3D
+	var hair := av.find_child(node_name, true, false) as MeshInstance3D
 	var hx := inv * hair.global_transform
 	var hn := hx.basis.inverse().transposed()
 	var arr := hair.mesh.surface_get_arrays(0)

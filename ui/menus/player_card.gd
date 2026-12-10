@@ -52,6 +52,8 @@ const TABS := [
 	["Accesorios", CategoryIcon.Kind.ACCESSORIES, View.FACE],
 	["Tabla", CategoryIcon.Kind.BOARD, View.BOARD],
 ]
+## Filas que se ven de cuerpo entero aunque su pestaña muestre la cara.
+const BODY_ROWS := ["wrists"]
 ## Filas que dependen de la de arriba (el color del sombrero, del estampado...):
 ## van un poco corridas.
 const SUB_ROWS := [
@@ -370,8 +372,20 @@ func tab_rows() -> Array:
 		var field: String = section[2]
 		if CharacterData.FIELDS.has(field) and not data().field_applies(field):
 			continue
-		out.append([section[0], section[1], section[2], section[3]])
+		var title: String = section[0]
+		# Con la camisa hawaiana, el segundo color es el de las flores.
+		if field == "top_color2" and data().get_option("top") == CharacterData.HAWAIIAN:
+			title = "Color de las flores"
+		out.append([title, section[1], section[2], section[3]])
 	return out
+
+
+## Campo de la fila elegida ("" si no hay ninguna elegida).
+func _row_field() -> String:
+	if zone != Zone.ROWS:
+		return ""
+	var rows := tab_rows()
+	return rows[row][2] if row >= 0 and row < rows.size() else ""
 
 
 ## Cambia el valor de la fila `r` un paso (by = -1 o 1).
@@ -1418,6 +1432,8 @@ func _move_camera(delta: float) -> void:
 	var editing := joined() and not is_ready and step == Step.EDIT
 	if editing:
 		view = TABS[tab][2]
+		if view == View.FACE and _row_field() in BODY_ROWS:
+			view = View.BODY
 	_face = move_toward(_face, 1.0 if view == View.FACE else 0.0, delta * 3.0)
 	_deck = move_toward(_deck, 1.0 if view == View.BOARD else 0.0, delta * 3.0)
 	var aspect := maxf(_view.size.x, 1.0) / maxf(_view.size.y, 1.0)

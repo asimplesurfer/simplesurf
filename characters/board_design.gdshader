@@ -65,6 +65,60 @@ float star(vec2 q, float r) {
 	return length(q) - r * mix(0.45, 1.0, k * k);
 }
 
+// Madera vieja (diseño 16): tablones a lo largo con vetas, nudos y la junta
+// del medio; arriba, gastada donde van los pies, rayones y un parche (color 1)
+// tapando un golpe en la punta. La tabla entera es de madera (no usa su color).
+vec3 old_wood(vec2 p, float x, float t, bool top) {
+	vec3 light = vec3(0.76, 0.55, 0.33);
+	vec3 mid = vec3(0.64, 0.44, 0.25);
+	vec3 dark = vec3(0.4, 0.25, 0.14);
+	float w = half_w;
+	float l = half_l;
+	float u = clamp(x * 0.5 + 0.5, 0.0, 0.999) * 5.0;
+	float plank = floor(u);
+	vec3 col = mix(light, mid, step(0.5, hash(vec2(plank, 3.7))));
+	// Vetas: líneas finas que ondulan a lo largo de cada tablón.
+	float g = x * 16.0 + sin(p.y * 2.6 + plank * 1.7) * 0.4 + noise2(vec2(plank * 5.0, p.y * 2.2)) * 0.9;
+	if (abs(fract(g) - 0.5) < 0.06) col = mix(col, dark, 0.5);
+	// Nudos (con un anillo alrededor).
+	vec2 knots[3] = vec2[](vec2(-0.32, -0.12), vec2(0.42, 0.46), vec2(-0.12, 0.72));
+	for (int i = 0; i < 3; i++) {
+		float d = length((p - vec2(knots[i].x * w, knots[i].y * l)) * vec2(1.0, 0.45));
+		if (d < 0.022) col = dark;
+		else if (abs(d - 0.04) < 0.006) col = mix(col, dark, 0.6);
+	}
+	// Juntas entre tablones.
+	float f = fract(u);
+	if (min(f, 1.0 - f) < 0.035) col = dark;
+	if (top) {
+		// Gastada donde se paran los pies (más clara, sin brillo).
+		for (int k = 0; k < 2; k++) {
+			vec2 c = vec2(-w * 0.1, l * (k == 0 ? -0.26 : 0.25));
+			float d = length((p - c) / vec2(w * 0.75, l * 0.16));
+			float n = noise2(p * 9.0 + float(k) * 7.0);
+			if (d + n * 0.5 < 0.8) col = mix(col, vec3(0.86, 0.74, 0.56), 0.45);
+		}
+		// Rayones.
+		for (int k = 0; k < 4; k++) {
+			float fk = float(k);
+			vec2 c = vec2(w * (0.3 - fk * 0.2), l * (-0.45 + fk * 0.27));
+			float a = 0.5 + fk * 0.7;
+			if (rbox(p, c, vec2(w * 0.22, 0.004), a, 0.002) < 0.0) col = mix(col, vec3(0.9, 0.82, 0.68), 0.8);
+		}
+		// Parche en la punta (del color 1), con puntadas en el borde.
+		vec2 pc = vec2(w * 0.2, -l * 0.62);
+		float d = rbox(p, pc, vec2(w * 0.38, w * 0.3), 0.25, 0.02);
+		if (d < 0.0) {
+			col = color1;
+			vec2 q = p - pc;
+			if (d > -0.016 && d < -0.007 && fract((q.x + q.y) * 45.0) < 0.45) col = color1 * 0.45;
+		}
+	}
+	// Golpecitos en los cantos.
+	if (abs(x) > 0.8 && noise2(p * 22.0) > 0.78) col = dark;
+	return col;
+}
+
 void fragment() {
 	// x: de -1 a 1 a lo ancho; t: de -1 (punta) a 1 (cola). p: en metros de tabla
 	// (a lo ancho, a lo largo), para formas redondas.
@@ -73,7 +127,9 @@ void fragment() {
 	vec2 p = vec2(lp.x, lp.y);
 	vec3 col = board_color;
 	bool top = -ln.z > 0.35;
-	if (top) {
+	if (design == 16) {
+		col = old_wood(p, x, t, top);
+	} else if (top) {
 		if (design == 1) {
 			// Dos rayas a lo largo.
 			if (abs(t) < 0.8) {

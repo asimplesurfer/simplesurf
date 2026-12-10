@@ -78,6 +78,8 @@ var _hair_vel := Vector3.ZERO
 ## Pelo modelado con Blender (ver HairModels), si tiene: se le pasa cada
 ## cuadro cómo están el pecho y el resorte del pelo.
 var _hair_model: MeshInstance3D
+## Barba de Blender (ver HairModels), si tiene: se mueve como el pelo.
+var _beard_model: MeshInstance3D
 var _neck_rot := Vector3.ZERO
 var _neck_vel := Vector3.ZERO
 var _prev_head := Vector3.ZERO
@@ -95,6 +97,11 @@ var _dreads: bool = false
 var _lycra: bool = false
 ## Bikini abajo: las piernas del short no se arman (queda la cadera).
 var _bikini: bool = false
+## Camisa hawaiana abierta (ver HawaiianShirt) y el viento que la hace flamear.
+var _hawaiian: MeshInstance3D
+var _shirt_wind := Vector3.ZERO
+## Viento aparente de la camisa por cada m/s de velocidad (largo hasta 1).
+const SHIRT_WIND := 0.06
 
 
 ## Arma el personaje dentro de `parent` según `data`.
@@ -113,6 +120,13 @@ func build(parent: Node3D, data: CharacterData, features: AvatarFeatures) -> voi
 	_apply_sliders(data)
 	_reshape_skull(data)
 	_make_materials(data)
+	# La camisa hawaiana (y la medalla, que se apoya sobre la panza) se miden
+	# sobre las piezas del cuerpo antes de juntarlas.
+	var hawaiian := data.get_option("top") == CharacterData.HAWAIIAN
+	var body_shapes := []
+	if hawaiian or data.get_option("neck") == AvatarFeatures.CHAMPION_MEDAL:
+		body_shapes = HawaiianShirt.measure(character.find_child("Torso", false, false) as Node3D,
+			character.find_child("ShortsHips", false, false) as Node3D)
 	# Pelo y collar del modelo en sus propios nodos (colgando de la coronilla y
 	# del cuello), para que se muevan solos.
 	var head_node := character.find_child("Head", false, false) as Node3D
@@ -137,6 +151,11 @@ func build(parent: Node3D, data: CharacterData, features: AvatarFeatures) -> voi
 				_nodes[node_name] = n
 				_base_xf[node_name] = n.transform
 		_parts[id] = nodes
+	var belly := clampf((data.weight - 0.5) / 0.5, 0.0, 1.0)
+	if hawaiian:
+		_hawaiian = HawaiianShirt.build(torso_node, body_shapes, data.accent("top_color"), data.accent("top_color2"),
+			belly, _relative(torso_node, character).basis)
+	features.set_body(body_shapes, HawaiianShirt.span_of(body_shapes) if hawaiian else Vector2.ZERO, belly)
 	head = character.find_child("Head", false, false) as Node3D
 	# Accesorios armados (pelo, ojos, nariz, boca, orejas, collar, estampado).
 	features.char_root = character
@@ -151,11 +170,17 @@ func build(parent: Node3D, data: CharacterData, features: AvatarFeatures) -> voi
 	neck = _neck_over_belly(neck)
 	features.build_chest(chest_group, data, CHEST_RADII, neck, _shoulder_k, _neck_shift_z())
 	_hair_model = features.build_hair_model(head_group, data)
+	_beard_model = features.build_beard_model(head_group, data)
 	# Rastas: las tiras se mueven poco y nunca hacia la cabeza (solo para atrás).
 	_dreads = data.get_option("hair") == AvatarFeatures.DREADS
 	_setup_legs()
 	var hips := character.find_child("ShortsHips", false, false) as Node3D
 	features.build_hips(_group(hips, "HipsFeatures"), data, HIPS_RADII)
+	if data.get_option("wrists") != 0:
+		var wrists := []
+		for hand in ["HandL", "HandR"]:
+			wrists.append(_group(character.find_child(hand, false, false) as Node3D, "WristFeatures"))
+		features.build_wrists(wrists, data)
 
 
 func free_model() -> void:
@@ -207,13 +232,15 @@ func animate(state: Dictionary, delta: float, snap: bool = false) -> void:
 ## Pelo de Blender: lo de abajo sigue al pecho (lo que se movió el pecho
 ## respecto de la cabeza desde la pose de reposo) y las puntas se balancean.
 func _move_hair_model() -> void:
-	if _hair_model == null or not _nodes.has("Torso"):
+	if (_hair_model == null and _beard_model == null) or not _nodes.has("Torso"):
 		return
 	var head_node := _nodes["Head"] as Node3D
 	var torso := _nodes["Torso"] as Node3D
 	var body: Transform3D = head_node.transform.affine_inverse() * torso.transform \
 		* (_base_xf["Torso"] as Transform3D).affine_inverse() * (_base_xf["Head"] as Transform3D)
-	HairModels.update(_hair_model, body, Vector2(_hair_rot.x, _hair_rot.z), HAIR_PIVOT)
+	for mi in [_hair_model, _beard_model]:
+		if mi:
+			HairModels.update(mi, body, Vector2(_hair_rot.x, _hair_rot.z), HAIR_PIVOT)
 
 
 ## Piernas: con la cadera y el pie donde los pone la pose, se calcula dónde
@@ -342,6 +369,13 @@ func _secondary(state: Dictionary, dt: float, snap: bool) -> void:
 	_neck_vel += ((neck_target - _neck_rot) * 90.0 - _neck_vel * 5.0) * dt
 	_neck_rot += _neck_vel * dt
 	necklace_rig.basis = Basis.from_euler(_neck_rot)
+	if _hawaiian:
+		# La camisa flamea con el viento aparente (para atrás de la velocidad).
+		var wind := -cv_local * SHIRT_WIND
+		if wind.length() > 1.0:
+			wind = wind.normalized()
+		_shirt_wind = _shirt_wind.lerp(wind, clampf(dt * 6.0, 0.0, 1.0))
+		HawaiianShirt.set_wind(_hawaiian, _shirt_wind)
 	if belly_rig:
 		# La panza rebota: al caer (aceleración para arriba) se aplasta y
 		# después vuelve, con resorte.

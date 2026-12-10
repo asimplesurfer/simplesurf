@@ -88,14 +88,16 @@ def hairline_long(az):
 SKULLS = {h: H.Skull(os.path.join(H.REF, "skull_%d.obj" % h)) for h in (0, 4, 5, 6, 7)}
 
 
-def clear_of_face(points, need, out_dir=None, iters=12):
+def clear_of_face(points, need, out_dir=None, iters=12, skulls=None):
     """Empuja hacia afuera los puntos que quedan a menos de `need` de alguna
-    forma de cabeza (así el pelo pasa por afuera de la cara, no por adentro)."""
+    forma de cabeza (así el pelo pasa por afuera de la cara, no por adentro).
+    `skulls`: las cabezas a esquivar (todas si no se dice)."""
+    skulls = list(SKULLS.values()) if skulls is None else skulls
     res = []
     for p in points:
         q = Vector(p)
         for _ in range(iters):
-            worst = min(sk.inside(q) for sk in SKULLS.values())
+            worst = min(sk.inside(q) for sk in skulls)
             if worst >= need:
                 break
             d = out_dir if out_dir is not None else H.outward(q)
@@ -1087,7 +1089,204 @@ def ondas_playeras(bld):
             bld.stroke(c[int(len(c) * (1 - up)):], stroke_lw)
 
 
+def face_lock(bld, root, brow, drop, width, thick, need=0.085, tips=((0.0, 1.0),), lines=(0.45,)):
+    """Mechón grueso que cae sobre la cara: nace en `root` (az, el sobre el
+    cráneo), pasa por `brow` (az, el, sobre la frente) y baja por delante de
+    la cara por los puntos `drop` ((x, y): se apoyan a `need` de la piel).
+    `tips`: en qué se abre la punta ((corrimiento de costado, largo) por cada
+    punta). `lines`: desde dónde va una línea por el medio (fracción)."""
+    pts = [bld.surf(root[0], root[1], 0.05), bld.surf(brow[0], brow[1], need)]
+    # Lo que cae va derecho para adelante (si no, se corre al costado).
+    fall = [Vector((x, y, 0.2)) for x, y in drop]
+    pts = clear_of_face(pts, need) + clear_of_face(fall, need, Vector((0.0, 0.0, 1.0)))
+    spine = H.catmull(pts, 0.01)
+    # La punta se abre en mechoncitos (el último tramo, desde el 75%).
+    cut = int(len(spine) * 0.75)
+    body = spine[:cut + 1]
+    full_w = lambda t: width * lerp(0.55, 1.0, smooth01(t / 0.3))
+    bld.tube(body, full_w, lambda t: thick)
+    end = spine[cut]
+    tan = (spine[-1] - spine[cut]).normalized()
+    left = tan.cross(H.outward(end)).normalized()
+    rest = sum((q - p).length for p, q in zip(spine[cut:-1], spine[cut + 1:]))
+    for shift, ln in tips:
+        w = width / max(len(tips), 1) * 1.25
+        base = end - tan * 0.02 + left * shift * width
+        tip_pts = [base, base + tan * rest * ln * 0.5 + left * shift * 0.02, base + tan * rest * ln + left * shift * 0.05]
+        tip_pts = clear_of_face(tip_pts, need, Vector((0.0, 0.0, 1.0)))
+        bld.tube(tip_pts, lambda t, w=w: w * smooth01((1.0 - t) / 0.85) + 0.004,
+                 lambda t: thick * (1.0 - 0.6 * t))
+    for k in lines:
+        bld.stroke(spine[int(len(spine) * k):], lambda t: 0.007 * math.sin(math.pi * min(t, 0.999)) ** 0.6)
+    return spine
+
+
+def melena_leyenda(bld):
+    """11. Melena de leyenda (la del maestro de surf): larga, desarreglada y con
+    volumen; mechones gruesos que caen sobre la cara y tapan parte de los ojos
+    (el derecho casi entero, el izquierdo asoma), puntas desparejas por la
+    espalda y pelos que se escapan para cualquier lado."""
+    A0 = 60.0
+
+    def off(az, el):
+        # Arriba con bultos (despeinado, no peinado al ras).
+        a, e = math.radians(az), math.radians(el)
+        return 0.055 + 0.014 * math.sin(3 * a + 1.3) * math.cos(2 * e) + 0.01 * math.sin(5 * a + 0.4 + 2 * e)
+
+    bld.cap(off, hairline_long, rows=44, cols=110)
+    long_curtain(
+        bld, A0, root=center_root(A0),
+        length=lambda side, a: lerp(0.7, 0.92, smooth01((a - A0) / (150 - A0))) * (1.0 + 0.07 * math.sin(a * 0.2 + side)),
+        hang_el=lambda side, a: lerp(12, 4, smooth01((a - A0) / 50)),
+        wave=0.03, wave_len=0.42, wave_phase=lambda side, a: 0.7 + a * 0.05 + side,
+        flare=0.09, tuck=-0.04, thick=(0.075, 0.042), sp=15.0, dep=(0.3, 0.1, 0.36, 0.16, 0.24),
+        stroke_up=(0.55, 0.35, 0.45), off=(0.065, 0.09), clear=0.085, rows=56,
+    )
+    # Mechones sobre la cara. El grande tapa el ojo derecho (x > 0); el de la
+    # izquierda tapa la mitad de arriba del ojo; uno corto en el medio.
+    face_lock(bld, (22, 80), (18, 47), [(0.17, 0.22), (0.21, 0.1), (0.25, -0.03)], 0.085, 0.034,
+              tips=((-0.5, 1.0), (0.45, 0.7)), lines=(0.35,))
+    face_lock(bld, (-14, 82), (-22, 49), [(-0.19, 0.22), (-0.26, 0.13)], 0.068, 0.03,
+              tips=((-0.4, 0.8), (0.4, 1.0)))
+    face_lock(bld, (4, 84), (-3, 51), [(-0.03, 0.26), (-0.07, 0.19)], 0.05, 0.026, tips=((0.0, 1.0),), lines=())
+    face_lock(bld, (36, 72), (34, 44), [(0.31, 0.16), (0.34, 0.02)], 0.06, 0.03, tips=((-0.3, 1.0), (0.4, 0.6)))
+    face_lock(bld, (-36, 72), (-38, 44), [(-0.33, 0.17), (-0.39, 0.05)], 0.06, 0.03, tips=((0.0, 1.0),))
+    # A los costados de la cara, hasta la mandíbula.
+    for side, tips in ((1, ((-0.4, 1.0), (0.4, 0.75))), (-1, ((0.4, 1.0), (-0.3, 0.6)))):
+        face_lock(bld, (side * 44, 70), (side * 50, 34), [(side * 0.42, 0.02), (side * 0.38, -0.22), (side * 0.35, -0.36)],
+                  0.065, 0.032, need=0.075, tips=tips)
+    # Mechones gruesos por afuera de la cortina: cuelgan desparejos y las
+    # puntas se abren para cualquier lado (rompen la silueta de casco).
+    import braid as BR
+    body = BR.Body("idle")
+    for az, ln, flick in ((92, 0.66, 0.09), (126, 0.86, -0.08), (158, 0.98, 0.07), (-148, 0.9, -0.09),
+                          (-110, 0.8, 0.08), (-78, 0.6, -0.06)):
+        top = bld.surf(az, 34, 0.085)
+        start = bld.surf(az, 6, 0.1)
+        o = H.outward(start)
+        o = Vector((o.x, 0.0, o.z)).normalized()
+        side_v = Vector((0, 1, 0)).cross(o).normalized()
+        pts = [top, start]
+        for k in (0.3, 0.6, 0.85, 1.0):
+            pts.append(start + Vector((0, -ln * k, 0)) + o * (0.03 + 0.11 * k ** 2) + side_v * flick * k ** 2)
+        pts = clear_of_face(pts, 0.09)
+        pts = BR.push_clear(pts, [body], lambda i: 0.08)
+        bld.tube(pts, taper(0.075, root=0.2, tip=0.45), taper(0.038, root=0.2, tip=0.45))
+    bld.fuse_opts = dict(voxel=0.0055, smooth=6, target_tris=12000)
+
+
+# ------------------------------------------------------------------ barbas
+
+def beard_top(az):
+    """Borde de arriba de la barba (elevación): patillas delante de las
+    orejas, por los cachetes baja y en el medio queda debajo de la boca."""
+    return smooth_curve([(0, -40), (14, -38), (24, -28), (36, -17), (50, -8), (62, -1), (72, 3)], abs(az))
+
+
+def barba_leyenda(bld):
+    """Barba de leyenda (la del maestro de surf): gruesa y desprolija, de
+    patilla a patilla y hasta arriba del pecho, con un bigotazo que cae a los
+    costados de la boca (la boca queda a la vista).
+
+    Se modela sobre la cara de la cabeza normal, pegada: el juego la acomoda a
+    la forma de cara de cada uno (HairModels._fit_face), así no flota en las
+    caras finas ni se mete en las anchas."""
+    import braid as BR
+    body = BR.Body("idle")
+    bld.chest = body
+    bld.skulls = [bld.skull]
+    face = [bld.skull]
+    AZ = 72.0
+    cache = {}
+
+    def column(az):
+        if az in cache:
+            return cache[az]
+        a = abs(az)
+        # Borde de arriba desparejo (mechoncitos), no una línea recta.
+        el0 = beard_top(az) - zigzag(az, -AZ, 7.0, 5.0, 0.5) * smooth01((a - 26) / 10)
+        el1 = lerp(-64, -34, smooth01((a - 18) / 54))
+        # Gruesa en el mentón; en las patillas, pegada a la cara. Nace sobre la
+        # piel (sin escalón: si no, los costados parecen placas).
+        off1 = lerp(0.085, 0.026, smooth01((a - 24) / 40))
+        path = over_head(bld, az, el0, az, el1, 0.006, off1, 8)
+        start = path[-1]
+        length = lerp(0.27, 0.02, smooth01((a - 8) / 50)) * (1.0 + 0.1 * math.sin(az * 0.25))
+        if length > 0.03:
+            drop = hang(start, H.outward(start), length, flare=0.04 * smooth01(1 - (a - 20) / 30), tuck=0.0,
+                        wave=0.012, wave_len=0.24, phase=az * 0.07, n=6)
+            drop = clear_of_face(drop, off1, H.outward(start), skulls=face)
+            drop = BR.push_clear(drop, [body], lambda i: 0.12)
+            path = path + drop
+        cache[az] = path
+        return path
+
+    def total_len(az):
+        c = column(az)
+        return sum((q - p).length for p, q in zip(c[:-1], c[1:]))
+
+    def keep(az):
+        tooth = teeth(az, -AZ, 11.0, (0.1, 0.05, 0.13, 0.07), 0.5) * smooth01(1.0 - (abs(az) - 34) / 30)
+        return 1.0 - tooth / total_len(az)
+
+    def thick(az, s_):
+        a = abs(az)
+        return lerp(0.03, lerp(0.08, 0.035, smooth01((a - 20) / 40)), smooth01((s_ - 0.2) / 0.4))
+
+    n = int(2 * AZ / 1.25)
+    azs = [-AZ + 2 * AZ * i / n for i in range(n + 1)]
+    outer = bld.curtain(azs, column, keep, thick, rows=48)
+
+    def col_at(A):
+        return outer[min(range(len(azs)), key=lambda i: abs(azs[i] - A))]
+
+    # Líneas desde los huecos de las puntas, y en los cachetes (pelo que baja).
+    for k, a in enumerate(notch_azs(-AZ, AZ, 11.0, 0.5)):
+        c = col_at(a)
+        if abs(a) > 40:
+            bld.stroke(c[int(len(c) * 0.25):int(len(c) * 0.85)],
+                       lambda t: 0.006 * math.sin(math.pi * min(t, 0.999)) ** 0.6)
+            continue
+        up = (0.4, 0.28, 0.34)[k % 3]
+        bld.stroke(c[int(len(c) * (1 - up)):], lambda t: 0.008 * math.sin(math.pi * min(t, 0.999)) ** 0.6)
+    # Mechones sueltos por adelante: se pasan del borde y se abren (desprolija).
+    for x0, ln, flick in ((-0.1, 0.3, -0.05), (0.06, 0.34, 0.04), (0.17, 0.2, 0.06), (-0.2, 0.16, -0.05)):
+        top = Vector((x0, -0.4, 0.3))
+        pts = [top] + [top + Vector((flick * k * k, -ln * k, 0.0)) for k in (0.25, 0.5, 0.75, 1.0)]
+        pts = clear_of_face(pts, 0.08, Vector((0, 0, 1)), skulls=face)
+        pts = BR.push_clear(pts, [body], lambda i: 0.14)
+        bld.tube(pts, taper(0.045, root=0.15, tip=0.4), taper(0.028, root=0.15, tip=0.4),
+                 normal_fn=lambda p, t: Vector((0, 0, 1)))
+        c = H.catmull(pts, 0.01)
+        bld.stroke([q + Vector((0, 0, 0.03)) for q in c[int(len(c) * 0.35):]],
+                   lambda t: 0.006 * math.sin(math.pi * min(t, 0.999)) ** 0.6)
+    # Bigotazo: nace debajo de la nariz, tapa el labio de arriba y cae por los
+    # costados de la boca hasta la barba, con las puntas desparejas.
+    for side in (1, -1):
+        pts = [Vector((side * x, y, 0.2)) for x, y in ((0.0, -0.11), (0.07, -0.125), (0.14, -0.16), (0.19, -0.23),
+                                                        (0.21, -0.32))]
+        pts = clear_of_face(pts, 0.05, Vector((0, 0, 1)), skulls=face)
+        bld.tube(pts, lambda t: lerp(0.045, 0.055, smooth01(t / 0.4)) * lerp(1.0, 0.5, smooth01((t - 0.6) / 0.4)),
+                 lambda t: 0.032 * lerp(1.0, 0.6, smooth01((t - 0.5) / 0.5)),
+                 normal_fn=lambda p, t: Vector((0, 0, 1)))
+        for dx, dy in ((0.03, -0.1), (-0.02, -0.08)):
+            e = pts[-1]
+            tip = clear_of_face([e, e + Vector((side * dx * 0.5, dy * 0.5, 0)), e + Vector((side * dx, dy, 0))],
+                                0.05, Vector((0, 0, 1)), skulls=face)
+            bld.tube(tip, lambda t: 0.026 * smooth01((1.0 - t) / 0.8) + 0.004, lambda t: 0.02 * (1.0 - 0.6 * t),
+                     normal_fn=lambda p, t: Vector((0, 0, 1)))
+        c = H.catmull(pts, 0.01)
+        bld.stroke([q + Vector((0, 0, 0.03)) for q in c[int(len(c) * 0.3):]],
+                   lambda t: 0.006 * math.sin(math.pi * min(t, 0.999)) ** 0.6)
+    bld.fuse_opts = dict(voxel=0.0055, smooth=6, target_tris=9000)
+
+
+BEARDS = ["barba_leyenda"]
+
+
 STYLES = {
+    "melena_leyenda": melena_leyenda,
+    "barba_leyenda": barba_leyenda,
     "lacio_raya_medio": lacio_raya_medio,
     "flequillo_recto": flequillo_recto,
     "ondulado": ondulado,
@@ -1101,15 +1300,16 @@ STYLES = {
 }
 
 
-HAIRLINES = {"cola_alta": hairline_up, "trenza_costado": hairline_up, "raya_costado": hairline_long, "rodete": hairline_up, "media_cola": hairline_long}
+HAIRLINES = {"barba_leyenda": lambda az: 200.0, "melena_leyenda": hairline_long, "cola_alta": hairline_up, "trenza_costado": hairline_up, "raya_costado": hairline_long, "rodete": hairline_up, "media_cola": hairline_long}
 
 # Los que están en el juego, en el orden del creador (ver CharacterData.HAIR_STYLES).
 GAME = ["lacio_raya_medio", "flequillo_recto", "ondulado", "melena_hombros", "cola_alta",
-        "trenza_costado", "raya_costado", "rodete", "media_cola"]
+        "trenza_costado", "raya_costado", "rodete", "media_cola", "melena_leyenda"]
 
 # Balanceo (ver hairlib.weights_at): la cola alta se mueve desde el moño; la
 # trenza y el rodete casi nada (la trenza cae sobre el pecho).
 SWAY = {
+    "barba_leyenda": dict(sway_top=-0.45, sway_len=0.5, sway=0.5, follow=0.6),
     "cola_alta": dict(sway_top=0.3, sway_len=0.7),
     "trenza_costado": dict(sway=0.0),
     "rodete": dict(sway=0.4),
@@ -1134,7 +1334,12 @@ def build(name, out_dir):
         extra(obj)
     H.add_loose(obj, bld)
     H.add_strokes(obj, bld)
-    bad = H.check_clearance(obj, SKULLS, HAIRLINES.get(name, hairline_long))
+    # La barba se acomoda en el juego a cada forma de cara: se revisa con la
+    # normal, y nace sobre la piel (por dentro puede quedar apenas adentro).
+    if name in BEARDS:
+        bad = H.check_clearance(obj, {0: SKULLS[0]}, HAIRLINES[name], clearance=-0.012)
+    else:
+        bad = H.check_clearance(obj, SKULLS, HAIRLINES.get(name, hairline_long))
     print("  %s: %d vértices metidos en la cara/cabeza" % (name, len(bad)), bad[:6])
     near = min(BODY.inside(H.to_godot(v.co)) for v in obj.data.vertices if H.to_godot(v.co).y < -0.3)
     print("  distancia mínima al cuerpo: %.3f" % near)

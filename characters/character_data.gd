@@ -56,6 +56,7 @@ const BOARD_NAMES := ["Crema", "Amarilla", "Blanca", "Celeste", "Naranja", "Verd
 const BOARD_DESIGNS := [
 	"Lisa", "Dos rayas", "Raya al medio", "Punta pintada", "Lunares", "Llamas", "Tres franjas", "Cuadros",
 	"Olas", "Rayo", "Tie-dye", "Estrellas", "Mitad y mitad", "Flor hawaiana", "Zigzag", "Remendada",
+	"Madera vieja",
 ]
 ## Colores para estampados, diseños de tabla y gorros.
 const ACCENT_COLORS := [
@@ -79,6 +80,8 @@ const ACCENT_NAMES := [
 ## Estampados / diseños que usan el segundo color.
 const SHORTS_TWO_COLORS := [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
 const BOARD_TWO_COLORS := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+## Tabla de madera vieja: es toda de madera (el color de la tabla no se usa).
+const OLD_WOOD := 16
 
 const HEAD_SHAPES := ["Normal", "Ancha", "Alargada", "Chata", "Redonda", "Ovalada", "Suave", "Cachetes"]
 ## Silueta: normal (la de la barra) o flaca (todo más finito, sin músculos).
@@ -103,7 +106,7 @@ const HAIR_STYLES := [
 	"Colita alta", "Melena ondulada", "Científico",
 	# Modelados con Blender (ver HairModels): siempre al final y en ese orden.
 	"Lacio con raya", "Flequillo recto", "Ondulado largo", "Melena a los hombros", "Cola de caballo",
-	"Trenza al costado", "Raya al costado", "Rodete desarmado", "Media cola",
+	"Trenza al costado", "Raya al costado", "Rodete desarmado", "Media cola", "Melena de leyenda",
 ]
 const HAIR_COLORS := [
 	Color("#f0c13a"),
@@ -125,7 +128,7 @@ const EYES := [
 const GLASSES := [
 	"Ninguno", "De sol", "Antiparras", "Redondos", "Monóculo",
 	"Aviador", "Corazones", "Estrellas", "Visera", "Parche pirata", "Snorkel", "Redondos de sol",
-	"Lentes de color", "Envolventes", "Culo de botella",
+	"Lentes de color", "Envolventes", "Culo de botella", "En la punta de la nariz",
 ]
 const NOSES := ["Ninguna", "Botón", "Narigón", "De payaso", "Larga", "Con protector solar"]
 const MOUTHS := [
@@ -136,25 +139,30 @@ const MOUTHS := [
 ]
 const FACE_EXTRAS := [
 	"Nada", "Bigote", "Barba", "Uniceja", "Cejas gruesas", "Chivita", "Bigote y chivita", "Barba tupida",
-	"Bigotón", "Pecas", "Arrugas", "Arrugas y bigotón", "Cachetes colorados",
+	"Bigotón", "Pecas", "Arrugas", "Arrugas y bigotón", "Cachetes colorados", "Barba de leyenda",
 ]
 const EARS := ["Sin orejas", "Normales", "Grandes", "Dumbo", "Con aritos"]
 const NECKLACES := [
 	"Nada", "Perlas", "Collar de flores", "Cadena de oro", "Dientes de tiburón", "Silbato", "Caracol",
-	"Cuentas rasta", "Paz y amor", "Cuellito blanco", "Dije",
+	"Cuentas rasta", "Paz y amor", "Cuellito blanco", "Dije", "Medalla de campeón",
 ]
 ## Sombreros y gorros (de playa y de mar).
 const HATS := [
 	"Nada", "Sombrero de paja", "Sombrero pirata", "Gorra de capitán", "Gorro de tiburón",
 	"Pañuelo", "Gorra", "Gorro de lana", "Corona de flores", "Gorro rasta", "Bandana rasta",
-	"Vincha hippie", "Vincha deportiva", "Bombín",
+	"Vincha hippie", "Vincha deportiva", "Bombín", "Sombrero viejo",
 ]
-## Sombreros a los que se les puede cambiar el color (el de paja, no).
-const HAT_COLORABLE := [5, 6, 7, 11, 12, 13]
+## Sombreros a los que se les puede cambiar el color (el de paja, no; el
+## viejo, solo la cinta).
+const HAT_COLORABLE := [5, 6, 7, 11, 12, 13, 14]
+## Pulseras (en las dos muñecas).
+const BRACELETS := ["Nada", "Cuero y cuentas", "Cuentas de colores"]
 ## Ropa de arriba (bikini y musculosa del color del short; la lycra tiene sus
 ## propios colores: el cuerpo y una franja).
 const LYCRA := 3
-const TOPS := ["Nada", "Bikini", "Musculosa", "Lycra de surf"]
+## Camisa hawaiana abierta (de los colores de arriba: la tela y las flores).
+const HAWAIIAN := 4
+const TOPS := ["Nada", "Bikini", "Musculosa", "Lycra de surf", "Camisa hawaiana"]
 
 ## Estilos armados (el primero es el surfista original del modelo 3D).
 const PRESET_NAMES := ["Surfista rubio", "Rasta", "Despeinado", "Pelirroja", "Abuelo", "Morocha"]
@@ -221,6 +229,7 @@ const PRESETS := [
 @export var trim_color_index: int = 0
 @export var top_color_index: int = 4
 @export var top_color2_index: int = 2
+@export var wrists_index: int = 0
 
 ## Nombre del campo -> [propiedad, lista de opciones] (para el menú y el guardado).
 ## Barras: nombre -> propiedad.
@@ -253,6 +262,7 @@ const FIELDS := {
 	"board_design": ["board_design_index", BOARD_DESIGNS],
 	"board_design_color": ["board_design_color_index", ACCENT_NAMES],
 	"board_design_color2": ["board_design_color2_index", ACCENT_NAMES],
+	"wrists": ["wrists_index", BRACELETS],
 }
 
 
@@ -281,10 +291,12 @@ func accent(field: String) -> Color:
 ## gorro de paja no se cambia; sin estampado no hay color de estampado).
 func field_applies(field: String) -> bool:
 	match field:
+		"board":
+			return get_option("board_design") != OLD_WOOD
 		"hat_color":
 			return get_option("hat") in HAT_COLORABLE
 		"top_color", "top_color2":
-			return get_option("top") == LYCRA
+			return get_option("top") in [LYCRA, HAWAIIAN]
 		"trim_color":
 			return get_option("top") == 1 or get_option("bottom") == BIKINI
 		"shorts_pattern_color":

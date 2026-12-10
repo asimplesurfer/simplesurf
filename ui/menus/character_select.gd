@@ -78,6 +78,7 @@ const CATEGORIES := {
 		["Color", "color", "hat_color", 0],
 		["Anteojos", "option", "glasses", ThumbRenderer.Frame.FACE],
 		["Collar", "option", "neck", ThumbRenderer.Frame.CHEST],
+		["Pulseras", "option", "wrists", ThumbRenderer.Frame.BODY],
 	],
 	# Las filas de color van abajo de lo que pintan (y un poco corridas, ver
 	# PlayerCard.SUB_ROWS).
