@@ -60,6 +60,12 @@ static func place(course: Course, ring_count: int, rock_count: int) -> void:
 			angle += 0.6
 		var ring := NitroRing.new()
 		var lateral := rng.randf_range(-lane, lane)
+		# Ni encima de una rampa ni donde se cae al salir volando: más adelante.
+		# (Sin rampas en el mapa, nada cambia.)
+		var tries := 0
+		while tries < 6 and _on_ramp(course, course.track.position_at(angle, lateral)):
+			angle = wrapf(angle + 12.0 * TAU / maxf(course.track.length(), 1.0), -PI, PI)
+			tries += 1
 		var fit := _fit(course, looks, index, lateral,
 			func(lat: float) -> Vector3: return course.track.position_at(angle, lat))
 		index += 1
@@ -195,10 +201,19 @@ static func _add_rock(course: Course, rng: RandomNumberGenerator, pos: Vector3, 
 	rock.radius = rng.randf_range(1.4, 2.8)
 	rock.height = rock.radius * rng.randf_range(1.0, 1.6)
 	rock.rock_seed = rock_seed
+	rock.ice = course.is_ice()
 	rock.position = pos + Vector3(0.0, -0.6, 0.0)
 	rock.rotation.y = rng.randf_range(0.0, TAU)
 	course.add_child(rock)
 	course.rocks.append(rock)
+
+
+## true si en `pos` hay una rampa, su entrada o donde se cae al salir volando.
+static func _on_ramp(course: Course, pos: Vector3) -> bool:
+	for ramp in course.registered("ramp"):
+		if (ramp as RampPiece).keeps_clear(pos, 6.0):
+			return true
+	return false
 
 
 static func _too_close(course: Course, pos: Vector3, min_distance: float) -> bool:
@@ -208,5 +223,9 @@ static func _too_close(course: Course, pos: Vector3, min_distance: float) -> boo
 			return true
 	for rock in course.rocks:
 		if Vector2(rock.position.x - pos.x, rock.position.z - pos.z).length() < min_distance:
+			return true
+	# Ni encima de una rampa, ni en su entrada, ni donde se cae al salir volando.
+	for ramp in course.registered("ramp"):
+		if (ramp as RampPiece).keeps_clear(pos, min_distance):
 			return true
 	return false

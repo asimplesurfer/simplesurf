@@ -1,0 +1,8 @@
+{"format": 1, "id": "prueba_rampa", "name": "Prueba rampa", "order": 99, "laps": 1, "ring_radius": 82, "half_width": 20,
+ "ring_count": 0, "rock_count": 6, "water": "hielo",
+ "pieces": [
+  {"type": "ramp", "x": 0, "z": -82},
+  {"type": "ramp", "x": -82, "z": 0, "size": 0},
+  {"type": "ramp", "x": 0, "z": 82, "size": 2},
+  {"type": "ramp", "x": 62, "z": 62, "size": 1}
+ ]}

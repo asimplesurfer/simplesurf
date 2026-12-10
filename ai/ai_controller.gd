@@ -93,6 +93,11 @@ var _rock_side: Dictionary = {}
 ## Arcos que se chocan: por dónde pasa cada uno (0 por el medio, -1/+1 por
 ## afuera de ese lado), decidido una vez hasta pasarlo.
 var _arch_plan: Dictionary = {}
+## Rampas (ver RampPiece): si le interesa ir a buscar cada una (como los
+## aros) y qué hace con la que tiene adelante (0 la usa, entrando por el
+## medio; -1/+1 la rodea por ese lado), decidido una vez hasta pasarla.
+var _ramp_choice: Dictionary = {}
+var _ramp_plan: Dictionary = {}
 ## Frenar un poco (hay una roca cerca).
 var _brake: bool = false
 var _path_phase: float = 0.0
@@ -740,6 +745,14 @@ func _think(angle: float, lateral: float) -> void:
 		_on_line = false
 		debug_reason = "arco"
 
+	# Rampas: por la entrada (dan nitro, motivación y un salto) o, si no le da
+	# el giro o viene de atrás, por el costado.
+	var ramp := _ramp_target(angle, lateral, target, lane)
+	if not is_nan(ramp):
+		target = ramp
+		_on_line = false
+		debug_reason = "rampa"
+
 	# Rocas: la más cercana que quede en el camino (entre donde está y adonde
 	# va) se esquiva por el lado elegido, y se mantiene ese lado hasta pasarla.
 	_brake = false
@@ -961,6 +974,52 @@ func _arch_target(angle: float, lateral: float, target: float, lane: float) -> f
 			_arch_plan[id] = plan
 		var p: int = _arch_plan[id]
 		best = ring_lat if p == 0 else ring_lat + p * half
+		best_ahead = ahead
+	return best
+
+
+## Adónde ir por una rampa que tiene adelante: a su entrada, si va hacia
+## donde mira la rampa y le da el giro para embocarla (la tiene en el camino,
+## o decidió ir a buscarla como a un aro); si la tiene en el camino y no la
+## puede usar (viene de atrás, o ya no llega al medio), por el costado: atrás
+## y a los lados es un bloque que se choca. NAN si no hay ninguna. Como con
+## los arcos, mantiene la decisión hasta pasarla.
+func _ramp_target(angle: float, lateral: float, target: float, lane: float) -> float:
+	var best := NAN
+	var best_ahead := INF
+	for item in course.registered("ramp"):
+		var ramp := item as RampPiece
+		var id := ramp.get_instance_id()
+		var pos := ramp.center()
+		var ahead := _arc_ahead(angle, _track.angle_of(pos), lateral)
+		if ahead < -ramp.solid_half_depth() - 1.0 or ahead > ARCH_LOOK:
+			_ramp_plan.erase(id)
+			continue
+		if ahead >= best_ahead:
+			continue
+		var ramp_lat := _track.lateral_of(pos)
+		var half := ramp.solid_half_width() + ARCH_MARGIN
+		if not _ramp_plan.has(id):
+			if not _ramp_choice.has(id):
+				_ramp_choice[id] = _rng.randf() < difficulty.ring_seek
+			var in_path := maxf(lateral, target) > ramp_lat - half and minf(lateral, target) < ramp_lat + half
+			var seeks: bool = _ramp_choice[id] and absf(ramp_lat - target) < maxf(difficulty.detour, difficulty.ring_detour)
+			if not in_path and not seeks:
+				continue
+			# La usa si va para el lado que mira y llega a la entrada girando.
+			var to_entry := maxf(ahead - ramp.length() * 0.5, 0.0)
+			var reaches := absf(ramp_lat - lateral) < to_entry * RING_REACH_SLOPE + ramp.lip_half_width() * 0.5
+			if reaches and ramp.faces(course.aim_dir(course.aim_for(rider, rider.position))):
+				_ramp_plan[id] = 0
+			elif in_path:
+				var side := 1 if lateral > ramp_lat else -1
+				if absf(ramp_lat + side * half) > lane:
+					side = -side
+				_ramp_plan[id] = side
+			else:
+				continue
+		var plan: int = _ramp_plan[id]
+		best = ramp_lat if plan == 0 else ramp_lat + plan * half
 		best_ahead = ahead
 	return best
 
