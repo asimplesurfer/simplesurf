@@ -209,9 +209,11 @@ static func _add_rock(course: Course, rng: RandomNumberGenerator, pos: Vector3, 
 
 
 ## true si en `pos` hay una rampa, su entrada o donde se cae al salir volando.
+## (La rampa va sin tipo: nombrar RampPiece acá la deja a medio cargar si
+## GameSettings arma los mapas en ese momento; ver AIController._ramp_target.)
 static func _on_ramp(course: Course, pos: Vector3) -> bool:
 	for ramp in course.registered("ramp"):
-		if (ramp as RampPiece).keeps_clear(pos, 6.0):
+		if ramp.keeps_clear(pos, 6.0):
 			return true
 	return false
 
@@ -226,6 +228,6 @@ static func _too_close(course: Course, pos: Vector3, min_distance: float) -> boo
 			return true
 	# Ni encima de una rampa, ni en su entrada, ni donde se cae al salir volando.
 	for ramp in course.registered("ramp"):
-		if (ramp as RampPiece).keeps_clear(pos, min_distance):
+		if ramp.keeps_clear(pos, min_distance):
 			return true
 	return false
