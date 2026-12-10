@@ -257,7 +257,16 @@ cuevas marinas, llevadas al estilo low-poly del juego:
 - **Luz**: el contraste al entrar y al salir es parte de la experiencia (los ojos
   que se acostumban), en todas las cuevas de todos los mapas.
 
-Para cambiar el clima de una cueva (de hielo, volcánica...) se usan sus colores.
+Para cambiar el clima de una cueva (volcánica...) se usan sus colores.
+
+**En los mapas de hielo** la cueva es de hielo y está hecha con Blender
+(`tools/models/cave.py` escribe `assets/models/cave/`; la arma
+`world/pieces/lib/cave_builder.gd`): un túnel facetado azul con carámbanos,
+el agua que brilla adentro, luz en las bocas y un arco de hielo en cada boca
+que se funde con las paredes del glaciar. Pesa menos que la de piedra (sin
+luces). Los colores de piedra no cambian nada ahí; `ceiling`, `skylights`,
+`height` y `shape_seed` sí. En los demás mapas sigue la cueva de piedra de
+siempre. El Glaciar tiene una, en la salida del fiordo del este.
 
 ### Islas tropicales y cortes
 
