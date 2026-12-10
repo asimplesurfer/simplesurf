@@ -21,6 +21,11 @@ func _test_water() -> void:
 	for climate in [WaterPalette.SUNSET, WaterPalette.NIGHT, WaterPalette.STORM]:
 		var c := WaterPalette.colors(climate, WaterPalette.ICE)
 		_check(c.size() == day.size() and c.deep_color != day.deep_color, "el clima \"%s\" cambia el agua de hielo" % climate)
+	# Al atardecer sigue siendo agua fría: azul en lo hondo, no marrón.
+	var dusk := WaterPalette.colors(WaterPalette.SUNSET, WaterPalette.ICE)
+	for k in ["deep_color", "shallow_color", "outside_color"]:
+		var col: Color = dusk[k]
+		_check(col.b > col.r * 2.0 and col.b > col.g * 1.5, "al atardecer el agua de hielo (%s) sigue azul" % k)
 	var errors := PackedStringArray()
 	var m := TrackMap.from_dict({"id": "x", "water": "hielo"}, errors)
 	_check(errors.is_empty() and m.is_ice(), "un mapa puede pedir agua de hielo")

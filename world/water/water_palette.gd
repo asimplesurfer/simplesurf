@@ -103,6 +103,28 @@ const ICE_BASE := {
 }
 
 
+## Los colores propios del hielo en algunos climas (los demás salen de
+## ICE_BASE con el cambio general del clima, como el río). Al atardecer, la
+## cuenta general (que sube el rojo y baja el azul) dejaba el agua del hielo,
+## más oscura que el mar, marrón: acá queda azul violácea con el reflejo
+## rosado del cielo, como el mar al atardecer.
+const ICE_CLIMATES := {
+	SUNSET: {
+		"deep_color": Color(0.05, 0.11, 0.26),
+		"shallow_color": Color(0.13, 0.22, 0.4),
+		"wave_color": Color(0.32, 0.42, 0.58),
+		"rising_color": Color(0.03, 0.07, 0.19),
+		"outside_color": Color(0.04, 0.09, 0.22),
+		"sky_tint": Color(0.9, 0.68, 0.7),
+		"reef_color": Color(0.62, 0.6, 0.72),
+		"foam_color": Color(1.0, 0.93, 0.92),
+		"glow_color": Color(0.62, 0.72, 0.98),
+		"ocean_color": Color(0.9, 0.66, 0.62),
+		"spray_color": Color(0.82, 0.8, 0.92),
+	},
+}
+
+
 ## La base de un agua (el mar si no la conoce).
 static func base(water: String = SEA) -> Dictionary:
 	match water:
@@ -170,8 +192,12 @@ const CLIMATES := {
 ## Todos los colores del agua de un clima (DAY = la base). `water`: el mar,
 ## el río o el hielo (ver RIVER_BASE e ICE_BASE).
 static func colors(climate: String, water: String = SEA) -> Dictionary:
-	if water == RIVER or water == ICE:
-		return _graded(base(water), climate)
+	if water == RIVER:
+		return _graded(RIVER_BASE, climate)
+	if water == ICE:
+		var ice := _graded(ICE_BASE, climate)
+		ice.merge(ICE_CLIMATES.get(climate, {}), true)
+		return ice
 	var out := BASE.duplicate()
 	if not CLIMATES.has(climate):
 		return out
