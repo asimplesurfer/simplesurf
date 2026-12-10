@@ -988,9 +988,12 @@ func _ramp_target(angle: float, lateral: float, target: float, lane: float) -> f
 	var best := NAN
 	var best_ahead := INF
 	for item in course.registered("ramp"):
-		var ramp := item as RampPiece
-		var id := ramp.get_instance_id()
-		var pos := ramp.center()
+		# Sin nombrar RampPiece (sin tipo): si este script la nombra, cargarlo
+		# antes que GameSettings deja la rampa a medio cargar justo cuando
+		# GameSettings arma los mapas, y no se puede crear (ver compile_check).
+		var ramp: Variant = item
+		var id: int = ramp.get_instance_id()
+		var pos: Vector3 = ramp.center()
 		var ahead := _arc_ahead(angle, _track.angle_of(pos), lateral)
 		if ahead < -ramp.solid_half_depth() - 1.0 or ahead > ARCH_LOOK:
 			_ramp_plan.erase(id)
@@ -998,7 +1001,7 @@ func _ramp_target(angle: float, lateral: float, target: float, lane: float) -> f
 		if ahead >= best_ahead:
 			continue
 		var ramp_lat := _track.lateral_of(pos)
-		var half := ramp.solid_half_width() + ARCH_MARGIN
+		var half: float = ramp.solid_half_width() + ARCH_MARGIN
 		if not _ramp_plan.has(id):
 			if not _ramp_choice.has(id):
 				_ramp_choice[id] = _rng.randf() < difficulty.ring_seek
@@ -1008,7 +1011,7 @@ func _ramp_target(angle: float, lateral: float, target: float, lane: float) -> f
 				continue
 			# La usa si va para el lado que mira y llega a la entrada girando.
 			var to_entry := maxf(ahead - ramp.length() * 0.5, 0.0)
-			var reaches := absf(ramp_lat - lateral) < to_entry * RING_REACH_SLOPE + ramp.lip_half_width() * 0.5
+			var reaches: bool = absf(ramp_lat - lateral) < to_entry * RING_REACH_SLOPE + ramp.lip_half_width() * 0.5
 			if reaches and ramp.faces(course.aim_dir(course.aim_for(rider, rider.position))):
 				_ramp_plan[id] = 0
 			elif in_path:
