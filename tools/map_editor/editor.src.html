@@ -1033,6 +1033,8 @@ function ring(s, r, color, handle) {
 const RING_HALF = PIECES.nitro_ring?.looks || {};
 const RING_AUTO_HALF = 3;
 const ringFamily = (look) => (!look ? "auto" : look.startsWith("delfines") ? "delfines" : look.startsWith("arco") ? "arco" : "auto");
+// Los diseños de aro de los mapas de hielo (arcos de hielo y pingüinos).
+const ringIsIce = (look) => (PIECES.nitro_ring?.ice_looks || []).includes(look);
 const ringName = (look) => (PIECES.nitro_ring?.params.find((q) => q[0] === "look")?.[4] || []).find((o) => o[0] === (look || ""))?.[1] || "Automático";
 // Visto desde arriba, de frente a la carrera: una raya que cruza la pista del
 // ancho del diseño (el salto de los delfines o el arco con sus patas; punteada
@@ -3736,8 +3738,12 @@ function refreshPanel() {
       box.append(field("x (m)", "num", round(p.x), (v) => (p.x = v), { bind: "x" }));
       box.append(field("z (m)", "num", round(p.z), (v) => (p.z = v), { bind: "z" }));
     }
-    for (const [k, label, kind, d, choices] of def?.params || []) {
+    for (const [k, label, kind, d, all] of def?.params || []) {
       let set = (v) => (p[k] = v);
+      // Aros: solo los diseños del ambiente del mapa (de hielo en un mapa de
+      // hielo; los demás, en el resto). El que ya tiene, siempre.
+      let choices = all;
+      if (p.type === "nitro_ring" && k === "look" && all) choices = all.filter((o) => !o[0] || o[0] === p.look || ringIsIce(o[0]) === (map.water === "hielo"));
       if (p.type === "light_string" && k === "lines") set = (v) => (p[k] = Math.max(1, Math.min(20, v)));
       const auto = autoValue(p, s.i, k);
       box.append(field(label, kind, auto !== null ? auto : p[k] ?? d, set, { id: k, bind: k, choices }));
@@ -4052,13 +4058,14 @@ function review() {
     });
     // Aros de nitro: sobre la pista, sin meterse en la orilla (el juego deja
     // pasar un diseño 2 m de las corcheras) y ninguno en la largada.
-    let ringsOut = 0, ringsWide = 0, ringsStart = 0;
+    let ringsOut = 0, ringsWide = 0, ringsStart = 0, ringsOther = 0;
     const total = lineLength(line);
     for (const p of map.pieces) {
       if (p.type !== "nitro_ring") continue;
       const near = nearestOnTrack([p.x, p.z]);
       if (!near || near.d > map.half_width) { ringsOut++; continue; }
       if (p.look && near.d + (RING_HALF[p.look] ?? 0) > map.half_width + 2) ringsWide++;
+      if (p.look && ringIsIce(p.look) !== (map.water === "hielo")) ringsOther++;
       if (near.s !== null && (near.s < 0.0716 * total || near.s > total * (1 - 0.019))) ringsStart++;
     }
     if (ringsOut) out.push(["bad", ringsOut === 1 ? "Hay un aro de nitro fuera de la pista: arrastralo adentro de las corcheras." : `Hay ${ringsOut} aros de nitro fuera de la pista: arrastralos adentro de las corcheras.`]);
@@ -4066,6 +4073,10 @@ function review() {
     const inLane = map.pieces.filter((p) => CROWD[p.type] && [[p.x, p.z], crowdTip(p), [2 * p.x - crowdTip(p)[0], 2 * p.z - crowdTip(p)[1]]].some((q) => distToLine(q, line, !line.open) < map.half_width)).length;
     if (inLane) out.push(["warn", inLane === 1 ? "Una tribuna o un barco con gente pisa la pista: no se choca, se pasa por adentro. Corrélo al costado." : `${inLane} tribunas o barcos con gente pisan la pista: no se chocan, se pasa por adentro. Corrélos al costado.`]);
     if (ringsWide) out.push(["warn", ringsWide === 1 ? "Un aro de nitro no entra a lo ancho donde está: se mete en la orilla. Corrélo más al medio o elegí un diseño más angosto (o Automático)." : `${ringsWide} aros de nitro no entran a lo ancho donde están: se meten en la orilla. Corrélos más al medio o elegí diseños más angostos (o Automático).`]);
+    if (ringsOther) {
+      const ice = map.water === "hielo";
+      out.push(["warn", (ringsOther === 1 ? "Un aro de nitro tiene un diseño " : `${ringsOther} aros de nitro tienen un diseño `) + (ice ? "de mar (este mapa es de hielo)" : "de hielo (este mapa no es de hielo)") + ". Elegí uno del mapa o Automático."]);
+    }
     if (ringsStart) out.push(["warn", ringsStart === 1 ? "Hay un aro de nitro en la largada: los surfistas arrancan justo ahí." : `Hay ${ringsStart} aros de nitro en la largada: los surfistas arrancan justo ahí.`]);
     // Puntos de control: sobre la pista, no en un tramo con caminos
     // alternativos, en el orden de la carrera y no pegados entre sí (como

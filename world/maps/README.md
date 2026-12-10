@@ -162,7 +162,7 @@ pieza se puede repetir todas las veces que haga falta.
 
 | Pieza | Qué es | Parámetros |
 |---|---|---|
-| `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`; sin `look`, automático: el que le toca en el reparto del mapa y entra ahí) |
+| `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`; en los mapas de hielo, `"pinguinos1"`..`"pinguinos3"` (pingüinos que saltan: centro más grande, nada para chocar) y `"hielo1"`..`"hielo3"` (arcos de hielo: el centro da nitro, el hielo tira y deja del otro lado, adentro el agua está quieta); sin `look`, automático: el que le toca en el reparto del mapa (de su ambiente) y entra ahí) |
 | `rock` | Roca puesta a mano: chocarla tira de la tabla (saltando se esquiva). Las del azar (`rock_count`) la esquivan | `x`, `z`; `size` (radio, de 0.5 a 8 m; 2 si no dice), `shape_seed` |
 | `grandstand` | Tribuna con público puesta a mano (gradas con techo de paja). Más larga, más gente; las olas grandes se apagan antes de llegar | `x`, `z`; `angle` (grados; la gente mira a +Z con 0), `length` (de 8 a 80 m; 22 si no dice), `shape_seed` |
 | `crowd_boat` | Barco con gente puesto a mano. Más largo, más gente | `x`, `z`; `angle` (igual que la tribuna), `length` (de 4 a 24 m; 6.4 si no dice), `shape_seed` |
@@ -311,9 +311,12 @@ El témpano (`iceberg`) es un punto: un bloque de hielo que flota, de `size`
 metros. Va fuera de la pista: pegado a la corchera es un obstáculo de la
 orilla (por ejemplo, del lado de adentro de una curva) y lejos, paisaje.
 
-Los modelos de hielo (témpanos, bloques, agujas, placas, arcos, rampas) salen
-de Blender por código: `tools/models/ice.py` (ver `tools/models/ice_common.py`)
-escribe `assets/models/ice/`. Los colores y el material del hielo de todo el
+Los modelos de hielo salen de Blender por código y escriben
+`assets/models/ice/` (ver `tools/models/ice_common.py`): `tools/models/ice.py`
+(témpanos, bloques, agujas y placas) y `tools/models/ice_rings.py` (los arcos
+de los aros). Los pingüinos, de `tools/models/penguin.py` en
+`assets/models/polar/` (ver `PenguinModels`). Después de rehacerlos:
+`godot --headless --path . --import`. Los colores y el material del hielo de todo el
 juego están en `world/pieces/lib/ice_look.gd`.
 
 ### Orillas de selva que rodean el río
