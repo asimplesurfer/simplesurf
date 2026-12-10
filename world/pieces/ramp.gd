@@ -461,3 +461,17 @@ func _beside(course: Course, local: Vector2, gap: float) -> Vector2:
 	if absf(course.track.lateral_of(Vector3(out.x, 0.0, out.y))) > course.half_width - Course.EDGE_MARGIN:
 		out = Vector2(x, z) + _dir * local.y - _right * side * reach
 	return out
+
+
+## Para el editor de mapas: además de lo de siempre, las medidas de cada
+## tamaño (largo, medio ancho de la punta y de la entrada, y lo que ocupa el
+## bloque), así la dibuja a escala.
+func editor_entry() -> Dictionary:
+	var entry := super()
+	var sizes := []
+	for sz in SIZES:
+		sizes.append({"length": sz.length, "half_width": sz.half_width, "entry_half_width": float(sz.half_width) * ENTRY_FLARE})
+	entry["sizes"] = sizes
+	entry["shoulder"] = SHOULDER
+	entry["back"] = BACK
+	return entry

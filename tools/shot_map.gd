@@ -84,6 +84,14 @@ func _run() -> void:
 	_cam.current = true
 	for i in 30:
 		await process_frame
+	# El anillo de islas lejanas de la cámara del juego queda quieto donde ella
+	# estaba (a 430 m): lejos de la largada se vería como una pared en la pista.
+	for h in get_nodes_in_group("horizon"):
+		var rings = h.get("_rings")
+		if rings is Dictionary:
+			for c in rings.keys():
+				if c != _cam:
+					(rings[c] as Node3D).visible = false
 
 	if views.is_empty():
 		var n := 8

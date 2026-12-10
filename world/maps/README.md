@@ -181,6 +181,7 @@ pieza se puede repetir todas las veces que haga falta.
 | `island_split` | Dividir isla: línea abierta que parte en dos (o más) las islas tropicales y los glaciares que cruza, con mar en el medio | `path`; `width` |
 | `glacier` | Glaciar dibujado como figura: una orilla baja de nieve y, más adentro, paredes de hielo con nieve arriba, bloques al pie, agujas y placas que flotan alrededor. Con altura 0 es una isla de hielo chata (para el público); alto y lejos, un glaciar de fondo. Se choca | `shape`; `height` (m: 0, 7, 15, 28 o 50 en el editor), `shore_width`, `spires`, `crowd`, `shape_seed` |
 | `iceberg` | Témpano: un bloque de hielo grande que flota, fuera de la pista (al lado es un obstáculo de la orilla; lejos, paisaje). Se choca | `x`, `z`; `size` (de 3 a 80 m; 10 si no dice), `shape_seed` |
+| `ramp` | Rampa que flota sobre la pista: se sube por la parte baja y en la punta se sale volando (se pueden hacer trucos). Da lo mismo que un aro de nitro: nitro y motivación. Atrás y a los costados de la parte alta se choca. Sube, baja y se ladea con las olas. Mira sola hacia donde va la carrera; tiene que quedar entera adentro de la pista | `x`, `z`; `size` (0 chica, 1 normal, 2 grande; 1 si no dice), `reverse` (`true`: mira para el otro lado) |
 | `rock_formation` | Roca o cueva dibujada como figura (ver abajo) | `shape`; `height`, `ceiling`, `opening`, `opening_width`, `skylights`, `stone_low`, `stone_high`, `grass_color`, `moss_color`, `glow_color`, `darkness`, `adapt_time`, `shape_seed` |
 
 Los colores se escriben como en la web: `"#8a6d5a"`.
@@ -311,10 +312,16 @@ El témpano (`iceberg`) es un punto: un bloque de hielo que flota, de `size`
 metros. Va fuera de la pista: pegado a la corchera es un obstáculo de la
 orilla (por ejemplo, del lado de adentro de una curva) y lejos, paisaje.
 
+La rampa (`ramp`) es un punto sobre la pista. En los mapas de hielo es una
+cuña de hielo; lo que hace es igual en todos los ambientes y su aspecto lo
+elige `world/pieces/lib/ramp_look.gd` (para otro ambiente se suma ahí un
+modelo, sin tocar la pieza). Las rocas y los aros del azar la esquivan, y los
+bots la usan.
+
 Los modelos de hielo salen de Blender por código y escriben
 `assets/models/ice/` (ver `tools/models/ice_common.py`): `tools/models/ice.py`
 (témpanos, bloques, agujas y placas) y `tools/models/ice_rings.py` (los arcos
-de los aros). Los pingüinos, de `tools/models/penguin.py` en
+de los aros) y `tools/models/ramp.py` (las rampas). Los pingüinos, de `tools/models/penguin.py` en
 `assets/models/polar/` (ver `PenguinModels`). Después de rehacerlos:
 `godot --headless --path . --import`. Los colores y el material del hielo de todo el
 juego están en `world/pieces/lib/ice_look.gd`.

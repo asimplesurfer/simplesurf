@@ -55,6 +55,9 @@
 		{"type": "iceberg", "x": -390, "z": -330, "size": 46, "shape_seed": 18},
 		{"type": "iceberg", "x": 440, "z": 290, "size": 52, "shape_seed": 19},
 		{"type": "iceberg", "x": -400, "z": 330, "size": 38, "shape_seed": 20},
-		{"type": "iceberg", "x": 470, "z": -330, "size": 60, "shape_seed": 21}
+		{"type": "iceberg", "x": 470, "z": -330, "size": 60, "shape_seed": 21},
+		{"type": "ramp", "x": 31.6, "z": -244.6, "size": 2},
+		{"type": "ramp", "x": -194.0, "z": -188.4, "size": 1},
+		{"type": "ramp", "x": 250.9, "z": 24.2, "size": 0}
 	]
 }

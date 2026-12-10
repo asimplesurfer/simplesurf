@@ -246,6 +246,7 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="light_string" title="Guirnalda de luces: tocá una isla tropical y después otra (de noche se prenden)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6c5 6 13 6 18 0"/><circle cx="7" cy="10" r="1.6" fill="currentColor"/><circle cx="12" cy="11.5" r="1.6" fill="currentColor"/><circle cx="17" cy="10" r="1.6" fill="currentColor"/><path d="M3 4v16M21 4v16"/></svg></button>
     <button class="tool" data-tool="glacier" title="Glaciar: dibujá la figura. Cerca de la pista es una isla de hielo; lejos y alto, un glaciar de fondo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 19h20"/><path d="M4 19V10l4-3 3 2 4-4 5 4v10"/><path d="M8 7v5m3-3v6m4-10v8"/></svg></button>
     <button class="tool" data-tool="iceberg" title="Témpano: clic para ponerlo; después se arrastra para moverlo. Chocarlo tira de la tabla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 16c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 8 0"/><path d="M6 14l3-8 3 3 3-5 4 10"/><path d="M8 19l4 3 5-3"/></svg></button>
+    <button class="tool" data-tool="ramp" title="Rampa: clic sobre la pista; mira sola hacia donde va la carrera. Subiéndola se sale volando y se gana nitro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 18c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 8 0"/><path d="M4 15l14-8v8"/><path d="M8 13l2-1m2-1l2-1"/></svg></button>
     <button class="tool" data-tool="island" title="Isla tropical redonda (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="16" rx="8" ry="3.5"/><path d="M12 15V8m0 0c-2-2-4-2-5-1m5 1c2-2 4-2 5-1m-5 1c-1-2-1-3.5 0-4.5"/></svg><span class="key">I</span></button>
     <button class="tool" data-tool="geyser" title="Géiser (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="19" rx="6" ry="2"/><path d="M12 17V6m-3 4l3-4 3 4M8 13c-1-2 0-4 1-5m7 5c1-2 0-4-1-5"/></svg><span class="key">G</span></button>
     <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
@@ -1032,7 +1033,7 @@ function ring(s, r, color, handle) {
 // diseño elegido es automático: el juego le pone uno del reparto del mapa.
 const RING_HALF = PIECES.nitro_ring?.looks || {};
 const RING_AUTO_HALF = 3;
-const ringFamily = (look) => (!look ? "auto" : look.startsWith("delfines") ? "delfines" : look.startsWith("arco") ? "arco" : "auto");
+const ringFamily = (look) => (!look ? "auto" : look.startsWith("delfines") || look.startsWith("pinguinos") ? "delfines" : look.startsWith("arco") || look.startsWith("hielo") ? "arco" : "auto");
 // Los diseños de aro de los mapas de hielo (arcos de hielo y pingüinos).
 const ringIsIce = (look) => (PIECES.nitro_ring?.ice_looks || []).includes(look);
 const ringName = (look) => (PIECES.nitro_ring?.params.find((q) => q[0] === "look")?.[4] || []).find((o) => o[0] === (look || ""))?.[1] || "Automático";
@@ -1048,10 +1049,12 @@ function drawNitroRing(p, C, on) {
   const a = [s[0] - dir[1] * half, s[1] + dir[0] * half], b = [s[0] + dir[1] * half, s[1] - dir[0] * half];
   ctx.lineCap = "round";
   if (fam === "arco") {
-    ctx.strokeStyle = "#a9835f"; ctx.lineWidth = Math.max(3, 1.4 * cam.zoom);
+    // De piedra, o de hielo en los mapas de hielo.
+    const ice = ringIsIce(p.look);
+    ctx.strokeStyle = ice ? "#8fd0ec" : "#a9835f"; ctx.lineWidth = Math.max(3, 1.4 * cam.zoom);
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     const r = Math.max(3.5, 1.3 * cam.zoom);
-    for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.fillStyle = "#7a5b40"; ctx.fill(); }
+    for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.fillStyle = ice ? "#4aa8d8" : "#7a5b40"; ctx.fill(); }
   } else if (fam === "delfines") {
     // El salto, de costado a costado (un poco curvo) con el chapuzón en cada punta.
     const bow = [s[0] + dir[0] * half * 0.35, s[1] + dir[1] * half * 0.35];
@@ -1070,6 +1073,45 @@ function drawNitroRing(p, C, on) {
   }
   if (on) ring(s, half, C.sel, false);
 }
+// Rampa, vista desde arriba y a escala: un trapecio que mira hacia donde va
+// la carrera (la entrada, ancha, atrás; la punta adelante), con el bloque que
+// se choca alrededor de la parte alta y flechas hacia la punta.
+const RAMP = PIECES.ramp || { sizes: [], shoulder: 1.25, back: 1 };
+function rampDir(p) {
+  const d = nearestOnTrack([p.x, p.z])?.dir || [1, 0];
+  return p.reverse ? [-d[0], -d[1]] : d;
+}
+function rampSize(p) {
+  return RAMP.sizes?.[p.size ?? 1] || { length: 12, half_width: 3.2, entry_half_width: 4.16 };
+}
+function drawRamp(p, C, on) {
+  const d = rampDir(p), n = [-d[1], d[0]], sz = rampSize(p), L = sz.length / 2;
+  const at = (along, side) => toScreen([p.x + d[0] * along + n[0] * side, p.z + d[1] * along + n[1] * side]);
+  const poly = (pts) => { ctx.beginPath(); pts.forEach((q, k) => ctx[k ? "lineTo" : "moveTo"](q[0], q[1])); ctx.closePath(); };
+  // El bloque: los costados altos y la pared de atrás de la punta.
+  const sh = RAMP.shoulder ?? 1.25, bk = RAMP.back ?? 1;
+  poly([at(0, sz.half_width + sh), at(L + bk, sz.half_width + sh), at(L + bk, -sz.half_width - sh), at(0, -sz.half_width - sh)]);
+  ctx.fillStyle = "#dff1f8"; ctx.fill();
+  // La pista de arriba: azul, más clara en la entrada.
+  poly([at(-L, sz.entry_half_width), at(L, sz.half_width), at(L, -sz.half_width), at(-L, -sz.entry_half_width)]);
+  const g = ctx.createLinearGradient(...at(-L, 0), ...at(L, 0));
+  g.addColorStop(0, "#9fd6ee"); g.addColorStop(1, "#2a84c0");
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.9)"; ctx.lineWidth = on ? 2.2 : 1.2; ctx.stroke();
+  // Flechas hacia la punta.
+  if (sz.length * cam.zoom > 14) {
+    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 1.5;
+    for (const f of [-0.45, 0, 0.45]) {
+      const w = sz.half_width * 0.55;
+      const a = at(f * L - 1, w), b = at(f * L + 1, 0), c = at(f * L - 1, -w);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
+    }
+  }
+  if (on || cam.zoom > 3) pieceLabel(p, toScreen([p.x, p.z]), -Math.max(10, sz.entry_half_width * cam.zoom) - 6);
+  if (on) ring(toScreen([p.x, p.z]), Math.max(9, L * cam.zoom), C.sel, false);
+}
+// Lo que tapa una rampa (m alrededor de su centro), para elegirla.
+const rampReach = (p) => rampSize(p).length / 2;
 const CHECKPOINT_COLOR = "#ffc74d";
 // Las pasadas de la pista (la principal) a menos de `reach` m de `w`: el punto
 // más cercano de cada una {s, q, dir}. En un cruce son dos (como
@@ -1234,6 +1276,7 @@ function crowdPeople(p) {
 }
 function drawPiece(p, C, on) {
   if (p.type === "nitro_ring") return drawNitroRing(p, C, on);
+  if (p.type === "ramp") return drawRamp(p, C, on);
   if (p.type === "checkpoint") return drawCheckpoint(p, C, on);
   const s = toScreen([p.x, p.z]);
   if (p.type === "geyser") {
@@ -2727,7 +2770,7 @@ function hitTest(s) {
     const p = map.pieces[i];
     if (!("x" in p) || layerHidden(p.type)) continue;
     const r = CROWD[p.type] ? Math.max(4, (p.length ?? CROWD[p.type].len) * 0.4) : p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12
-      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : p.type === "iceberg" ? bergRadius(p) : GEYSER_RADIUS + 2;
+      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : p.type === "iceberg" ? bergRadius(p) : p.type === "ramp" ? rampReach(p) : GEYSER_RADIUS + 2;
     if (dist(w, [p.x, p.z]) < Math.max(r, 9 / cam.zoom)) return { kind: "piece", i };
   }
   const { shapes, line } = computed();
@@ -3207,7 +3250,7 @@ function cancelDrawing() {
 const TOOL_GROUPS = [
   ["", [["select", "Elegir"], ["pan", "Mover vista"]]],
   ["Pista", [["paint", "Pintar"], ["track", "Puntos"], ["branch", "Camino alt."], ["start", "Meta"], ["checkpoint", "Control"]]],
-  ["En la pista", [["nitro_ring", "Aro"], ["rock", "Roca"], ["geyser", "Géiser"], ["waterfall", "Cascada"], ["calm_zone", "Sin olas"], ["buoy", "Boya"], ["no_buoy", "Sin boyas"]]],
+  ["En la pista", [["nitro_ring", "Aro"], ["ramp", "Rampa"], ["rock", "Roca"], ["geyser", "Géiser"], ["waterfall", "Cascada"], ["calm_zone", "Sin olas"], ["buoy", "Boya"], ["no_buoy", "Sin boyas"]]],
   ["Islas", [["tropical_island", "Isla"], ["island", "Isla redonda"], ["island_split", "Dividir"], ["light_string", "Luces"]]],
   ["Selva", [["jungle_bank", "Orilla"], ["border", "Borde"], ["jungle_canopy", "Techo"]]],
   ["Hielo", [["glacier", "Glaciar"], ["iceberg", "Témpano"]]],
@@ -4068,6 +4111,16 @@ function review() {
       if (p.look && ringIsIce(p.look) !== (map.water === "hielo")) ringsOther++;
       if (near.s !== null && (near.s < 0.0716 * total || near.s > total * (1 - 0.019))) ringsStart++;
     }
+    // Rampas: sobre la pista y enteras adentro (como RampPiece.check).
+    let rampsOut = 0, rampsWide = 0;
+    for (const p of map.pieces) {
+      if (p.type !== "ramp") continue;
+      const near = nearestOnTrack([p.x, p.z]);
+      if (!near || near.d > map.half_width) { rampsOut++; continue; }
+      if (near.d + rampSize(p).entry_half_width > map.half_width) rampsWide++;
+    }
+    if (rampsOut) out.push(["bad", rampsOut === 1 ? "Hay una rampa fuera de la pista: arrastrala adentro de las corcheras." : `Hay ${rampsOut} rampas fuera de la pista: arrastralas adentro de las corcheras.`]);
+    if (rampsWide) out.push(["bad", rampsWide === 1 ? "Una rampa se sale por el costado de la pista: correla hacia el medio o elegí una más chica." : `${rampsWide} rampas se salen por el costado de la pista: corrélas hacia el medio o elegí unas más chicas.`]);
     if (ringsOut) out.push(["bad", ringsOut === 1 ? "Hay un aro de nitro fuera de la pista: arrastralo adentro de las corcheras." : `Hay ${ringsOut} aros de nitro fuera de la pista: arrastralos adentro de las corcheras.`]);
     // Tribunas y barcos con gente metidos en la pista.
     const inLane = map.pieces.filter((p) => CROWD[p.type] && [[p.x, p.z], crowdTip(p), [2 * p.x - crowdTip(p)[0], 2 * p.z - crowdTip(p)[1]]].some((q) => distToLine(q, line, !line.open) < map.half_width)).length;
