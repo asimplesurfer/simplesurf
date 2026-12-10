@@ -1,10 +1,12 @@
 class_name RingLook
 extends Node3D
 ## Cómo se ve un círculo de nitro (NitroRing) que no es el aro celeste:
-## delfines que saltan en arco o un arco natural. Lo que hace el círculo (el
-## nitro, la motivación, los bots que lo buscan) sigue en NitroRing; acá está
-## cómo se ve, el tamaño del centro por donde se pasa (`catch_radius`) y, en
-## los arcos, lo que se choca (`is_hitting`: chocarlo tira de la tabla).
+## animales que saltan en arco (delfines; en los mapas de hielo, pingüinos) o
+## un arco natural (de roca, palmeras o raíz; en los de hielo, de hielo). Lo
+## que hace el círculo (el nitro, la motivación, los bots que lo buscan) sigue
+## en NitroRing; acá está cómo se ve, el tamaño del centro por donde se pasa
+## (`catch_radius`) y, en los arcos, lo que se choca (`is_hitting`: chocarlo
+## tira de la tabla).
 ##
 ## Se arma de cara a la carrera: el que llega viene desde +Z y sale por -Z (el
 ## -Z del círculo mira hacia donde va la carrera); X es el costado. El origen
@@ -18,13 +20,20 @@ extends Node3D
 ## mini rulos se descartaron (una ola quieta en un mar que se mueve quedaba muy
 ## mal); el Arco 2 (coral) y el 5 (roca con ventana), también. El aro celeste queda solo en el circuito
 ## de práctica del modo libre (SandboxWorld).
+##
+## Cada ambiente tiene los suyos: los mapas de hielo usan solo los de ICE
+## (pingüinos y arcos de hielo) y los demás mapas, el resto (ver `ids_for`).
 
 ## Los diseños: id -> nombre del cartel.
 const NAMES := {
 	"delfines1": "Delfines 1", "delfines2": "Delfines 2", "delfines3": "Delfines 3",
 	"delfines4": "Delfines 4", "delfines5": "Delfines 5",
 	"arco1": "Arco 1", "arco3": "Arco 3", "arco4": "Arco 4",
+	"pinguinos1": "Pingüinos 1", "pinguinos2": "Pingüinos 2", "pinguinos3": "Pingüinos 3",
+	"hielo1": "Hielo 1", "hielo2": "Hielo 2", "hielo3": "Hielo 3",
 }
+## Los diseños de los mapas de hielo (ver Course.is_ice).
+const ICE := ["pinguinos1", "pinguinos2", "pinguinos3", "hielo1", "hielo2", "hielo3"]
 ## Cómo se llama cada diseño en el editor de mapas: lo que se ve, en palabras
 ## (el cartel del juego sigue con NAMES mientras se eligen los diseños).
 const DESCRIPTIONS := {
@@ -32,6 +41,9 @@ const DESCRIPTIONS := {
 	"delfines3": "Manada de delfines", "delfines4": "Delfines rosados",
 	"delfines5": "Delfines acróbatas",
 	"arco1": "Roca con musgo", "arco3": "Palmeras cruzadas", "arco4": "Raíz retorcida",
+	"pinguinos1": "Pingüinos en fila", "pinguinos2": "Pingüinos que se cruzan",
+	"pinguinos3": "Colonia de pingüinos",
+	"hielo1": "Témpano con hueco", "hielo2": "Losa de hielo caída", "hielo3": "Picos de hielo cruzados",
 }
 ## Mientras se eligen los diseños: un cartel con el nombre arriba de cada uno.
 const SHOW_LABELS := true
@@ -42,10 +54,14 @@ const SHOW_LABELS := true
 const HALF_WIDTH := {
 	"delfines1": 6.4, "delfines2": 6.3, "delfines3": 6.3, "delfines4": 5.8, "delfines5": 6.5,
 	"arco1": 7.4, "arco3": 10.2, "arco4": 6.0,
+	"pinguinos1": 6.0, "pinguinos2": 6.0, "pinguinos3": 6.0,
+	"hielo1": 8.8, "hielo2": 9.4, "hielo3": 9.9,
 }
 const HEIGHT := {
 	"delfines1": 6.4, "delfines2": 6.6, "delfines3": 6.5, "delfines4": 5.6, "delfines5": 7.3,
 	"arco1": 8.9, "arco3": 15.0, "arco4": 8.3,
+	"pinguinos1": 6.0, "pinguinos2": 6.2, "pinguinos3": 6.0,
+	"hielo1": 10.6, "hielo2": 12.2, "hielo3": 13.1,
 }
 
 var ring: NitroRing
@@ -97,9 +113,25 @@ var _awake: Dictionary = {}
 var _dispose: Dictionary = {}
 
 
-## true si el diseño `id` se choca (un arco): ver RingArchLook.
+## true si el diseño `id` se choca (un arco): ver RingArchLook y RingIceArchLook.
 static func design_is_solid(id: String) -> bool:
-	return id.begins_with("arco")
+	return id.begins_with("arco") or id.begins_with("hielo")
+
+
+## true si el diseño `id` es de los mapas de hielo.
+static func design_is_ice(id: String) -> bool:
+	return ICE.has(id)
+
+
+## Los diseños del ambiente de esta pista, en el orden de NAMES: en un mapa de
+## hielo, los de ICE; en los demás, el resto.
+static func ids_for(course: Course) -> Array[String]:
+	var ice := course != null and course.is_ice()
+	var out: Array[String] = []
+	for id: String in NAMES:
+		if design_is_ice(id) == ice:
+			out.append(id)
+	return out
 
 
 ## El diseño `id` (null si no existe).
@@ -109,6 +141,10 @@ static func make(id: String) -> RingLook:
 		look = RingDolphinLook.new()
 	elif id.begins_with("arco"):
 		look = RingArchLook.new()
+	elif id.begins_with("pinguinos"):
+		look = RingPenguinLook.new()
+	elif id.begins_with("hielo"):
+		look = RingIceArchLook.new()
 	if look == null:
 		return null
 	look.variant = clampi(int(id.right(1)), 1, 5)
@@ -116,21 +152,20 @@ static func make(id: String) -> RingLook:
 	return look
 
 
-## El reparto de diseños para los círculos de esta pista: todos salen (si hay
-## lugar) y, si hay más círculos que diseños, se repiten. Siempre el mismo para
-## el mismo mapa (los corredores aprenden la pista y la contrarreloj se puede
-## comparar); cada mapa, el suyo.
+## El reparto de diseños para los círculos de esta pista: todos los de su
+## ambiente salen (si hay lugar) y, si hay más círculos que diseños, se
+## repiten. Siempre el mismo para el mismo mapa (los corredores aprenden la
+## pista y la contrarreloj se puede comparar); cada mapa, el suyo.
 static func designs_for(course: Course, count: int = 0) -> Array[String]:
 	var out: Array[String] = []
+	var ids := ids_for(course)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([course.layout_seed, course.map.id if course.map else ""])
-	while out.size() < maxi(count, NAMES.size()):
-		var round: Array[String] = []
-		for id in NAMES:
-			round.append(id)
+	while out.size() < maxi(count, ids.size()):
+		var round: Array[String] = ids.duplicate()
 		_shuffle(round, rng)
 		out.append_array(round)
-	return out.slice(0, maxi(count, NAMES.size()))
+	return out.slice(0, maxi(count, ids.size()))
 
 
 static func _shuffle(list: Array[String], rng: RandomNumberGenerator) -> void:
