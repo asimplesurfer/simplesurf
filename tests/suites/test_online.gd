@@ -89,15 +89,15 @@ func _test_menu() -> void:
 		GameSettings.online_open]
 	var hub := FakeHub.new()
 	var a: OnlineClient = hub.client(root, "Ana")
+	CharacterSelect.title_home = true
 	var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
 	menu.auto_start = false
 	menu.online_client = a
 	root.add_child(menu)
 	await process_frame
 	await process_frame
-	_check(menu.menu.shown_modes() == GameSettings.MODE_NAMES.size() and "Online" in GameSettings.MODE_NAMES,
-		"Online es uno de los modos del menú principal")
-	menu.choose_mode(GameSettings.GameMode.ONLINE)
+	_check("MULTIJUGADOR" in menu.menu.shown_rows(), "en el inicio está Multijugador")
+	menu.choose_home(MainMenu.Home.MULTI)
 	await process_frame
 	_check(menu.screen == "online" and menu.online.step == OnlineMenu.Step.NAME,
 		"al elegir Online, primero pide el nombre")

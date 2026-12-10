@@ -115,7 +115,10 @@ await page.mouse.down();
 await page.mouse.move(820, 300, { steps: 6 });
 await page.mouse.up();
 await frames('0_menu_arrastrado', 2);
-// ESPACIO: Carrera -> cuántos juegan (1) -> tarjetas.
+// ESPACIO: Un jugador -> Carrera -> cuántos juegan (1) -> tarjetas.
+await tap('Space');
+await sleep(500);
+await shot('0a_modos');
 await tap('Space');
 await sleep(500);
 await tap('Space');

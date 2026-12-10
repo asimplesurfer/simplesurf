@@ -61,7 +61,7 @@ dirección al juego. Si no querés esperar: **Actions** → **Web build** →
    `El juego usa el servidor wss://simplesurf-online.TU-SUBDOMINIO.workers.dev/ws`.
 2. Abrí `https://simplesurf-online.TU-SUBDOMINIO.workers.dev/`: dice
    `SimpleSurf online`.
-3. En el juego (con el número de build de esa corrida): **Online** → tu
+3. En el juego (con el número de build de esa corrida): **Multijugador** → tu
    nombre. Arriba tiene que decir **Conectado como ...** y aparecer
    **Crear partida**.
 4. Para probar de verdad hacen falta dos compus (o dos ventanas del navegador
@@ -85,7 +85,7 @@ si cambió algo en `server/`.
 
 ## Lo que ya está hecho
 
-- **Menú Online** (sexto modo del menú principal): te pide el nombre (se
+- **Menú Online** (en el menú principal, **Multijugador**): te pide el nombre (se
   guarda), elegís el surfista, y en el lobby: **Crear partida**, **Unirse con
   código** (4 números), la lista de **partidas abiertas** (se actualiza sola) y
   **Cambiar de nombre**.
