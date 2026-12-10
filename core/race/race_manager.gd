@@ -63,6 +63,12 @@ const OWN_TRACK_SLACK := 3.0
 ## hasta cuánto más allá del medio ancho se toma que una pasada está debajo.
 const EDGE_PASS_STEP := 2.0
 const EDGE_PASS_SLACK := 1.0
+## Cuánto (m) se prueba moverse para ver qué lado lo acerca a su control (ver
+## goal_gains).
+const GOAL_PROBE := 3.0
+
+## Los puntos de cada tramo (ver _tramo_samples).
+var _tramo_cache := {}
 
 @export var countdown_time: float = 3.0
 @export var course_path: NodePath
@@ -350,6 +356,7 @@ func _setup_gates() -> void:
 	if course == null or course.track == null:
 		return
 	_gates = CheckpointPiece.ordered(course)
+	_tramo_cache.clear()
 	var c := course.track.position_at(0.0)
 	var t := course.track.tangent_at(0.0)
 	_finish_center = Vector2(c.x, c.z)
@@ -517,41 +524,112 @@ func aim_for(r: Rider, p: Vector3) -> Vector4:
 	var own := course.track.locate_between(p, _segment_start(k), to, SEGMENT_MARGIN, _facing(r))
 	if own.z <= course.half_width + OWN_TRACK_SLACK:
 		return Vector4(own.x, own.y, 0.0, 1.0)
+	# Fuera de su tramo (en la otra pasada de un ocho, por ejemplo): para el
+	# lado de esta pista que más lo acerca a su control, contando volver a un
+	# cruce y doblar (no solo dar la vuelta por la pista).
+	var t3 := course.track.tangent_on(int(g.z), g.x)
+	var t := Vector2(t3.x, t3.z)
+	var gains := goal_gains(k, p, [t, -t])
+	if gains.size() == 2 and not is_equal_approx(gains[0], gains[1]):
+		return Vector4(g.x, g.y, g.z, 1.0 if gains[0] > gains[1] else -1.0)
 	var at := wrapf(g.x, 0.0, TAU)
 	var ahead := wrapf(to - at, 0.0, TAU)
 	var back := wrapf(at - to, 0.0, TAU)
 	return Vector4(g.x, g.y, g.z, 1.0 if ahead <= back else -1.0)
 
 
-## Las pasadas de su tramo que tiene `r` debajo estando en `p` (en Ida y
-## vuelta, después del control de la punta, la de ida y la de vuelta, una
-## encima de la otra). Para el rebote contra las boyas (ver
-## Course._along_edge): {"best": la dirección de la pasada que lo deja más
-## cerca del próximo control, "passes": las direcciones de todas}. Vacío sin
-## controles (o si no hay ninguna pasada debajo).
-func edge_passes(r: Rider, p: Vector3) -> Dictionary:
-	if _gates.is_empty() or not _next_gate.has(r) or finished(r):
+## Contra las boyas (ver Course._along_edge), para ir a lo largo de la línea
+## de boyas `along` (o al revés): {"gain": cuánto lo acerca a su próximo
+## control ir hacia `along` frente a ir al revés (ver goal_gains; de -1 a 1),
+## "passes": las direcciones de las pasadas de su tramo que tiene debajo (en
+## Ida y vuelta, después del control de la punta, la de ida y la de vuelta)}.
+## Cuentan solo las pasadas que tiene al lado (a medio ancho más
+## OWN_TRACK_SLACK): así no corta camino a través de una isla. Vacío sin
+## controles (o si no tiene ninguna al lado).
+func edge_passes(r: Rider, p: Vector3, along: Vector2) -> Dictionary:
+	var k := _gate_of(r)
+	if k < 0:
 		return {}
-	var k: int = _next_gate[r]
+	var gains := goal_gains(k, p, [along, -along], course.half_width + OWN_TRACK_SLACK)
+	if gains.is_empty():
+		return {}
+	var samples := _tramo_samples(k)
+	var pts: PackedVector2Array = samples[0]
+	var tangents: PackedVector2Array = samples[2]
+	var q := Vector2(p.x, p.z)
+	var under := course.half_width + EDGE_PASS_SLACK
+	var passes: Array[Vector2] = []
+	for i in pts.size():
+		if q.distance_to(pts[i]) <= under:
+			passes.append(tangents[i])
+	return {"gain": (gains[0] - gains[1]) * 0.5, "passes": passes}
+
+
+## Cuánto lo acerca a su próximo control (el final del tramo `k`) moverse
+## desde `p` hacia cada una de `options` (direcciones): de -1 (se aleja todo
+## lo que se mueve) a 1. "Cuánto le falta" desde un lugar es lo derecho hasta
+## un punto de su tramo más lo que falta por la pista desde ahí hasta el
+## control (con lo más corto); así cuenta doblar en un cruce o volver en Ida y
+## vuelta, no solo seguir la pista. Solo los puntos del tramo a menos de
+## `reach` m de `p`; vacío si no hay ninguno.
+func goal_gains(k: int, p: Vector3, options: Array, reach: float = INF) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var samples := _tramo_samples(k)
+	var pts: PackedVector2Array = samples[0]
+	var left: PackedFloat32Array = samples[1]
+	var q := Vector2(p.x, p.z)
+	var near := PackedInt32Array()
+	for i in pts.size():
+		if q.distance_to(pts[i]) <= reach:
+			near.append(i)
+	if near.is_empty():
+		return out
+	var here := _goal_cost(q, pts, left, near)
+	for o: Vector2 in options:
+		var moved := _goal_cost(q + o.normalized() * GOAL_PROBE, pts, left, near)
+		out.append(clampf((here - moved) / GOAL_PROBE, -1.0, 1.0))
+	return out
+
+
+static func _goal_cost(q: Vector2, pts: PackedVector2Array, left: PackedFloat32Array, near: PackedInt32Array) -> float:
+	var best := INF
+	for i in near:
+		best = minf(best, q.distance_to(pts[i]) + left[i])
+	return best
+
+
+## El tramo `k` (del control anterior al que le toca) cada EDGE_PASS_STEP m:
+## [puntos, cuánto falta por la pista desde cada uno hasta el final del
+## tramo, la dirección de la pista en cada uno]. No cambia en la carrera.
+func _tramo_samples(k: int) -> Array:
+	if _tramo_cache.has(k):
+		return _tramo_cache[k]
 	var from := _segment_start(k)
 	var span := wrapf(_segment_end(k) - from, 0.0, TAU)
 	if span < 0.0001:
-		return {}
+		span = TAU
 	var track := course.track
-	var steps := maxi(1, ceili(span / TAU * track.length() / EDGE_PASS_STEP))
-	var reach := course.half_width + EDGE_PASS_SLACK
-	var passes: Array[Vector2] = []
-	var best := Vector2.ZERO
+	var metres := span / TAU * track.length()
+	var steps := maxi(1, ceili(metres / EDGE_PASS_STEP))
+	var pts := PackedVector2Array()
+	var left := PackedFloat32Array()
+	var tangents := PackedVector2Array()
 	for i in steps + 1:
 		var a := from + span * i / steps
 		var c := track.position_at(a)
-		if Vector2(c.x - p.x, c.z - p.z).length() <= reach:
-			var t := track.tangent_at(a)
-			best = Vector2(t.x, t.z).normalized()
-			passes.append(best)
-	if passes.is_empty():
-		return {}
-	return {"best": best, "passes": passes}
+		var t := track.tangent_at(a)
+		pts.append(Vector2(c.x, c.z))
+		left.append(metres * (steps - i) / steps)
+		tangents.append(Vector2(t.x, t.z).normalized())
+	_tramo_cache[k] = [pts, left, tangents]
+	return _tramo_cache[k]
+
+
+## El tramo que le toca a `r` (ver _next_gate); -1 sin controles o si ya llegó.
+func _gate_of(r: Rider) -> int:
+	if _gates.is_empty() or not _next_gate.has(r) or finished(r):
+		return -1
+	return _next_gate[r]
 
 
 ## El próximo control de cada uno, para el HUD (0 si no hay controles; el
