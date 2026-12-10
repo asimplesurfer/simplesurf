@@ -1,5 +1,6 @@
 extends SceneTree
-## Capturas del menú principal (los modos, el paso de "cuántos juegan" y lo
+## Capturas del menú principal (el inicio, los modos, el paso de "cuántos
+## juegan", los ajustes, personalizar y lo
 ## que va haciendo el surfista del fondo) y de la pantalla de la partida de
 ## cada modo (cada pestaña), para revisarlos a ojo.
 ##
@@ -65,13 +66,34 @@ func _open() -> CharacterSelect:
 	return menu
 
 
-## El menú principal: los modos, con otro modo marcado, y el paso de cuántos
-## juegan.
+## El menú principal: el inicio, los modos (con otro modo marcado), el paso de
+## cuántos juegan, los ajustes y personalizar.
 func _main_menu() -> void:
 	GameSettings.game_mode = GameSettings.GameMode.RACE
 	GameSettings.player_count = 2
+	CharacterSelect.title_home = true
+	CharacterSelect.home_choice = MainMenu.Home.SOLO
 	var menu := await _open()
 	await _backdrop_ready(menu)
+	await _shot("menu_0_inicio")
+	menu.menu.move(Vector2i(0, 3))
+	await _shot("menu_0b_personalizar")
+	menu.menu.move(Vector2i(0, -1))
+	menu.menu.accept()
+	await _shot("menu_0c_ajustes")
+	menu.menu.move(Vector2i(-1, 0))
+	menu.menu.move(Vector2i(0, 1))
+	await _shot("menu_0d_ajustes_efectos")
+	menu.menu.move(Vector2i(1, 0))
+	menu.menu.back()
+	menu.menu.set_home(MainMenu.Home.CUSTOMIZE)
+	menu.menu.accept()
+	await _frames(20)
+	await _shot("menu_0e_personalizar_creador")
+	menu.go_title()
+	await _frames(3)
+	menu.menu.set_home(MainMenu.Home.SOLO)
+	menu.menu.accept()
 	await _shot("menu_1_modos")
 	for i in 3:
 		menu.menu.move(Vector2i(0, 1))

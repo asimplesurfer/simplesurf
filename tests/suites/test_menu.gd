@@ -4,6 +4,8 @@ extends "res://tests/test_base.gd"
 ## (cada uno se une con su dispositivo y arma su surfista) y la pantalla de la
 ## partida de cada modo.
 
+const FakeHub := preload("res://tests/net/fake_hub.gd")
+
 
 func run() -> void:
 	_check(
@@ -22,6 +24,7 @@ func run() -> void:
 	await _test_menu()
 	await _test_narrow_panels()
 	await _test_main_menu()
+	await _test_home()
 	await _test_match_setup()
 	await _test_backdrop()
 
@@ -74,6 +77,8 @@ func _test_menu() -> void:
 	var saved_characters := GameSettings.characters.duplicate()
 	var saved_own := GameSettings.own_characters.duplicate(true)
 	GameSettings.player_count = 1
+	CharacterSelect.title_home = true
+	CharacterSelect.home_choice = MainMenu.Home.SOLO
 	var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
 	menu.auto_start = false
 	var started := [false]
@@ -82,8 +87,11 @@ func _test_menu() -> void:
 	root.add_child(menu)
 	await process_frame
 	await process_frame
+	_check(menu.screen == "title" and menu.menu.step == MainMenu.Step.HOME and menu.menu.home == MainMenu.Home.SOLO,
+		"arranca en el inicio del menú, parado en Un jugador")
+	await _key(KEY_SPACE)
 	_check(menu.screen == "title" and not menu.choosing_count and menu.menu.mode == GameSettings.GameMode.RACE,
-		"arranca en el menú principal, parado en Carrera")
+		"Un jugador: los modos, parado en Carrera")
 	await _key(KEY_SPACE)
 	_check(menu.choosing_count and menu.menu.step == MainMenu.Step.COUNT, "elegir Carrera pregunta cuántos juegan")
 	await _key(KEY_RIGHT)
@@ -341,21 +349,25 @@ func _test_narrow_panels() -> void:
 	GameSettings.own_characters = saved_own
 
 
-## El menú principal: los seis modos en una lista sobre el mar, y el
-## recorrido de cada modo (los de una sola persona no preguntan cuántos juegan).
+## El menú principal: el inicio (cuatro opciones), los cinco modos de "Un
+## jugador" en una lista sobre el mar, y el recorrido de cada modo (los de una
+## sola persona no preguntan cuántos juegan).
 func _test_main_menu() -> void:
 	print("Menú principal:")
 	var saved := [GameSettings.player_count, GameSettings.game_mode]
 	GameSettings.player_count = 3
 	GameSettings.game_mode = GameSettings.GameMode.RACE
+	CharacterSelect.title_home = true
+	CharacterSelect.home_choice = MainMenu.Home.SOLO
 	var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
 	menu.auto_start = false
 	root.add_child(menu)
 	await process_frame
 	await process_frame
 	var main := menu.menu
-	_check(main != null and main.shown_modes() == GameSettings.MODE_NAMES.size() and main.shown_modes() == 6,
-		"se ven los seis modos (%d)" % main.shown_modes())
+	_check(main != null and main.step == MainMenu.Step.HOME
+		and main.shown_rows() == ["UN JUGADOR", "MULTIJUGADOR", "AJUSTES", "PERSONALIZAR"],
+		"abre en el inicio, con cuatro opciones (%s)" % str(main.shown_rows() if main else []))
 	_check(main.find_child("StyleSwitch", true, false) == null and main.find_child("Cards", true, false) == null,
 		"ya no están los menús de prueba ni su cartel")
 	# El logo es un dibujo en vector (no pierde calidad en pantallas grandes),
@@ -376,8 +388,13 @@ func _test_main_menu() -> void:
 	# Q / E giran al surfista del fondo: en el menú no cambian nada.
 	await _key(KEY_E)
 	await _key(KEY_Q)
-	_check(menu.screen == "title" and menu.menu == main and main.mode == GameSettings.GameMode.RACE and main.shown_modes() == 6,
+	_check(menu.screen == "title" and menu.menu == main and main.step == MainMenu.Step.HOME and main.home == MainMenu.Home.SOLO,
 		"Q y E no cambian el menú")
+	# Un jugador: los modos de siempre, sin el Online (va en Multijugador).
+	await _key(KEY_SPACE)
+	_check(main.step == MainMenu.Step.MODES and main.shown_modes() == 5 and main.mode == GameSettings.GameMode.RACE,
+		"Un jugador muestra los cinco modos, parado en la carrera (%s)" % str(main.shown_rows()))
+	_check(not "ONLINE" in main.shown_rows() and "UN JUGADOR" in _texts(main), "sin el Online, y arriba dice dónde está")
 	# Los modos van en una lista: para arriba y para abajo.
 	await _key(KEY_DOWN)
 	_check(main.mode == GameSettings.GameMode.TIME_TRIAL, "abajo pasa al modo siguiente")
@@ -422,11 +439,117 @@ func _test_main_menu() -> void:
 	for l in menu.menu.find_children("*", "Label", true, false):
 		caps.append((l as Label).text)
 	_check("PALANCA DER." in caps and not ("Q" in caps), "y que se gira con la palanca derecha (%s)" % str(caps))
+	# De los modos, ESC vuelve al inicio (parado en Un jugador).
+	await _key(KEY_ESCAPE)
+	_check(menu.screen == "title" and menu.menu.step == MainMenu.Step.HOME and menu.menu.home == MainMenu.Home.SOLO,
+		"de los modos, ESC vuelve al inicio")
+	await _key(KEY_ESCAPE)
+	_check(menu.screen == "title" and menu.menu.step == MainMenu.Step.HOME, "y en el inicio ESC no hace nada")
 	menu.queue_free()
 	await process_frame
 	InputSetup.clear_assignments()
 	GameSettings.player_count = saved[0]
 	GameSettings.game_mode = saved[1]
+
+
+## Los textos de todas las etiquetas de un nodo.
+func _texts(node: Node) -> Array[String]:
+	var out: Array[String] = []
+	for l in node.find_children("*", "Label", true, false):
+		out.append((l as Label).text)
+	return out
+
+
+## El inicio: Ajustes (el volumen, sin entrar a una partida), Multijugador
+## (el Online) y Personalizar (el surfista del J1, sin partida).
+func _test_home() -> void:
+	print("Inicio del menú:")
+	var saved := [GameSettings.music_volume, GameSettings.sfx_volume, GameSettings.game_mode,
+		GameSettings.character_for(0).to_dict(), GameSettings.own_character_for(0).duplicate()]
+	GameSettings.music_volume = 0.5
+	GameSettings.sfx_volume = 1.0
+	GameSettings.game_mode = GameSettings.GameMode.RACE
+	CharacterSelect.title_home = true
+	CharacterSelect.home_choice = MainMenu.Home.SOLO
+	var hub := FakeHub.new()
+	var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
+	menu.auto_start = false
+	menu.online_client = hub.client(root, "Ana")
+	root.add_child(menu)
+	await process_frame
+	await process_frame
+	# Ajustes: la música y los efectos, con izquierda y derecha.
+	await _key(KEY_DOWN)
+	await _key(KEY_DOWN)
+	_check(menu.menu.home == MainMenu.Home.SETTINGS and "El volumen" in str(_texts(menu.menu)),
+		"abajo, abajo: Ajustes (y dice qué tiene)")
+	await _key(KEY_SPACE)
+	var main := menu.menu
+	_check(main.step == MainMenu.Step.SETTINGS and main.shown_rows().size() == 3 and "AJUSTES" in _texts(main),
+		"Ajustes: música, efectos y volver (%s)" % str(main.shown_rows()))
+	var sliders := main.find_children("Slider", "HSlider", true, false)
+	_check(sliders.size() == 2 and is_equal_approx((sliders[0] as HSlider).value, 0.5) and "50%" in _texts(main),
+		"cada volumen con su barra y su porcentaje")
+	await _key(KEY_LEFT)
+	_check(is_equal_approx(GameSettings.music_volume, 0.4) and is_equal_approx((sliders[0] as HSlider).value, 0.4)
+		and "40%" in _texts(main), "izquierda baja la música (%.2f)" % GameSettings.music_volume)
+	await _key(KEY_DOWN)
+	await _key(KEY_LEFT)
+	await _key(KEY_LEFT)
+	_check(is_equal_approx(GameSettings.sfx_volume, 0.8) and is_equal_approx(GameSettings.music_volume, 0.4),
+		"abajo pasa a los efectos (%.2f)" % GameSettings.sfx_volume)
+	await _key(KEY_RIGHT)
+	await _key(KEY_RIGHT)
+	await _key(KEY_RIGHT)
+	_check(is_equal_approx(GameSettings.sfx_volume, 1.0), "y no pasa del 100%")
+	await _key(KEY_ESCAPE)
+	_check(menu.screen == "title" and menu.menu.step == MainMenu.Step.HOME and menu.menu.home == MainMenu.Home.SETTINGS,
+		"ESC vuelve al inicio, parado en Ajustes")
+	var cfg := ConfigFile.new()
+	_check(cfg.load(GameSettings.PATH) == OK and is_equal_approx(float(cfg.get_value("audio", "music_volume", 0.0)), 0.4),
+		"y el volumen queda guardado")
+	# Multijugador: el Online (primero el nombre); al volver, al inicio.
+	await _key(KEY_UP)
+	await _key(KEY_SPACE)
+	_check(menu.screen == "online" and menu.online.step == OnlineMenu.Step.NAME, "Multijugador abre el Online (el nombre)")
+	await _key(KEY_ESCAPE)
+	_check(menu.screen == "title" and menu.menu.step == MainMenu.Step.HOME and menu.menu.home == MainMenu.Home.MULTI,
+		"y al volver queda en el inicio, en Multijugador")
+	# Personalizar: el surfista del J1, ya en el creador, sin partida.
+	await _key(KEY_DOWN)
+	await _key(KEY_DOWN)
+	await _key(KEY_SPACE)
+	_check(menu.screen == "players" and menu.cards.size() == 1 and menu.cards[0].joined()
+		and menu.cards[0].step == PlayerCard.Step.EDIT and "PERSONALIZÁ TU SURFISTA" in _texts(menu),
+		"Personalizar abre el creador del J1")
+	var before := GameSettings.character_for(0).to_dict()
+	await _key(KEY_RIGHT)
+	var after := GameSettings.character_for(0).to_dict()
+	_check(after != before, "y se cambia el surfista")
+	await _key(KEY_ENTER)
+	_check(menu.screen == "title" and menu.menu.step == MainMenu.Step.HOME and menu.menu.home == MainMenu.Home.CUSTOMIZE,
+		"con ENTER (listo) vuelve al inicio, en Personalizar")
+	_check(GameSettings.character_for(0).to_dict() == after and GameSettings.own_character_for(0) == after,
+		"con el surfista cambiado (es \"tu surfista\")")
+	cfg = ConfigFile.new()
+	cfg.load(GameSettings.PATH)
+	_check(cfg.get_value("characters", "player_0", {}) == after, "y queda guardado")
+	# ESC también termina: del creador a la grilla, y de ahí al inicio.
+	await _key(KEY_SPACE)
+	await _key(KEY_ESCAPE)
+	_check(menu.screen == "players" and menu.cards[0].step == PlayerCard.Step.ROSTER, "ESC cierra el creador")
+	await _key(KEY_ESCAPE)
+	_check(menu.screen == "title" and menu.menu.step == MainMenu.Step.HOME, "y otro ESC vuelve al inicio")
+	menu.queue_free()
+	await process_frame
+	hub.shutdown()
+	InputSetup.clear_assignments()
+	GameSettings.music_volume = saved[0]
+	GameSettings.sfx_volume = saved[1]
+	GameSettings.game_mode = saved[2]
+	GameSettings.characters[0] = CharacterData.from_dict(saved[3])
+	GameSettings.own_characters[0] = saved[4]
+	GameSettings.save_settings()
 
 
 ## La pantalla de la partida: cada modo muestra solo lo suyo, las vueltas se
@@ -615,6 +738,8 @@ func _test_backdrop() -> void:
 	GameSettings.game_mode = GameSettings.GameMode.RACE
 	GameSettings.player_count = 1
 	CharacterSelect.backdrops = true
+	CharacterSelect.title_home = true
+	CharacterSelect.home_choice = MainMenu.Home.SOLO
 	var menu: CharacterSelect = load("res://ui/menus/character_select.tscn").instantiate()
 	menu.auto_start = false
 	root.add_child(menu)
@@ -709,7 +834,7 @@ func _test_backdrop() -> void:
 	_check(absf(back.turned()) < 0.02, "suelto, a los segundos vuelve solo a su lugar (%.3f rad)" % back.turned())
 	# Las teclas siguen siendo del menú.
 	await _key(KEY_DOWN)
-	_check(menu.screen == "title" and menu.menu.mode == GameSettings.GameMode.TIME_TRIAL and is_instance_valid(rider),
+	_check(menu.screen == "title" and menu.menu.home == MainMenu.Home.MULTI and is_instance_valid(rider),
 		"las teclas siguen manejando el menú")
 	# En los surfistas el fondo queda armado pero apagado.
 	menu.go_players()

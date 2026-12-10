@@ -1,9 +1,10 @@
 class_name CharacterSelect
 extends Control
 ## Menú del juego, en tres pantallas:
-## 1. Menú principal (MainMenu, sobre el fondo 3D de MenuBackdrop): se elige
-##    el modo (carrera, contrarreloj, trucos, sumo o libre) y, en los modos de
-##    más de una persona, cuántos juegan (de 1 a 4).
+## 1. Menú principal (MainMenu, sobre el fondo 3D de MenuBackdrop): el inicio
+##    (Un jugador, Multijugador, Ajustes y Personalizar); en "Un jugador" se
+##    elige el modo (carrera, contrarreloj, trucos, sumo o libre) y, en los
+##    modos de más de una persona, cuántos juegan (de 1 a 4).
 ## 2. "Elegí tu surfista": un panel por jugador (PlayerCard). Cada persona se
 ##    une apretando A / ESPACIO con su mando o el teclado (el teclado es de una
 ##    sola persona), elige un surfista de la grilla (el suyo o uno armado) y,
@@ -12,9 +13,11 @@ extends Control
 ## 3. La partida del modo elegido (MatchSetup): el mapa, las reglas y el
 ##    ambiente, solo lo que ese modo usa. De ahí arranca. Cada jugador juega
 ##    con el dispositivo con el que se unió.
-## El modo Online tiene además su pantalla (OnlineMenu, "online"): primero el
-## nombre, después el surfista y ahí la lista de partidas y la sala; la
-## partida que se arma va en MatchSetup.
+## El modo Online (Multijugador) tiene además su pantalla (OnlineMenu,
+## "online"): primero el nombre, después el surfista y ahí la lista de
+## partidas y la sala; la partida que se arma va en MatchSetup.
+## "Personalizar" abre la pantalla 2 solo para el J1, ya en el creador, y al
+## terminar vuelve al inicio (sin partida).
 ## Sin tocar nada 10 s arranca la demo (carrera de bots). Apenas alguien usa
 ## el juego (teclado, mouse o mando) la demo ya no arranca sola.
 
@@ -130,6 +133,17 @@ var online_client: OnlineClient
 static var open_online: bool = false
 ## En el título: false = se elige el modo, true = cuántos juegan.
 var choosing_count: bool = false
+## El título abre en el inicio (true) o en los modos de "Un jugador" (false:
+## se vuelve de una partida o de elegir el surfista de un modo). Queda de una
+## vez a la otra, así al volver de una partida se sigue en los modos.
+static var title_home: bool = true
+## La opción del inicio que tiene el cursor (MainMenu.Home).
+static var home_choice: int = MainMenu.Home.SOLO
+## "Personalizar": la pantalla del surfista es solo para editarlo (el J1,
+## sin partida); al terminar se vuelve al inicio.
+var customizing: bool = false
+## El último dispositivo que tocó el menú principal (con ese se personaliza).
+var _last_device: int = InputSetup.KEYBOARD
 ## Paneles de los jugadores (pantalla "players").
 var cards: Array[PlayerCard] = []
 ## El menú principal (pantalla "title") y la pantalla de la partida ("setup").
@@ -243,10 +257,18 @@ func _build_title() -> void:
 	menu = MainMenu.new()
 	menu.name = "MainMenu"
 	menu.mode = GameSettings.game_mode
-	menu.step = MainMenu.Step.COUNT if choosing_count else MainMenu.Step.MODES
+	menu.home = home_choice
+	if choosing_count:
+		menu.step = MainMenu.Step.COUNT
+	elif title_home or not menu.mode in MainMenu.PLAY_MODES:
+		menu.step = MainMenu.Step.HOME
+	else:
+		menu.step = MainMenu.Step.MODES
 	menu.pad = _pad
 	menu.mode_chosen.connect(choose_mode)
 	menu.count_chosen.connect(go_players)
+	menu.home_chosen.connect(choose_home)
+	menu.step_changed.connect(_title_step_changed)
 	add_child(menu)
 	# El editor de mapas (solo en la web; ver MapEditor): abajo a la derecha.
 	if MapEditor.available():
@@ -312,6 +334,39 @@ func _title_accept() -> void:
 		menu.accept()
 
 
+## Del inicio, lo que lleva a otra pantalla: Multijugador (el Online) o
+## Personalizar.
+func choose_home(option: int) -> void:
+	home_choice = option
+	match option:
+		MainMenu.Home.MULTI:
+			choose_mode(GameSettings.GameMode.ONLINE)
+		MainMenu.Home.CUSTOMIZE:
+			go_customize()
+
+
+## El menú principal cambió de paso: se recuerda para la próxima vez.
+func _title_step_changed() -> void:
+	if menu == null:
+		return
+	choosing_count = menu.step == MainMenu.Step.COUNT
+	title_home = menu.step == MainMenu.Step.HOME or menu.step == MainMenu.Step.SETTINGS
+	home_choice = menu.home
+
+
+## "Personalizar": el surfista del J1 (con el dispositivo que lo eligió), ya
+## en el creador. Con "¡Listo!" o volviendo, queda guardado y se vuelve al
+## inicio.
+func go_customize(device: int = -1) -> void:
+	customizing = true
+	screen = "players"
+	_joined.clear()
+	_joined[0] = device if device >= 0 else _last_device
+	_build()
+	if not cards.is_empty():
+		cards[0].open_editor()
+
+
 func change_player_count(step: int) -> void:
 	GameSettings.player_count = clampi(GameSettings.player_count + step, 1, InputSetup.MAX_PLAYERS)
 	if menu:
@@ -321,10 +376,13 @@ func change_player_count(step: int) -> void:
 # ---------------------------------------------------------------- jugadores
 
 func _build_players() -> void:
-	var count := GameSettings.people()
+	var count := 1 if customizing else GameSettings.people()
 	var tight := count >= TIGHT_FROM
 	var root := _root_box(tight)
-	var title := _soft_label("ELEGÍ TU SURFISTA" if count == 1 else "ELIJAN SUS SURFISTAS", 26 if tight else 38)
+	var words := "ELEGÍ TU SURFISTA" if count == 1 else "ELIJAN SUS SURFISTAS"
+	if customizing:
+		words = "PERSONALIZÁ TU SURFISTA"
+	var title := _soft_label(words, 26 if tight else 38)
 	title.custom_minimum_size.y = 30.0 if tight else 50.0
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	root.add_child(title)
@@ -417,6 +475,10 @@ func _check_all_ready() -> void:
 	for card in cards:
 		if not card.joined() or not card.is_ready:
 			return
+	# Personalizar: listo, al inicio (queda guardado).
+	if customizing:
+		go_title()
+		return
 	var assignment := {}
 	for card in cards:
 		assignment[card.index] = card.device
@@ -458,6 +520,10 @@ func _players_action(device: int, action: String) -> void:
 			card.export_character()
 		"back":
 			if not card.back():
+				# Personalizar: volver desde la grilla de surfistas es terminar.
+				if customizing:
+					go_title()
+					return
 				_joined.erase(card.index)
 				card.leave()
 				_sync_cards()
@@ -569,16 +635,28 @@ func _setup_changed() -> void:
 
 # ---------------------------------------------------------------- flujo
 
-## Vuelve al menú principal: a elegir cuántos juegan si el modo lo pide, o a
-## los modos.
+## Vuelve al menú principal: del Online y de Personalizar, al inicio; si no, a
+## elegir cuántos juegan si el modo lo pide, o a los modos.
 func go_title() -> void:
 	# Del online se sale del todo (de la sala y del servidor).
 	if online_client or get_tree().root.has_node("Online"):
 		var client := _online_client()
 		client.leave_room()
 		client.go_offline()
+	if customizing:
+		customizing = false
+		GameSettings.save_settings()
+		title_home = true
+		home_choice = MainMenu.Home.CUSTOMIZE
+		choosing_count = false
+	elif GameSettings.game_mode == GameSettings.GameMode.ONLINE:
+		title_home = true
+		home_choice = MainMenu.Home.MULTI
+		choosing_count = false
+	else:
+		title_home = false
+		choosing_count = not GameSettings.mode_is_solo()
 	screen = "title"
-	choosing_count = not GameSettings.mode_is_solo()
 	_joined.clear()
 	InputSetup.clear_assignments()
 	_build()
@@ -799,6 +877,7 @@ func _input(event: InputEvent) -> void:
 	var action: String = read[1]
 	match screen:
 		"title":
+			_last_device = device
 			_title_action(action)
 		"players":
 			_players_action(device, action)
@@ -858,6 +937,8 @@ func _title_action(action: String) -> void:
 			if choosing_count:
 				choosing_count = false
 				menu.set_step(MainMenu.Step.MODES)
+			else:
+				menu.back()
 
 
 ## Lo que se tocó en el menú Online.

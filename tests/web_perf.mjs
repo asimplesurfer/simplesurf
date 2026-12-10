@@ -70,8 +70,13 @@ report('menú girando al surfista', await fps(3000));
 await page.keyboard.up('KeyE');
 
 for (let race = 1; race <= 3; race++) {
-  // Menú: ESPACIO (Carrera), ESPACIO (1 jugador), ESPACIO (se une el
-  // teclado), ENTER (listo) y ENTER (¡a surfear!).
+  // Menú: la primera vez ESPACIO (Un jugador; después de una carrera el menú
+  // vuelve a los modos), ESPACIO (Carrera), ESPACIO (1 jugador), ESPACIO (se
+  // une el teclado), ENTER (listo) y ENTER (¡a surfear!).
+  if (race === 1) {
+    await tap('Space');
+    await sleep(600);
+  }
   await tap('Space');
   await sleep(600);
   await tap('Space');
