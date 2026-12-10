@@ -2,18 +2,34 @@ class_name Rock
 extends Node3D
 ## Roca gris oscura. Chocarla tira al jugador de la tabla.
 ## (Saltando por encima se esquiva.)
+## En los mapas de hielo es un bloque de hielo (`ice`): se choca igual, cambia
+## cómo se ve (modelos de Blender, ver tools/models/ice.py: block_<v>).
 
 @export var radius: float = 1.8
 @export var height: float = 2.4
 @export var rock_seed: int = 0
+## Bloque de hielo en vez de roca (lo pone el mapa de hielo: ver Course.is_ice).
+@export var ice: bool = false
 
 const COLOR := Color(0.32, 0.33, 0.36)
 
 
 func _ready() -> void:
+	if ice and IceModels.count("block") > 0:
+		add_child(_ice_block())
+		return
 	var mi := MeshInstance3D.new()
 	mi.mesh = _build_mesh()
 	add_child(mi)
+
+
+## El bloque de hielo, estirado para ocupar lo mismo que la roca: el agua
+## queda en el 0 del modelo y su punta donde la roca deja de chocar.
+func _ice_block() -> MeshInstance3D:
+	var mi := IceModels.instance("block_%d" % posmod(rock_seed, IceModels.count("block")))
+	mi.position.y = -position.y
+	mi.scale = Vector3(radius * 0.95, maxf(position.y + height * 0.85, 0.6), radius * 0.95)
+	return mi
 
 
 ## Parte de la altura que tiene que tapar el agua para que la roca no cuente

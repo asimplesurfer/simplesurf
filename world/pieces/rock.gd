@@ -4,6 +4,7 @@ extends MapPiece
 ## de la tabla (saltando por encima se esquiva), igual que las que el mapa
 ## reparte al azar (`rock_count`, que el editor deja en 0 cuando se pasan al
 ## mapa). En el editor se pone con un clic y se arrastra para moverla.
+## En un mapa de hielo es un bloque de hielo (ver Rock.ice).
 ##
 ## Se arma antes que las del azar: esas la esquivan (ver CourseObstacles).
 
@@ -45,6 +46,7 @@ func build(course: Course) -> void:
 	rock.radius = size
 	rock.height = size * rng.randf_range(1.0, 1.6)
 	rock.rock_seed = shape_seed
+	rock.ice = course.is_ice()
 	rock.position = Vector3(x, -0.6, z)
 	rock.rotation.y = rng.randf_range(0.0, TAU)
 	course.add_child(rock)

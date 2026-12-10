@@ -118,6 +118,10 @@ static var _pose := Transform3D.IDENTITY
 ## opcional es (ver OPT_*).
 static var _upper: bool = false
 static var _opt: int = 0
+## Lista de colores fijos de la pieza que se está armando (UV2.y dice cuál):
+## la de la playa, o la de la nieve mientras PolarCrowd arma sus cosas con
+## estas mismas piezas (ver PolarCrowd.FIXED_COLORS).
+static var fixed_palette: Array = FIXED_COLORS
 
 
 ## Las mallas (se arman una sola vez).
@@ -1123,7 +1127,7 @@ static func _commit(st: SurfaceTool) -> ArrayMesh:
 ## todos llevan (_opt).
 static func _vertex(st: SurfaceTool, v: Vector3, n: Vector3, part: float, color: Color,
 		move: int = 0, origin: Vector3 = Vector3.ZERO, length: float = 0.0) -> void:
-	st.set_uv2(Vector2(part, float(maxi(FIXED_COLORS.find(color), 0))))
+	st.set_uv2(Vector2(part, float(maxi(fixed_palette.find(color), 0))))
 	var amount := 0.0
 	if move > 0:
 		amount = 1.0 if length <= 0.0 else clampf(v.distance_to(origin) / length, 0.0, 1.0)

@@ -21,12 +21,18 @@ extends RefCounted
 ## efectos no reciben luz (son "unshaded"), así que además cada clima los
 ## oscurece con "spray_light" (1 de día). Los lee Water.fx_colors().
 ##
-## Hay dos aguas: el mar (SEA, la de siempre) y el río (RIVER: más oscura,
-## verdosa, para los mapas de selva). Cada mapa elige la suya (TrackMap.water).
-## El río tiene su propia base (RIVER_BASE) y los climas la cambian igual que
-## al mar: con el cambio general de cada clima (grade), sacado de sus colores
-## propios del mar. Así un atardecer o una tormenta oscurecen y tiñen el río
-## de la misma manera que el mar, sin anotar colores aparte para cada uno.
+## Hay tres aguas: el mar (SEA, la de siempre), el río (RIVER: más oscura,
+## verdosa, para los mapas de selva) y el hielo (ICE: fría, con el turquesa
+## lechoso del agua de glaciar, para los mapas polares). Cada mapa elige la
+## suya (TrackMap.water). El río y el hielo tienen su propia base (RIVER_BASE,
+## ICE_BASE) y los climas la cambian igual que al mar: con el cambio general
+## de cada clima (grade), sacado de sus colores propios del mar. Así un
+## atardecer o una tormenta oscurecen y tiñen el río o el hielo de la misma
+## manera que el mar, sin anotar colores aparte para cada uno.
+##
+## El agua también dice el ambiente del mapa: con ICE, lo que el juego pone
+## solo (rocas, aros, tribuna, horizonte, tormenta) sale en su versión de
+## hielo (ver Course.is_ice).
 
 const DAY := "dia"
 const SUNSET := "atardecer"
@@ -36,7 +42,8 @@ const STORM := "tormenta"
 ## Las aguas que puede elegir un mapa.
 const SEA := "mar"
 const RIVER := "rio"
-const WATERS := [SEA, RIVER]
+const ICE := "hielo"
+const WATERS := [SEA, RIVER, ICE]
 
 ## El agua de día.
 const BASE := {
@@ -78,9 +85,54 @@ const RIVER_BASE := {
 }
 
 
+## El agua polar de día: azul frío y hondo (menos verde que el mar), con el
+## turquesa lechoso del agua de glaciar en lo bajito y en las olas, y la
+## espuma bien blanca.
+const ICE_BASE := {
+	"deep_color": Color(0.03, 0.1, 0.2),
+	"shallow_color": Color(0.08, 0.24, 0.36),
+	"wave_color": Color(0.26, 0.56, 0.66),
+	"rising_color": Color(0.02, 0.08, 0.17),
+	"outside_color": Color(0.03, 0.09, 0.18),
+	"sky_tint": Color(0.72, 0.82, 0.92),
+	"reef_color": Color(0.5, 0.82, 0.88),
+	"foam_color": Color(0.97, 0.99, 1.0),
+	"glow_color": Color(0.5, 0.92, 1.0),
+	"ocean_color": Color(0.46, 0.66, 0.8),
+	"spray_color": Color(0.76, 0.93, 1.0),
+}
+
+
+## Los colores propios del hielo en algunos climas (los demás salen de
+## ICE_BASE con el cambio general del clima, como el río). Al atardecer, la
+## cuenta general (que sube el rojo y baja el azul) dejaba el agua del hielo,
+## más oscura que el mar, marrón: acá queda azul violácea con el reflejo
+## rosado del cielo, como el mar al atardecer.
+const ICE_CLIMATES := {
+	SUNSET: {
+		"deep_color": Color(0.05, 0.11, 0.26),
+		"shallow_color": Color(0.13, 0.22, 0.4),
+		"wave_color": Color(0.32, 0.42, 0.58),
+		"rising_color": Color(0.03, 0.07, 0.19),
+		"outside_color": Color(0.04, 0.09, 0.22),
+		"sky_tint": Color(0.9, 0.68, 0.7),
+		"reef_color": Color(0.62, 0.6, 0.72),
+		"foam_color": Color(1.0, 0.93, 0.92),
+		"glow_color": Color(0.62, 0.72, 0.98),
+		"ocean_color": Color(0.9, 0.66, 0.62),
+		"spray_color": Color(0.82, 0.8, 0.92),
+	},
+}
+
+
 ## La base de un agua (el mar si no la conoce).
 static func base(water: String = SEA) -> Dictionary:
-	return RIVER_BASE if water == RIVER else BASE
+	match water:
+		RIVER:
+			return RIVER_BASE
+		ICE:
+			return ICE_BASE
+	return BASE
 
 
 ## Lo que cada clima decide por su cuenta. "colors": colores propios (los que
@@ -137,11 +189,15 @@ const CLIMATES := {
 }
 
 
-## Todos los colores del agua de un clima (DAY = la base). `water`: el mar
-## o el río (ver RIVER_BASE).
+## Todos los colores del agua de un clima (DAY = la base). `water`: el mar,
+## el río o el hielo (ver RIVER_BASE e ICE_BASE).
 static func colors(climate: String, water: String = SEA) -> Dictionary:
 	if water == RIVER:
-		return _river(climate)
+		return _graded(RIVER_BASE, climate)
+	if water == ICE:
+		var ice := _graded(ICE_BASE, climate)
+		ice.merge(ICE_CLIMATES.get(climate, {}), true)
+		return ice
 	var out := BASE.duplicate()
 	if not CLIMATES.has(climate):
 		return out
@@ -158,10 +214,10 @@ static func colors(climate: String, water: String = SEA) -> Dictionary:
 	return out
 
 
-## El río con un clima: su base con el cambio general del clima (el mismo que
-## le aplica al mar).
-static func _river(climate: String) -> Dictionary:
-	var out := RIVER_BASE.duplicate()
+## Un agua que no es el mar (el río, el hielo) con un clima: su base con el
+## cambio general del clima (el mismo que le aplica al mar).
+static func _graded(water_base: Dictionary, climate: String) -> Dictionary:
+	var out := water_base.duplicate()
 	if not CLIMATES.has(climate):
 		return out
 	var gain := grade(climate)

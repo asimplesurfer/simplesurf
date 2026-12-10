@@ -1,0 +1,9 @@
+{"format": 1, "id": "prueba_hielo", "name": "Prueba hielo", "order": 99, "laps": 2, "ring_radius": 82, "half_width": 20,
+ "ring_count": 4, "rock_count": 14, "water": "hielo",
+ "pieces": [
+  {"type": "iceberg", "x": 0, "z": 0, "size": 26, "shape_seed": 1},
+  {"type": "iceberg", "x": 130, "z": 10, "size": 12, "shape_seed": 0},
+  {"type": "iceberg", "x": 126, "z": -40, "size": 10, "shape_seed": 2},
+  {"type": "iceberg", "x": 118, "z": 60, "size": 14, "shape_seed": 3},
+  {"type": "iceberg", "x": 200, "z": -20, "size": 40, "shape_seed": 5}
+ ]}

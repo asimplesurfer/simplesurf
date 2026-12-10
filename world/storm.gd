@@ -7,6 +7,14 @@ extends Node3D
 ## Course la agrega cuando el clima elegido es "tormenta". Cambia copias del
 ## ambiente, el cielo y el agua (no los recursos de la escena), así la próxima
 ## carrera con sol arranca limpia.
+##
+## En los mapas de hielo (agua WaterPalette.ICE) la tormenta es una nevada
+## (`snow`): el mar se pica igual y todo lo que cambia el juego es lo mismo
+## (los bots y las reglas no se enteran), pero en vez de llover vuelan copos
+## con el viento, el cielo y la bruma son blancos grisáceos, se escucha el
+## viento y no hay rayos ni truenos (una nevada no es una tormenta eléctrica);
+## en su lugar el viento viene de a ráfagas (`gust`). Los colores del cielo de
+## la nevada están en PolarSky.
 
 ## Segundos entre rayos.
 const STRIKE_MIN := 1.8
@@ -27,6 +35,23 @@ const FALL_DIR := Vector3(0.22, -1.0, 0.08)
 ## Gotas 3D cerca de cada cámara (menos con muchas pantallas).
 const DROPS := 1400
 const DROPS_MANY_VIEWS := 700
+## Nevada: los copos son puntos (no rayas) y las cortinas, copos que cruzan.
+const FLAKE_SHADER := preload("res://world/sky/snow_flake.gdshader")
+const SNOW_CURTAIN_SHADER := preload("res://world/sky/snow_curtain.gdshader")
+## Hacia dónde vuelan los copos: más de costado que para abajo (los lleva el
+## viento).
+const SNOW_DIR := Vector3(0.8, -0.5, 0.3)
+## Copos 3D cerca de cada cámara (menos que gotas: son más grandes y lentos).
+const FLAKES := 1100
+const FLAKES_MANY_VIEWS := 550
+## Velo de la nevada sobre cada vista (blanco: tapa un poco, como la nieve en
+## el aire): sin ráfaga y con la ráfaga más fuerte.
+const SNOW_VEIL := Color(0.84, 0.88, 0.94)
+const SNOW_VEIL_CALM := 0.07
+const SNOW_VEIL_GUST := 0.2
+## Volumen del viento de la nevada (dB): sin ráfaga y con la más fuerte.
+const WIND_DB_CALM := -11.0
+const WIND_DB_GUST := -4.0
 
 var _env: Environment
 var _sky_mat: ShaderMaterial
@@ -41,6 +66,11 @@ var _base_sun: float = 0.0
 var _base_fog: Color
 ## Brillo del relámpago (0..1), para los tests.
 var flash: float = 0.0
+## true si la tormenta es una nevada (mapas de hielo: lo dice el agua).
+var snow: bool = false
+## Nevada: qué tan fuerte sopla ahora la ráfaga (0..1). Va y viene sola.
+var gust: float = 0.0
+var _gust_clock: float = 0.0
 ## Lluvia de cada vista (gotas 3D + cortinas), colgada de su cámara.
 var rain: Array[Node3D] = []
 ## Velo gris + destello de cada vista.
@@ -74,6 +104,7 @@ var _forest: bool = false
 
 func _ready() -> void:
 	_rng.randomize()
+	snow = _water_kind() == WaterPalette.ICE
 	var main := get_parent().get_parent()
 	var world_env := main.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world_env and world_env.environment:
@@ -84,6 +115,12 @@ func _ready() -> void:
 		_env.ambient_light_energy = 0.5
 		_env.fog_light_color = Color(0.42, 0.46, 0.52) * lerpf(1.0, 0.3, DayTime.darkness(self))
 		_env.fog_density = 0.0065
+		if snow:
+			# Nevada: todo más blanco y con menos vista (de noche, azul oscuro).
+			_env.ambient_light_color = PolarSky.STORM_AMBIENT
+			_env.ambient_light_energy = PolarSky.STORM_AMBIENT_ENERGY * lerpf(1.0, 0.8, DayTime.darkness(self))
+			_env.fog_light_color = PolarSky.STORM_FOG * PolarSky.storm_dim(DayTime.darkness(self))
+			_env.fog_density = PolarSky.STORM_FOG_DENSITY
 		if _env.sky:
 			_env.sky = _env.sky.duplicate() as Sky
 			_sky_mat = _env.sky.sky_material.duplicate() as ShaderMaterial
@@ -111,6 +148,10 @@ func _ready() -> void:
 			# Las hojas tapan casi todo el sol (también el de la tormenta).
 			_sun.light_energy = minf(_sun.light_energy, _orig_sun_energy * 0.7)
 		_sun.light_color = Color(0.72, 0.78, 0.9)
+		if snow:
+			# La luz de un día nevado: pareja y blanca (entra más que con lluvia).
+			_sun.light_energy = 0.55 * lerpf(1.0, 0.6, DayTime.darkness(self))
+			_sun.light_color = Color(0.82, 0.86, 0.94)
 		_base_sun = _sun.light_energy
 	var water := main.get_node_or_null("Water") as Water
 	if water:
@@ -124,10 +165,14 @@ func _ready() -> void:
 	# Lluvia y viento (las vistas se arman después que la pista).
 	_rain_mat = ShaderMaterial.new()
 	_rain_mat.shader = RAIN_SHADER
+	if snow:
+		_rain_mat.set_shader_parameter("veil", _snow_veil())
 	_add_rain.call_deferred(main)
 	_rain_sound = AudioStreamPlayer.new()
-	_rain_sound.stream = SfxLoop.make("res://assets/audio/sfx/rain_loop.wav")
-	_rain_sound.volume_db = -11.0
+	# Con nieve no se escucha llover: sopla el viento.
+	_rain_sound.stream = SfxLoop.make("res://assets/audio/sfx/blizzard_loop.wav" if snow
+		else "res://assets/audio/sfx/rain_loop.wav")
+	_rain_sound.volume_db = WIND_DB_CALM if snow else -11.0
 	_rain_sound.bus = "SFX"
 	add_child(_rain_sound)
 	if _rain_sound.stream:
@@ -140,17 +185,32 @@ func _add_rain(main: Node) -> void:
 	_split = main.get_node_or_null("Views") as SplitScreen
 	# Gotas: rayas cortas y finas que miran a la cámara (ver rain_drop.gdshader).
 	_drop_mat = ShaderMaterial.new()
-	_drop_mat.shader = DROP_SHADER
-	_drop_mat.set_shader_parameter("fall_dir", FALL_DIR)
+	_drop_mat.shader = FLAKE_SHADER if snow else DROP_SHADER
+	_drop_mat.set_shader_parameter("fall_dir", SNOW_DIR if snow else FALL_DIR)
 	_drop_mesh = QuadMesh.new()
 	_drop_mesh.size = Vector2.ONE
 	_drop_mesh.material = _drop_mat
-	for spec in [[16.0, 90.0, 0.4], [38.0, 170.0, 0.3]]:
-		var m := ShaderMaterial.new()
-		m.shader = CURTAIN_SHADER
-		m.set_shader_parameter("columns", spec[1])
-		m.set_shader_parameter("tint", Color(0.78, 0.83, 0.9, spec[2]))
-		_curtain_mats.append(m)
+	if snow:
+		# De noche los copos no brillan solos: se ven con la poca luz que hay.
+		var dim := lerpf(1.0, 0.55, DayTime.darkness(self))
+		_drop_mat.set_shader_parameter("tint", Color(0.97 * dim, 0.98 * dim, 1.0 * dim, 0.92))
+		# Cortinas de copos: [columnas, filas, radio del copo (en celdas), cuánto se ve].
+		for spec in [[72.0, 30.0, 0.043, 0.8], [120.0, 22.0, 0.043, 0.65]]:
+			var m := ShaderMaterial.new()
+			m.shader = SNOW_CURTAIN_SHADER
+			m.set_shader_parameter("columns", spec[0])
+			m.set_shader_parameter("rows", spec[1])
+			m.set_shader_parameter("flake", spec[2])
+			m.set_shader_parameter("wind", Vector2(SNOW_DIR.x, SNOW_DIR.z).normalized())
+			m.set_shader_parameter("tint", Color(0.95 * dim, 0.97 * dim, 1.0 * dim, spec[3]))
+			_curtain_mats.append(m)
+	else:
+		for spec in [[16.0, 90.0, 0.4], [38.0, 170.0, 0.3]]:
+			var m := ShaderMaterial.new()
+			m.shader = CURTAIN_SHADER
+			m.set_shader_parameter("columns", spec[1])
+			m.set_shader_parameter("tint", Color(0.78, 0.83, 0.9, spec[2]))
+			_curtain_mats.append(m)
 	_ensure_rain()
 
 
@@ -163,7 +223,10 @@ func _ensure_rain() -> void:
 	for i in _split.cameras.size():
 		var cam := _split.cameras[i]
 		if is_instance_valid(cam) and cam.get_node_or_null("Rain") == null:
-			var rig := _rain_rig(i, DROPS_MANY_VIEWS if many else DROPS)
+			var amount := DROPS_MANY_VIEWS if many else DROPS
+			if snow:
+				amount = FLAKES_MANY_VIEWS if many else FLAKES
+			var rig := _rain_rig(i, amount)
 			cam.add_child(rig)
 			rain.append(rig)
 		var vp := _split.views[i]
@@ -207,6 +270,18 @@ func _rain_rig(view: int, amount: int) -> Node3D:
 	drops.initial_velocity_max = 28.0
 	drops.scale_amount_min = 0.7
 	drops.scale_amount_max = 1.25
+	if snow:
+		# Copos: más lentos y desparejos que las gotas, y llevados de costado.
+		drops.lifetime = 1.5
+		drops.preprocess = 1.5
+		drops.position = Vector3(0.0, 2.5, -8.0)
+		drops.emission_box_extents = Vector3(15.0, 7.0, 14.0)
+		drops.direction = SNOW_DIR
+		drops.spread = 16.0
+		drops.initial_velocity_min = 7.0
+		drops.initial_velocity_max = 12.0
+		drops.scale_amount_min = 0.6
+		drops.scale_amount_max = 1.5
 	drops.layers = layer
 	drops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rig.add_child(drops)
@@ -249,11 +324,18 @@ func _paint_sky() -> void:
 		"cloud_coverage": 0.86,
 		"cloud_speed": 0.016,
 	}
-	# De noche (o al atardecer) la tormenta es más oscura (ver DayTime).
+	# Nevada: el cielo cerrado es blanco grisáceo (y a lo lejos, hielo).
+	if snow:
+		p.merge(PolarSky.STORM, true)
+	# De noche (o al atardecer) la tormenta es más oscura (ver DayTime); la
+	# nevada, hacia el azul.
 	var dim := lerpf(1.0, 0.3, DayTime.darkness(self))
+	var cold := PolarSky.storm_dim(DayTime.darkness(self))
 	for k in p:
 		var v: Variant = p[k]
-		if v is Color:
+		if v is Color and snow:
+			v = Color((v as Color).r * cold.r, (v as Color).g * cold.g, (v as Color).b * cold.b)
+		elif v is Color:
 			v = Color((v as Color).r * dim, (v as Color).g * dim, (v as Color).b * dim)
 		_sky_mat.set_shader_parameter(k, v)
 
@@ -273,14 +355,19 @@ func _roughen(water: Water) -> void:
 	w.apply_to(mat)
 	# Colores del agua de la tormenta (los que no decide, salen de la base: ver WaterPalette).
 	WaterPalette.apply_to_water(mat, WaterPalette.STORM, _set_water, water.palette)
+	if snow:
+		for k: String in PolarSky.STORM_WATER:
+			_set_water(mat, k, PolarSky.STORM_WATER[k])
 	# El agua que levanta la tabla no recibe luz: de noche (o al atardecer) la
 	# tormenta la oscurece más, como al cielo.
 	var light: float = WaterPalette.values(WaterPalette.STORM).spray_light
 	_set_water(mat, "spray_light", light * lerpf(1.0, 0.8, DayTime.darkness(self)))
 	# Espuma solo en las crestas más altas (si no, el mar picado se llena de manchas).
 	_set_water(mat, "foam_height", 0.42 * CHOP_SCALE * 0.5)
-	# Las gotas pegan en el mar: circulitos que se abren y salpicaduras.
-	_set_water(mat, "rain_ripples", 1.0)
+	# Las gotas pegan en el mar: circulitos que se abren y salpicaduras. (Los
+	# copos no: se posan sin hacer nada.)
+	if not snow:
+		_set_water(mat, "rain_ripples", 1.0)
 
 
 ## Cambia un parámetro del agua, recordando el que tenía (para stop()).
@@ -325,6 +412,50 @@ func stop() -> void:
 
 
 func _process(delta: float) -> void:
+	if snow:
+		_blow(delta)
+	else:
+		_strike_on_time(delta)
+	# Lluvia (o nieve): reloj que da la vuelta cada segundo (sin saltos ni números grandes).
+	_rain_clock = fmod(_rain_clock + delta, 1.0)
+	for m in _curtain_mats:
+		m.set_shader_parameter("rain_time", _rain_clock)
+	_ensure_rain()
+	for r in rain:
+		var cam := r.get_parent() as Node3D
+		for c in r.get_children():
+			if c is MeshInstance3D:
+				(c as MeshInstance3D).global_position = cam.global_position + Vector3(0.0, 6.0, 0.0)
+
+
+## Nevada: no hay rayos; el viento viene de a ráfagas (dos vaivenes lentos
+## que no coinciden, así no se nota que se repite). Con la ráfaga la nieve
+## tapa más la vista, los copos vuelan más rápido y el viento suena más.
+func _blow(delta: float) -> void:
+	_gust_clock += delta
+	var wave := 0.5 + 0.5 * sin(_gust_clock * 0.55) * sin(_gust_clock * 0.17 + 1.0)
+	gust = smoothstep(0.35, 0.9, wave)
+	if _rain_mat:
+		_rain_mat.set_shader_parameter("veil", _snow_veil())
+	for r in rain:
+		# Una vista que perdió la nieve (la repone _ensure_rain, más abajo).
+		if not is_instance_valid(r):
+			continue
+		var drops := r.get_node_or_null("Drops") as CPUParticles3D
+		if drops:
+			drops.speed_scale = lerpf(0.9, 1.35, gust)
+	if _rain_sound:
+		_rain_sound.volume_db = lerpf(WIND_DB_CALM, WIND_DB_GUST, gust)
+
+
+## El velo de la nevada ahora (más cerrado con la ráfaga; de noche, oscuro).
+func _snow_veil() -> Color:
+	var cold := PolarSky.storm_dim(DayTime.darkness(self))
+	return Color(SNOW_VEIL.r * cold.r, SNOW_VEIL.g * cold.g, SNOW_VEIL.b * cold.b, lerpf(SNOW_VEIL_CALM, SNOW_VEIL_GUST, gust))
+
+
+## Tormenta eléctrica: cada tanto cae un rayo, con su relámpago y su trueno.
+func _strike_on_time(delta: float) -> void:
 	_timer -= delta
 	if _timer <= 0.0:
 		strike()
@@ -360,16 +491,6 @@ func _process(delta: float) -> void:
 		_rain_mat.set_shader_parameter("flash", flash)
 	if _drop_mat:
 		_drop_mat.set_shader_parameter("flash", flash)
-	# Lluvia: reloj que da la vuelta cada segundo (sin saltos ni números grandes).
-	_rain_clock = fmod(_rain_clock + delta, 1.0)
-	for m in _curtain_mats:
-		m.set_shader_parameter("rain_time", _rain_clock)
-	_ensure_rain()
-	for r in rain:
-		var cam := r.get_parent() as Node3D
-		for c in r.get_children():
-			if c is MeshInstance3D:
-				(c as MeshInstance3D).global_position = cam.global_position + Vector3(0.0, 6.0, 0.0)
 
 
 ## Cae un rayo lejos (en una dirección al azar). Se dibuja en el cielo, así
@@ -387,7 +508,7 @@ func strike() -> void:
 	_thunder_in.append(dist / SOUND_SPEED * 0.5 + _rng.randf_range(0.2, 0.6))
 
 
-## Qué agua tiene la escena (el mar o el río; ver Water.palette).
+## Qué agua tiene la escena (el mar, el río o el hielo; ver Water.palette).
 func _water_kind() -> String:
 	var water := GameSession.find_in_scene(self, "water") as Water
 	return water.palette if water else WaterPalette.SEA

@@ -200,6 +200,31 @@ def main():
     save("rain_loop", seamless(hiss + patter + 0.8 * wind, 0.4), 0.6)
     crowd_sounds()
     trick_sounds()
+    blizzard_sounds()
+
+
+def blizzard_sounds():
+    """Nevada (la tormenta de los mapas de hielo): viento que aúlla y viene
+    de a ráfagas, con el siseo de la nieve que vuela (loop). Tiene su propio
+    azar: agregarlo no cambia los demás sonidos.
+    Para hacer solo este (desde tools/):
+    python3 -c "import make_sfx; make_sfx.blizzard_sounds()"
+    """
+    r = np.random.default_rng(23)
+    length = 6.0
+    n = int(SR * length)
+    x = np.arange(n) / SR
+    # Dos vaivenes que entran justo en el loop (1 y 2 vueltas): las ráfagas.
+    gust = 0.5 + 0.5 * np.sin(2 * np.pi * x / length - 1.2)
+    gust = 0.25 + 0.75 * gust * (0.7 + 0.3 * np.sin(2 * np.pi * 2 * x / length + 0.6))
+    # El aullido: ruido por un filtro angosto que sube con la ráfaga.
+    howl = bandpass(r.uniform(-1.0, 1.0, n), 380 + 420 * gust, q=3.2) * (0.35 + gust)
+    # Un silbido fino arriba, solo con las ráfagas fuertes.
+    whistle = bandpass(r.uniform(-1.0, 1.0, n), 1150 + 500 * gust, q=9.0) * 0.16 * gust ** 2
+    # El fondo grave del viento y la nieve que vuela (siseo parejo).
+    low = lowpass(r.uniform(-1.0, 1.0, n), 190) * 1.6
+    hiss = fft_band(r.standard_normal(n), 3800, 7500) * 0.05 * (0.6 + 0.4 * gust)
+    save("blizzard_loop", seamless(howl + whistle + low + hiss, 0.4), 0.6)
 
 
 def fft_band(x, lo, hi):

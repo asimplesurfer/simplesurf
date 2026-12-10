@@ -25,7 +25,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARTS = 3
 
 HUD = "hud finish pause feel fallen explore checkpoints time_trial tricks trick_events sumo sandbox race bots"
-MAPS = "maps branches checkpoints explore edge_aim fallen time_trial bots menu eights"
+ICE = "ice ice_rings polar_sky ramp polar_crowd ice_cave"
+MAPS = "maps branches checkpoints explore edge_aim fallen time_trial bots menu eights " + ICE
 
 # Carpeta (o archivo) -> grupos que la prueban. Gana la regla más larga que
 # coincida. "todo": todos los grupos; "": ninguno. Lo que no esté en ninguna
@@ -62,6 +63,9 @@ RULES = {
     "world/sky/": MAPS,
     "tests/maps/": "maps",
     "assets/models/jungle/": "maps",
+    "assets/models/ice/": ICE,
+    "assets/models/polar/": ICE,
+    "assets/models/cave/": "ice_cave maps",
     # Efectos, cámara y controles.
     "effects/": "race feel finish rider_states sandbox tricks trick_events",
     "core/camera/": "race feel finish rider_states sandbox tricks trick_events",

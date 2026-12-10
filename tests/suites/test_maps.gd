@@ -700,8 +700,12 @@ func _test_ring_looks() -> void:
 					var mat := mesh.surface_get_material(k)
 					if mat and mat.next_pass:
 						no_outline = false
-	_check(ids.size() == RingLook.NAMES.size() and course.rings.size() >= ids.size(),
-		"están todos los diseños (%d de %d) en los %d círculos" % [ids.size(), RingLook.NAMES.size(), course.rings.size()])
+	var own := RingLook.ids_for(course)
+	var none_ice := true
+	for id: String in ids:
+		none_ice = none_ice and not RingLook.design_is_ice(id)
+	_check(ids.size() == own.size() and none_ice and course.rings.size() >= ids.size(),
+		"están todos los diseños de su ambiente (%d de %d, ninguno de hielo) en los %d círculos" % [ids.size(), own.size(), course.rings.size()])
 	_check(not ids.has("rulo1"), "sin los mini rulos (descartados)")
 	_check(labeled, "cada uno con su cartel")
 	_check(arches_still, "los arcos quedan quietos (no suben y bajan con el agua)")

@@ -22,8 +22,9 @@ const EDITOR := {
 ## Centro del círculo (al nivel del agua).
 var x: float = 0.0
 var z: float = 0.0
-## Diseño: uno de RingLook.NAMES (delfines, arcos) o "" (automático: el que le
-## toca en el reparto del mapa y entra ahí; ver CourseObstacles).
+## Diseño: uno de RingLook.NAMES (delfines, arcos; en los mapas de hielo,
+## pingüinos y arcos de hielo) o "" (automático: el que le toca en el reparto
+## del mapa, de los de su ambiente, y entra ahí; ver CourseObstacles).
 var look: String = ""
 
 
@@ -46,9 +47,11 @@ func check(track: TrackSpace, half_width: float) -> String:
 
 
 ## Para el editor: las opciones de "Cómo se ve" (automático y cada diseño, con
-## su nombre descriptivo: RingLook.DESCRIPTIONS) y
+## su nombre descriptivo: RingLook.DESCRIPTIONS),
 ## cuánto ocupa cada diseño de costado (m desde el centro, RingLook.HALF_WIDTH),
-## para dibujarlo a escala. Salen del juego: un diseño nuevo aparece solo.
+## para dibujarlo a escala, y cuáles son de los mapas de hielo ("ice_looks":
+## los demás son de los mapas de mar y de río; en automático cada mapa usa
+## los suyos). Salen del juego: un diseño nuevo aparece solo.
 func editor_entry() -> Dictionary:
 	var entry := super()
 	var options := [["", "Automático"]]
@@ -63,4 +66,5 @@ func editor_entry() -> Dictionary:
 		if row[0] == "look":
 			row.append(options)
 	entry["looks"] = RingLook.HALF_WIDTH.duplicate()
+	entry["ice_looks"] = RingLook.ICE.duplicate()
 	return entry

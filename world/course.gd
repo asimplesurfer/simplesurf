@@ -114,9 +114,10 @@ func _ready() -> void:
 		_water.set_breakers(breakers)
 		if not _water.swell_broke.is_connected(_on_swell_broke):
 			_water.swell_broke.connect(_on_swell_broke)
-		# Las zonas sin olas que dibujó el mapa (ver CalmZonePiece).
+		# Las zonas sin olas que dibujó el mapa (ver CalmZonePiece), y las de
+		# olas más chicas de lo que flota (`keep`: ver RampPiece).
 		for zone in registered("calm"):
-			_water.add_calm(zone.outline(), zone.fade, false)
+			_water.add_calm(zone.outline(), zone.fade, false, zone.keep if "keep" in zone else 0.0)
 		# La tierra apaga las olas grandes cerca de la orilla.
 		_water.set_land(land_outlines())
 		if uses_path():
@@ -155,6 +156,13 @@ func _session_config() -> RaceConfig:
 ## Mapas con recorrido libre (no el anillo alrededor de la isla).
 func uses_path() -> bool:
 	return map != null and not map.is_ring()
+
+
+## true en los mapas de hielo (TrackMap.water = "hielo"): lo que el juego pone
+## solo sale en su versión polar (rocas de hielo, aros de hielo, público
+## abrigado, horizonte con témpanos, aurora de noche, nevada en la tormenta).
+func is_ice() -> bool:
+	return map != null and map.is_ice()
 
 
 ## Anota algo en el registro de las piezas (ver `_registry`).
