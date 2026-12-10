@@ -26,6 +26,9 @@ func run() -> void:
 	await _test_waves_narrow_river()
 	await _test_night()
 	await _test_ring_looks()
+	await _test_ring_openings()
+	await _test_arch_play()
+	await _test_waves_split()
 	await _test_ring_designs_fit()
 	await _test_placed_rings()
 	await _test_placed_rocks()
@@ -808,6 +811,308 @@ func _test_ring_looks() -> void:
 ## está: a lo ancho, sin meterse en la orilla; bajo un techo (la cueva, el
 ## techo de selva), de alto. Y las medidas de cada diseño (RingLook.HALF_WIDTH
 ## y HEIGHT, con las que se acomoda) no se quedan cortas.
+## Pasar por adentro, en todos los diseños: cruzar por cualquier lugar del hueco
+## por donde se pasa sin chocar da la velocidad. Se mide aparte de cómo lo hace
+## el juego: en los arcos, el lugar tiene algo que se choca a la izquierda, a la
+## derecha y arriba (está adentro) y cruzarlo no choca nada; en los delfines,
+## todo lo que queda debajo del salto. Al costado del diseño o por arriba, no.
+func _test_ring_openings() -> void:
+	print("Pasar por adentro de los arcos y los delfines:")
+	for id in RingLook.NAMES:
+		var ring := NitroRing.new()
+		ring.look_id = id
+		ring.position = Vector3(5000.0, 0.0, 5000.0)
+		root.add_child(ring)
+		await process_frame
+		var look := ring.look
+		var k := look.look_scale
+		var inside := 0
+		var missed := PackedStringArray()
+		var wmax := maxf(look.solid_half_width, RingLook.HALF_WIDTH[id]) + 1.0
+		var x := -wmax
+		while x <= wmax + 0.001:
+			for y in [0.0, 1.0, 2.5, 4.0, 5.5, 7.0]:
+				# Cruzarlo (de 3 m antes a 3 m después, en pasos de 0.5 m) sin chocar.
+				var hits := false
+				var z := 3.0
+				while z >= -3.0 and not hits:
+					hits = look.is_hitting_at(look.to_global(Vector3(x, y, z) / k))
+					z -= 0.5
+				if hits or not _ring_enclosed(look, Vector3(x, y, 0.0) / k):
+					continue
+				inside += 1
+				if not ring.passes_through(look.to_global(Vector3(x, y, 0.2) / k), look.to_global(Vector3(x, y, -0.2) / k)) \
+						or not ring.passes_through(look.to_global(Vector3(x, y, -0.2) / k), look.to_global(Vector3(x, y, 0.2) / k)):
+					missed.append("%.1f, %.1f" % [x, y])
+			x += 0.5
+		var beside := look.solid_half_width + 1.0 if look.is_solid() else look.open_half_width + 1.0
+		var outside := false
+		for at in [Vector3(beside, 0.0, 0.0), Vector3(-beside, 0.0, 0.0), Vector3(0.0, RingLook.HEIGHT[id] + 1.0, 0.0)]:
+			outside = outside or ring.passes_through(look.to_global((at + Vector3(0, 0, 0.2)) / k), look.to_global((at - Vector3(0, 0, 0.2)) / k))
+		_check(inside > 20 and missed.is_empty() and not outside,
+			"%s: por cualquier lugar del hueco por donde se pasa sin chocar, da la velocidad (%d lugares; no daban: %s), al costado y por arriba no" % [
+				id, inside, ", ".join(missed.slice(0, 4))])
+		if look is RingDolphinLook:
+			_check(look.open_half_width >= 4.0, "%s: debajo de todo el salto (%.1f m a cada lado; antes, el centro de 2.6)" % [id, look.open_half_width])
+		ring.queue_free()
+	await process_frame
+
+
+## Adentro del diseño (sin cómo lo mide el juego): en un arco, algo que se choca
+## a la izquierda, a la derecha y arriba de un cuerpo con los pies en `c`
+## (coordenadas propias); en los delfines, debajo de todos los saltos.
+static func _ring_enclosed(look: RingLook, c: Vector3) -> bool:
+	if look is RingDolphinLook:
+		var span := INF
+		for j in (look as RingDolphinLook)._jumps:
+			span = minf(span, minf(absf(j.from.x), absf(j.to.x)))
+		return absf(c.x) * look.look_scale <= span - RingLook.BODY_RADIUS and c.y * look.look_scale + RingLook.BODY_MID <= look.catch_top
+	var left := false
+	var right := false
+	var up := false
+	var d := 0.0
+	while d < 14.0 and not (left and right and up):
+		d += 0.2
+		left = left or look._body_hits(c + Vector3(-d, 0.0, 0.0))
+		right = right or look._body_hits(c + Vector3(d, 0.0, 0.0))
+		up = up or look._body_hits(c + Vector3(0.0, d, 0.0))
+	return left and right and up
+
+
+## Los arcos, jugando: pasar por el borde del hueco de las palmeras (más allá
+## del centro de antes, que no pasaba de 3 m) da nitro y motivación; saltando
+## por adentro, el techo choca más chico que lo que se ve; y cayendo arriba de
+## un arco no se cae: rebota hacia adelante con motivación.
+func _test_arch_play() -> void:
+	print("Los arcos, jugando:")
+	var saved_layout := GameSettings.track_layout
+	GameSettings.track_layout = TrackMap.index_of("tropical")
+	var m: Node = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var course := m.get_node("Course") as Course
+	course.bounds_enabled = false
+	var water := m.get_node("Water") as Water
+	var race := m.get_node("RaceManager") as RaceManager
+	(m.get_node("WaveManager") as WaveManager).enabled = false
+	water.clear_swells()
+	race.skip_countdown()
+	var rider: Rider = race.racers[0]
+	for r in race.racers:
+		if r != rider:
+			r.process_mode = Node.PROCESS_MODE_DISABLED
+			r.position += Vector3(0.0, 0.0, 3000.0)
+	var palm: NitroRing = null
+	var rock: NitroRing = null
+	for r in course.rings:
+		if r.look_id == "arco3" and palm == null:
+			palm = r
+		if r.look_id == "arco1" and rock == null:
+			rock = r
+	_check(palm != null and rock != null, "en el mapa están las palmeras y la roca")
+	if palm == null or rock == null:
+		m.queue_free()
+		await process_frame
+		return
+	await _wait(0.3)
+	# 1. Por el borde de las palmeras: entre los 3 m del centro de antes y la pata.
+	var look := palm.look
+	var edge := 0.0
+	while not look.is_hitting_at(look.to_global(Vector3(edge + 0.05, 0.0, 0.0) / look.look_scale)) and edge < 8.0:
+		edge += 0.05
+	var lane := (3.0 + edge) * 0.5
+	rider.process_mode = Node.PROCESS_MODE_DISABLED
+	rider.nitro = 0.0
+	rider.motivation_timer = 0.0
+	var fwd := -look.global_transform.basis.z.normalized()
+	var z := 6.0
+	while z > -6.0:
+		var p := look.to_global(Vector3(lane, 0.0, z) / look.look_scale)
+		rider.position = Vector3(p.x, water.height_at(p.x, p.z), p.z)
+		await m.get_tree().physics_frame
+		z -= 0.4
+	_check(edge > 3.2 and rider.nitro > 0.0 and rider.motivation_timer > 0.0 and not rider.is_fallen(),
+		"pasando por el borde de las palmeras (a %.1f m del medio; la pata, a %.1f) da nitro y motivación" % [lane, edge])
+	await _wait(2.2)
+	# 2. El techo por dentro: se choca recién medio metro más arriba que lo que se ve.
+	var rl := rock.look
+	var roof_now := _first_roof_hit(rl, RingLook.ROOF_GIVE)
+	var roof_drawn := _first_roof_hit(rl, 0.0)
+	var side_now := _first_side_hit(rl, RingLook.ROOF_GIVE)
+	var side_drawn := _first_side_hit(rl, 0.0)
+	_check(roof_now - roof_drawn >= 0.4 and absf(side_now - side_drawn) < 0.06,
+		"saltando por adentro, el techo choca %.2f m más arriba que lo que se ve; las patas, igual (%.2f m)" % [
+			roof_now - roof_drawn, side_now - side_drawn])
+	# 3. Cayendo arriba de la roca: rebota hacia adelante y arriba, con motivación.
+	var top := 0.0
+	while rl.is_hitting_at(rl.global_position + Vector3.UP * top) or top < rl.catch_top:
+		top += 0.1
+	var bounces := []
+	rider.arch_bounced.connect(func() -> void: bounces.append(true))
+	rider.process_mode = Node.PROCESS_MODE_INHERIT
+	rider.motivation_timer = 0.0
+	var rfwd := -rl.global_transform.basis.z.normalized()
+	var start := rl.global_position + Vector3.UP * (top + 0.8) - rfwd * 0.3
+	rider.position = start
+	rider.heading = atan2(-rfwd.x, -rfwd.z)
+	rider.speed = 6.0
+	rider.vertical_speed = -7.0
+	rider.grounded = false
+	rider.state_machine.transition_to(&"airborne")
+	var fell := false
+	var went_up := false
+	var motivated := false
+	for i in int(2.5 * 60):
+		await m.get_tree().physics_frame
+		fell = fell or rider.is_fallen()
+		went_up = went_up or (not bounces.is_empty() and rider.vertical_speed > 0.0)
+		motivated = motivated or (not bounces.is_empty() and rider.motivation_timer > 0.0)
+	var flat_rfwd := Vector2(rfwd.x, rfwd.z).normalized()
+	var past := Vector2(rider.position.x - rock.position.x, rider.position.z - rock.position.z).dot(flat_rfwd)
+	var bounced := not bounces.is_empty()
+	_check(bounced and went_up and not fell and motivated and past > rock.solid_half_depth(),
+		"cayendo arriba del arco (%s) no se cae: rebota hacia adelante y arriba, con motivación (quedó %.1f m pasándolo; rebotó %s, subió %s, se cayó %s)" % [
+			rock.look_id, past, bounced, went_up, fell])
+	m.queue_free()
+	await process_frame
+	GameSettings.track_layout = saved_layout
+
+
+## Una ola de carrera que llega a un arco se parte: la parte que choca se
+## deshace (con espuma que salpica contra el arco, una vez) y del otro lado
+## quedan dos olas, una a cada costado, que siguen sin volver a juntarse. Una
+## ola que nace con el arco ya atrás no se parte.
+func _test_waves_split() -> void:
+	print("Las olas que llegan a un arco se parten en dos:")
+	var saved_layout := GameSettings.track_layout
+	GameSettings.track_layout = TrackMap.index_of("tropical")
+	var m: Node = load("res://main.tscn").instantiate()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var course := m.get_node("Course") as Course
+	var water := m.get_node("Water") as Water
+	(m.get_node("WaveManager") as WaveManager).enabled = false
+	water.clear_swells()
+	var arch: NitroRing = null
+	for r in course.rings:
+		if r.look is RingArchLook and r.look_id == "arco1":
+			arch = r
+	var index := course._breaker_rings.find(arch)
+	_check(arch != null and index >= 0 and water.breakers.size() == course._breaker_rings.size(),
+		"los arcos parten las olas (%d arcos)" % water.breakers.size())
+	if index < 0:
+		m.queue_free()
+		await process_frame
+		return
+	var splashes := []
+	water.swell_broke.connect(func(i: int, _s: Swell) -> void: splashes.append(i))
+	var at := Vector2(arch.position.x, arch.position.z)
+	var f := -arch.look.global_transform.basis.z
+	var dir := Vector2(f.x, f.z).normalized()
+	var wave := _split_swell(at - dir * 30.0, dir)
+	water.add_swell(wave)
+	# Del otro lado: nace con el arco atrás.
+	var after := _split_swell(at + dir * 25.0, dir)
+	water.add_swell(after)
+	# Hasta que la cresta pasó el arco 10 m.
+	await _wait(40.0 / wave.speed)
+	var half := arch.solid_half_width()
+	var w0 := wave.local_coords(at).y
+	var crest := func(w: float) -> float:
+		return wave.amplitude * wave._cross(w)
+	var mid: float = crest.call(w0)
+	var left: float = crest.call(w0 - half - Swell.GAP_EDGE)
+	var right: float = crest.call(w0 + half + Swell.GAP_EDGE)
+	var past := wave.local_coords(at).x
+	_check(wave.has_hit(index) and past < -8.0 and mid < 0.05 and left > 2.5 and right > 2.5,
+		"pasando el arco, en el medio no queda ola (%.2f m) y quedan dos, una a cada costado (%.1f y %.1f m)" % [mid, left, right])
+	var h_mid := water.swell_height_at(at.x + dir.x * -past, at.y + dir.y * -past)
+	_check(h_mid < 0.05, "y eso es lo que se siente en el agua (%.2f m detrás del arco)" % h_mid)
+	_check(splashes.count(index) == 1, "la ola salpica contra el arco, una vez (%d)" % splashes.count(index))
+	_check(not after.has_hit(index) and after.gaps.y == Swell.NO_GAP, "una ola que nace con el arco atrás no se parte")
+	await _wait(3.0)
+	_check(wave.amplitude * wave._cross(w0) < 0.05 and wave.gaps.y >= half - Water.BREAK_INSIDE - 0.01,
+		"las dos olas siguen separadas (no se vuelven a juntar)")
+	# El salto: con la misma subida, en la parte entera de la ola sale igual
+	# que siempre; donde le queda un cuarto de su altura, a la mitad de
+	# velocidad (un cuarto de alto).
+	var race := m.get_node("RaceManager") as RaceManager
+	race.skip_countdown()
+	var rider: Rider = race.racers[0]
+	rider.process_mode = Node.PROCESS_MODE_DISABLED
+	var perp := Vector2(-wave.direction.y, wave.direction.x)
+	var gap_now := wave.gaps.y
+	var t := 0.3263
+	var launches := []
+	for w in [w0 + gap_now + Swell.GAP_EDGE + 2.0, w0 + gap_now + Swell.GAP_EDGE * t]:
+		var p: Vector2 = wave.center + perp * w
+		rider.turbo_active = false
+		rider.position = Vector3(p.x, water.height_at(p.x, p.y), p.y)
+		rider.vertical_speed = 10.0
+		rider.grounded = true
+		var launched := rider.stick_to_water(1.0 / 60.0)
+		launches.append([launched, rider.vertical_speed, water.swell_fullness_at(p.x, p.y)])
+	var base := (10.0 - rider.stats.gravity / 60.0) * rider.stats.wave_launch_boost * rider.jump_mult()
+	_check(launches[0][0] and absf(launches[0][1] - base) < 0.01 and absf(launches[0][2] - 1.0) < 0.001,
+		"en la parte entera de la ola el salto es el de siempre (%.2f m/s; entera: %.2f)" % [launches[0][1], launches[0][2]])
+	_check(launches[1][0] and absf(launches[1][2] - 0.25) < 0.03 and absf(launches[1][1] - base * 0.5) < 0.3,
+		"donde a la ola le queda un cuarto (%.2f), sale a la mitad de velocidad: un cuarto de alto (%.2f de %.2f m/s)" % [
+			launches[1][2], launches[1][1], base])
+	# Cerca de un arco (donde la ola se apaga) y mientras se va, también.
+	var zone: Vector4 = course.calm_zones()[0]
+	var near := Vector2(zone.x, zone.y) + Vector2(zone.z + (zone.w - zone.z) * 0.4, 0.0)
+	var calm := _split_swell(near, Vector2(0.0, 1.0))
+	calm.splits = false
+	calm.update(1.0)
+	water.add_swell(calm)
+	var fade := water.land_fade(near)
+	var calm_full := water.swell_fullness_at(near.x, near.y)
+	calm.leave_within(1.0)
+	calm.update(0.5)
+	var leaving_full := water.swell_fullness_at(near.x, near.y)
+	_check(fade < 0.8 and absf(calm_full - fade) < 0.02 and leaving_full < calm_full * 0.8,
+		"cerca de un arco la ola cuenta como achicada (%.2f, como se apaga: %.2f), y yéndose, más (%.2f)" % [calm_full, fade, leaving_full])
+	m.queue_free()
+	await process_frame
+	GameSettings.track_layout = saved_layout
+
+
+## Una ola de carrera (que se parte con los arcos) en `center`, hacia `dir`.
+static func _split_swell(center: Vector2, dir: Vector2) -> Swell:
+	var s := Swell.new()
+	s.splits = true
+	s.shrinks = true
+	s.center = center
+	s.direction = dir
+	s.speed = 5.0
+	s.max_amplitude = 3.0
+	s.width = 5.5
+	s.half_length = 30.0
+	s.lifetime = 100.0
+	s.grow_time = 0.01
+	return s
+
+
+## Altura de los pies (m sobre el agua) a la que el cuerpo, en el medio del
+## arco, choca el techo (con `give` m de perdón desde abajo).
+static func _first_roof_hit(look: RingLook, give: float) -> float:
+	var y := 0.0
+	while y < 20.0 and not look._body_hits(Vector3(0.0, y, 0.0) / look.look_scale, give):
+		y += 0.02
+	return y
+
+
+## Hasta dónde (m del medio) se puede ir hacia un costado a la altura del agua
+## sin chocar la pata (con `give` m de perdón desde abajo).
+static func _first_side_hit(look: RingLook, give: float) -> float:
+	var x := 0.0
+	while x < 15.0 and not look._body_hits(Vector3(x, 0.3, 0.0) / look.look_scale, give):
+		x += 0.02
+	return x
+
+
 func _test_ring_designs_fit() -> void:
 	print("Diseños de los círculos en todos los mapas:")
 	var saved := GameSettings.time_of_day

@@ -46,6 +46,10 @@ func _run() -> void:
 		s.grow_time = 1.0
 		# Crecida, y con la rompiente que pide la prueba.
 		s.update(1.0 + float(sp[5]) * Swell.BREAK_TIME)
+		# La primera, partida por dos arcos (uno abriéndose; ver Swell.gaps).
+		if water.swells.is_empty():
+			s.hit_breaker(0, 4.0, 3.0, 0.2)
+			s.hit_breaker(1, -11.0, 2.0, 0.9)
 		water.add_swell(s)
 	var ring := RingWave.new()
 	ring.center = Vector2(10, 60)

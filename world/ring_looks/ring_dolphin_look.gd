@@ -100,6 +100,12 @@ func build() -> void:
 				var j := _jump(Vector3(s * 1.05 * side, 0, 1.0 * side), Vector3(-s * 1.05 * side, 0, 1.0 * side),
 					6.0, 1.7, 0.6, 1.15 * k)
 				j.spins = side
+	# Pasar por adentro: todo lo que queda debajo de los saltos (de donde salen a
+	# donde entran, el más corto), con el cuerpo entero adentro.
+	var span := INF
+	for j in _jumps:
+		span = minf(span, minf(absf(j.from.x), absf(j.to.x)))
+	open_half_width = (span - BODY_RADIUS) * look_scale
 
 
 var _jumps: Array[Jump] = []

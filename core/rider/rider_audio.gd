@@ -21,6 +21,7 @@ func setup(p_rider: Rider) -> void:
 	rider.jumped.connect(func() -> void: _play("hop", -4.0, randf_range(0.95, 1.1)))
 	rider.landed.connect(_on_landed)
 	rider.ring_collected.connect(func() -> void: _play("ring", -2.0))
+	rider.arch_bounced.connect(func() -> void: _play("pop", -2.0, 1.25))
 	rider.turbo_fired.connect(func() -> void: _play("turbo", -1.0))
 	rider.wave_punched.connect(func() -> void: _play("wave_punch"))
 	rider.trick_landed.connect(func(spins: int) -> void:
