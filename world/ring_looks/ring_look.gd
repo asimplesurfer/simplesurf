@@ -110,11 +110,9 @@ const ROOF_GIVE := 0.5
 ## Cayendo sobre el arco: hasta cuánto (m) se lo puede subir para dejarlo
 ## arriba de lo que choca (ver `top_above`).
 const LAND_LIFT := 1.2
-## Paso (m, sin la escala) con el que se recorre el hueco desde el medio (ver
-## `opening_has`).
+## Paso (m) con el que se busca qué hay a los costados y arriba (ver
+## `_solid_toward`).
 const OPEN_STEP := 0.1
-## Cuánto adelante y atrás del medio (m, sin la escala) se mira si está libre.
-const OPEN_Z := 0.3
 ## El centro se achica esto (m) para no agarrar la velocidad rozando una pata,
 ## y no pasa de MAX_CATCH (m; en un arco muy ancho, igual hay que apuntar).
 const CATCH_MARGIN := 0.1
@@ -458,10 +456,11 @@ func _body_hits(feet: Vector3, roof_give: float = ROOF_GIVE) -> bool:
 
 ## true si un cuerpo con los pies en `c` (coordenadas propias, al cruzar el
 ## plano del medio: z = 0) está pasando por adentro. En los que se chocan:
-## debajo del techo y entre las patas, en cualquier lugar por donde se pasa sin
-## chocar (se llega desde el medio, a esa altura, sin chocar nada): lo mide lo
-## mismo que se choca, así sirve para cualquier diseño. En los demás: hasta
-## `open_half_width` a cada costado y con el medio del cuerpo hasta `catch_top`.
+## adentro del arco, con algo que se choca a la izquierda, a la derecha y
+## arriba (las patas y el techo, tengan la forma que tengan). Por dónde se puede
+## pasar sin chocar lo decide el choque (con la misma forma): acá solo se mira
+## que sea adentro. En los demás: hasta `open_half_width` a cada costado y con
+## el medio del cuerpo hasta `catch_top`.
 func opening_has(c: Vector3) -> bool:
 	var feet := c.y * look_scale
 	if feet < -1.5:
@@ -469,16 +468,25 @@ func opening_has(c: Vector3) -> bool:
 	if _solids.is_empty():
 		var half := open_half_width if open_half_width > 0.0 else catch_radius
 		return half > 0.0 and absf(c.x) * look_scale <= half and (catch_top <= 0.0 or feet + BODY_MID <= catch_top)
-	if catch_top <= 0.0 or feet >= catch_top:
-		return false
-	var steps := ceili(absf(c.x) / OPEN_STEP)
-	for i in steps + 1:
-		var x := c.x * float(i) / maxf(steps, 1)
-		# (Si justo en el medio toca una piedra corrida, pero un poco adelante
-		# o atrás está libre, se pasa: cuenta.)
-		if _body_hits(Vector3(x, c.y, 0.0)) and _body_hits(Vector3(x, c.y, OPEN_Z)) and _body_hits(Vector3(x, c.y, -OPEN_Z)):
+	for dir in [Vector3.LEFT, Vector3.RIGHT, Vector3.UP]:
+		if not _solid_toward(c, dir):
 			return false
 	return true
+
+
+## true si, desde un cuerpo con los pies en `c` (coordenadas propias), hacia
+## `dir` hay algo que se choca (a lo sumo a OPEN_SCAN m).
+func _solid_toward(c: Vector3, dir: Vector3) -> bool:
+	var d := OPEN_STEP
+	while d <= OPEN_SCAN:
+		if _body_hits(c + dir * d / look_scale):
+			return true
+		d += OPEN_STEP * 2.0
+	return false
+
+
+## Hasta dónde se busca a los costados y arriba (m; ver _solid_toward).
+const OPEN_SCAN := 16.0
 
 
 ## Cayendo sobre el arco: la altura (m, en el mundo) a la que hay que subir un

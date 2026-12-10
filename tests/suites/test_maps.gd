@@ -818,7 +818,7 @@ func _test_ring_looks() -> void:
 ## Pasar por adentro, en todos los diseños: cruzar por cualquier lugar del hueco
 ## por donde se pasa sin chocar da la velocidad. Se mide aparte de cómo lo hace
 ## el juego: en los arcos, el lugar tiene algo que se choca a la izquierda, a la
-## derecha y arriba (está adentro) y cruzarlo no choca nada; en los delfines,
+## derecha y arriba (está adentro) y cruzarlo no choca nada; en los animales que saltan (delfines y pingüinos),
 ## todo lo que queda debajo del salto. Al costado del diseño o por arriba, no.
 func _test_ring_openings() -> void:
 	print("Pasar por adentro de los arcos y los delfines:")
@@ -856,7 +856,7 @@ func _test_ring_openings() -> void:
 		_check(inside > 20 and missed.is_empty() and not outside,
 			"%s: por cualquier lugar del hueco por donde se pasa sin chocar, da la velocidad (%d lugares; no daban: %s), al costado y por arriba no" % [
 				id, inside, ", ".join(missed.slice(0, 4))])
-		if look is RingDolphinLook:
+		if look is RingJumpLook:
 			_check(look.open_half_width >= 4.0, "%s: debajo de todo el salto (%.1f m a cada lado; antes, el centro de 2.6)" % [id, look.open_half_width])
 		ring.queue_free()
 	await process_frame
@@ -864,11 +864,11 @@ func _test_ring_openings() -> void:
 
 ## Adentro del diseño (sin cómo lo mide el juego): en un arco, algo que se choca
 ## a la izquierda, a la derecha y arriba de un cuerpo con los pies en `c`
-## (coordenadas propias); en los delfines, debajo de todos los saltos.
+## (coordenadas propias); en los animales que saltan, debajo de todos los saltos.
 static func _ring_enclosed(look: RingLook, c: Vector3) -> bool:
-	if look is RingDolphinLook:
+	if look is RingJumpLook:
 		var span := INF
-		for j in (look as RingDolphinLook)._jumps:
+		for j in (look as RingJumpLook)._jumps:
 			span = minf(span, minf(absf(j.from.x), absf(j.to.x)))
 		return absf(c.x) * look.look_scale <= span - RingLook.BODY_RADIUS and c.y * look.look_scale + RingLook.BODY_MID <= look.catch_top
 	var left := false

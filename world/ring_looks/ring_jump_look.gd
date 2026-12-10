@@ -112,6 +112,12 @@ func add_jump(mesh: Mesh, size: float, tail: float, from: Vector3, to: Vector3, 
 	j.drops.gravity = Vector3(0.0, -7.0, 0.0)
 	j.drops.emitting = false
 	_jumps.append(j)
+	# Pasar por adentro: todo lo que queda debajo de los saltos (de donde salen
+	# a donde entran, el más corto), con el cuerpo entero adentro.
+	var span := INF
+	for each in _jumps:
+		span = minf(span, minf(absf(each.from.x), absf(each.to.x)))
+	open_half_width = (span - BODY_RADIUS) * look_scale
 	return j
 
 
