@@ -56,7 +56,8 @@ var smoothing: int = 60
 var ring_radius: float = 82.0
 ## Mitad del ancho de la pista (m).
 var half_width: float = 20.0
-## Qué agua tiene: "mar" (la de siempre) o "rio" (más oscura; ver WaterPalette).
+## Qué agua tiene: "mar" (la de siempre), "rio" (más oscura) o "hielo" (polar;
+## ver WaterPalette). Con "hielo" todo el mapa es de ambiente polar (is_ice).
 var water: String = "mar"
 var ring_count: int = 10
 var rock_count: int = 12
@@ -133,6 +134,12 @@ func is_ring() -> bool:
 	return path.is_empty()
 
 
+## true si es un mapa de hielo (su agua es la polar): las rocas son bloques de
+## hielo, los aros son de hielo, el público va abrigado... (ver Course.is_ice).
+func is_ice() -> bool:
+	return water == WaterPalette.ICE
+
+
 static func load_file(file_path: String, errors: PackedStringArray = PackedStringArray()) -> TrackMap:
 	var text := FileAccess.get_file_as_string(file_path)
 	if text.is_empty():
@@ -167,7 +174,7 @@ static func from_dict(d: Dictionary, errors: PackedStringArray = PackedStringArr
 	m.smoothing = int(d.get("smoothing", 60))
 	m.water = str(d.get("water", WaterPalette.SEA))
 	if not WaterPalette.WATERS.has(m.water):
-		errors.append("agua desconocida: \"%s\" (puede ser \"mar\" o \"rio\")" % m.water)
+		errors.append("agua desconocida: \"%s\" (puede ser \"mar\", \"rio\" o \"hielo\")" % m.water)
 		m.water = WaterPalette.SEA
 	m.ring_count = int(d.get("ring_count", 10))
 	m.rock_count = int(d.get("rock_count", 12))

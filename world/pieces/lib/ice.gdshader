@@ -1,0 +1,44 @@
+// Hielo y nieve de los mapas polares (glaciares, témpanos, bloques, arcos,
+// rampas; ver IceLook). El color sale de cada vértice; su alfa dice qué es:
+// 1 = hielo (brilla y deja pasar un poco la luz), 0 = nieve (mate).
+// Caras planas (las mallas ya vienen facetadas) con luz de dibujo en tres
+// tonos. Sin contorno (regla de los mapas) y sin transparencia (pesa poco).
+shader_type spatial;
+
+// La luz que el hielo deja pasar: tiñe las caras que quedan en sombra.
+uniform vec3 inner_color : source_color = vec3(0.2, 0.62, 0.82);
+uniform float inner_light = 0.34;
+// Borde claro al mirar el hielo de refilón.
+uniform float rim = 0.16;
+// Cuánto del sol directo toma: el hielo y la nieve son muy claros, y con toda
+// la luz quedarían blancos lisos (sin caras).
+uniform float sun = 0.62;
+// Destello del sol en las caras de hielo que lo reflejan justo a la cámara.
+uniform float shine = 0.3;
+
+varying float icy;
+
+void fragment() {
+	icy = COLOR.a;
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	ALBEDO = mix(COLOR.rgb, vec3(1.0), f * rim * icy);
+	ROUGHNESS = mix(0.95, 0.35, icy);
+	SPECULAR = mix(0.05, 0.5, icy);
+}
+
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	// Hielo: tres tonos (sombra, media luz y luz plena), como cristal.
+	float hard = smoothstep(0.0, 0.06, ndl) * 0.6 + smoothstep(0.52, 0.6, ndl) * 0.3;
+	// Nieve: luz suave y exagerada, así cada loma se ve aunque sea casi chata.
+	float soft = clamp((ndl - 0.35) * 1.7, 0.0, 1.0) * 0.82;
+	float lit = mix(soft, hard, icy);
+	// La luz que atraviesa el hielo llega también a las caras en sombra (por
+	// eso no lleva la sombra: ATTENUATION).
+	vec3 through = inner_color * inner_light * icy * (1.0 - lit);
+	DIFFUSE_LIGHT += (vec3(lit) * sun * ATTENUATION + through) * LIGHT_COLOR / PI;
+	// Destello del sol en el hielo (no en la nieve).
+	vec3 h = normalize(VIEW + LIGHT);
+	float spec = smoothstep(0.965, 0.985, dot(NORMAL, h)) * icy * shine;
+	SPECULAR_LIGHT += spec * ATTENUATION * LIGHT_COLOR / PI;
+}

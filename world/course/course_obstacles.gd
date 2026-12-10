@@ -195,6 +195,7 @@ static func _add_rock(course: Course, rng: RandomNumberGenerator, pos: Vector3, 
 	rock.radius = rng.randf_range(1.4, 2.8)
 	rock.height = rock.radius * rng.randf_range(1.0, 1.6)
 	rock.rock_seed = rock_seed
+	rock.ice = course.is_ice()
 	rock.position = pos + Vector3(0.0, -0.6, 0.0)
 	rock.rotation.y = rng.randf_range(0.0, TAU)
 	course.add_child(rock)

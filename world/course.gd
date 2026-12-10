@@ -147,6 +147,13 @@ func uses_path() -> bool:
 	return map != null and not map.is_ring()
 
 
+## true en los mapas de hielo (TrackMap.water = "hielo"): lo que el juego pone
+## solo sale en su versión polar (rocas de hielo, aros de hielo, público
+## abrigado, horizonte con témpanos, aurora de noche, nevada en la tormenta).
+func is_ice() -> bool:
+	return map != null and map.is_ice()
+
+
 ## Anota algo en el registro de las piezas (ver `_registry`).
 func register(kind: String, item: Object) -> void:
 	if not _registry.has(kind):

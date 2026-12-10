@@ -843,6 +843,8 @@ function draw() {
   };
   // Agua de río: más oscura y verdosa (como en el juego).
   if (map.water === "rio") { C.out = "#0d3330"; C.sea = "#18524a"; C.lane = "#2f7a68"; }
+  // Agua de hielo: azul fría y honda (como en el juego).
+  if (map.water === "hielo") { C.out = "#0e2744"; C.sea = "#1b426a"; C.lane = "#3d7fa6"; }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = C.out;
   ctx.fillRect(0, 0, W, H);
@@ -3560,7 +3562,8 @@ function refreshPanel() {
     g = group(box, "Datos", `${cap(map.name)} · ${map.laps} ${map.laps === 1 ? "vuelta" : "vueltas"}`);
     mf("name"); mf("order"); mf("laps"); mf("max_bots");
     g.append(note("Cuántos bots se pueden elegir en el menú con este mapa. Con 3 o menos anda bien en cualquier mapa; más bots (hasta 7) solo en mapas livianos, sin mucha selva ni islas."));
-    g.append(field("Agua", "choice", map.water || "mar", (v) => (map.water = v), { id: "water", choices: [["mar", "Mar"], ["rio", "Río"]] }));
+    g.append(field("Agua", "choice", map.water || "mar", (v) => (map.water = v), { id: "water", choices: [["mar", "Mar"], ["rio", "Río"], ["hielo", "Hielo"]] }));
+    if (map.water === "hielo") g.append(note("Mapa de hielo: las rocas son bloques de hielo, los aros son de hielo, el público va abrigado, de noche hay aurora y la tormenta es nevada."));
 
     g = group(box, "Pista", `${map.half_width * 2} m de ancho`);
     mf("half_width");

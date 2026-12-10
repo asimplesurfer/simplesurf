@@ -40,6 +40,12 @@ const SUITES := [
 	"res://tests/suites/test_edge_aim.gd",
 	"res://tests/suites/test_eights.gd",
 	"res://tests/suites/test_map_editor.gd",
+	"res://tests/suites/test_ice.gd",
+	"res://tests/suites/test_ice_rings.gd",
+	"res://tests/suites/test_polar_sky.gd",
+	"res://tests/suites/test_ramp.gd",
+	"res://tests/suites/test_polar_crowd.gd",
+	"res://tests/suites/test_ice_cave.gd",
 ]
 
 ## Los grupos más lentos, repartidos para que las tres partes tarden parecido
