@@ -210,4 +210,8 @@ static func _too_close(course: Course, pos: Vector3, min_distance: float) -> boo
 	for rock in course.rocks:
 		if Vector2(rock.position.x - pos.x, rock.position.z - pos.z).length() < min_distance:
 			return true
+	# Ni encima de una rampa, ni en su entrada, ni donde se cae al salir volando.
+	for ramp in course.registered("ramp"):
+		if (ramp as RampPiece).keeps_clear(pos, min_distance):
+			return true
 	return false

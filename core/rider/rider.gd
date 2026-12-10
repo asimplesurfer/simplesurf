@@ -149,6 +149,12 @@ var intro_view: float = 0.0
 ## Lo que hay debajo cuando va montado en algo que no es agua (el lomo de la
 ## ballena): null si no.
 var mount: Node3D = null
+## Algo sólido que flota y se surfea por arriba (una rampa: ver RampPiece),
+## mientras lo tiene debajo: su superficie es el piso cuando queda más alta
+## que el agua (ver water_height). Lo pone y lo saca la pieza; null si no hay.
+## Tiene deck_height(p: Vector3) -> float (-INF donde no está) y
+## deck_normal(p: Vector3, fallback: Vector3) -> Vector3.
+var deck: Object = null
 ## El truco exótico que está haciendo (ExoticTrick.Kind.NONE si ninguno) y
 ## cuánto lleva (0..1: para la música; ver ExoticTrick).
 var exotic: ExoticTrick.Kind = ExoticTrick.Kind.NONE
@@ -857,7 +863,11 @@ func water_height() -> float:
 		return 0.0
 	# (Con una ola cerrada en tubo, la superficie de abajo del surfista: el
 	# piso si está adentro, el techo si va por arriba.)
-	return water.height_below(position.x, position.z, position.y)
+	var h := water.height_below(position.x, position.z, position.y)
+	# Sobre algo que flota (una rampa), su superficie si es más alta.
+	if deck != null:
+		h = maxf(h, deck.deck_height(position))
+	return h
 
 
 ## Pega al Rider a la superficie. Devuelve true si la ola lo lanzó al aire:
@@ -912,6 +922,8 @@ func stick_to_water(delta: float, allow_launch: bool = true) -> bool:
 	grounded = true
 	if water:
 		water_normal = water.normal_at(position.x, position.z)
+	if deck != null:
+		water_normal = deck.deck_normal(position, water_normal)
 	return false
 
 
