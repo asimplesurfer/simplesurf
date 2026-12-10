@@ -10,7 +10,8 @@ extends Node3D
 ##   materiales cada cuadro, así la tormenta los cambia en un solo lugar.
 ## - Un anillo de islas y montañas lejanas, en silueta (pocos triángulos, sin
 ##   luz), que acompaña a cada cámara: siempre quedan "lejos", apoyadas sobre
-##   el agua y metidas en la bruma.
+##   el agua y metidas en la bruma. En los mapas de hielo son montañas
+##   nevadas, témpanos y barrera de hielo (ver PolarSky y HorizonRing).
 ## - La niebla de siempre (la que da el tono pastel) tiene el mismo color y,
 ##   a la distancia a la que la cámara deja de dibujar, ya tapa casi todo: las
 ##   islas lejanas de los mapas no aparecen cortadas.
@@ -34,6 +35,9 @@ var _ring_mat: ShaderMaterial
 var _rings: Dictionary = {}
 var _cams: Array[Camera3D] = []
 var _search_clock: float = 0.0
+## true si el cielo dice que es un mapa de hielo (ver PolarSky): el anillo es
+## el de montañas nevadas y témpanos.
+var polar: bool = false
 
 
 func _ready() -> void:
@@ -76,7 +80,7 @@ func _find_cameras() -> void:
 		if not _rings.has(cam):
 			var mi := MeshInstance3D.new()
 			mi.name = "HorizonRing"
-			mi.mesh = HorizonRing.build()
+			mi.mesh = HorizonRing.build(polar)
 			mi.material_override = _ring_mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			# Que no lo corte la cámara por estar "fuera" de la caja de la malla.
@@ -101,6 +105,16 @@ func _sync_colors() -> void:
 		_sky_mat = _env.sky.sky_material
 	if _sky_mat == null:
 		return
+	# Mapa de hielo: el otro anillo (el cielo lo dice; la hora y la tormenta
+	# copian ese valor a sus cielos).
+	var polar_v: Variant = _sky_mat.get_shader_parameter("polar")
+	var is_polar: bool = polar_v is float and polar_v > 0.5
+	if is_polar != polar:
+		polar = is_polar
+		for ring: MeshInstance3D in _rings.values():
+			if is_instance_valid(ring):
+				ring.mesh = HorizonRing.build(polar)
+	_ring_mat.set_shader_parameter("snow_color", _param(_sky_mat, "island_snow_color"))
 	var horizon := _param(_sky_mat, "horizon_color")
 	var glow := _param(_sky_mat, "glow_color")
 	var island := _param(_sky_mat, "island_color")
