@@ -104,9 +104,10 @@ func _ready() -> void:
 			for side in 20:
 				circle.append(Vector2(zone.x, zone.y) + Vector2.from_angle(TAU * side / 20.0) * zone.z)
 			_water.add_calm(circle, zone.w - zone.z, false)
-		# Las zonas sin olas que dibujó el mapa (ver CalmZonePiece).
+		# Las zonas sin olas que dibujó el mapa (ver CalmZonePiece), y las de
+		# olas más chicas de lo que flota (`keep`: ver RampPiece).
 		for zone in registered("calm"):
-			_water.add_calm(zone.outline(), zone.fade, false)
+			_water.add_calm(zone.outline(), zone.fade, false, zone.keep if "keep" in zone else 0.0)
 		# La tierra apaga las olas grandes cerca de la orilla.
 		_water.set_land(land_outlines())
 		if uses_path():

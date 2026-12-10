@@ -716,7 +716,7 @@ var _land_texel: float = LAND_TEXEL
 ## La tierra que se pasó a set_land (para rehacer la máscara si hace falta).
 var _land_polys: Array[PackedVector2Array] = []
 ## Construcciones en el agua (la tribuna, los arcos de los aros de nitro):
-## cada una [figura, franja en m]. Ver add_calm.
+## cada una [figura, franja en m, cuánto queda de las olas adentro]. Ver add_calm.
 var _calm: Array = []
 
 
@@ -835,7 +835,7 @@ func set_land(polys: Array[PackedVector2Array]) -> void:
 	_land_lo = lo
 	_land_texel = texel
 	for c in _calm:
-		_stamp_calm(c[0], c[1])
+		_stamp_calm(c[0], c[1], c[2])
 	_upload_land()
 
 
@@ -856,10 +856,13 @@ func _upload_land() -> void:
 ## ven lo mismo).
 ## Con `apply` false solo se anota: entra en la próxima set_land (así varias
 ## se arman de una vez, sin rehacer la máscara por cada una).
-func add_calm(poly: PackedVector2Array, band: float, apply: bool = true) -> void:
+## `keep`: cuánto queda de las olas adentro de la figura (0 = nada, como la
+## tribuna; 0,5 = la mitad: algo que flota y sube con las olas, como una
+## rampa, las recibe más chicas en vez de apagadas).
+func add_calm(poly: PackedVector2Array, band: float, apply: bool = true, keep: float = 0.0) -> void:
 	if poly.size() < 3:
 		return
-	_calm.append([poly, band])
+	_calm.append([poly, band, keep])
 	if not apply:
 		return
 	var lo := Vector2(INF, INF)
@@ -873,7 +876,7 @@ func add_calm(poly: PackedVector2Array, band: float, apply: bool = true) -> void
 		# construcciones adentro).
 		set_land(_land_polys)
 		return
-	_stamp_calm(poly, band)
+	_stamp_calm(poly, band, keep)
 	_upload_land()
 
 
@@ -882,7 +885,7 @@ func calm_count() -> int:
 	return _calm.size()
 
 
-func _stamp_calm(poly: PackedVector2Array, band: float) -> void:
+func _stamp_calm(poly: PackedVector2Array, band: float, keep: float = 0.0) -> void:
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
 	for q in poly:
@@ -899,7 +902,7 @@ func _stamp_calm(poly: PackedVector2Array, band: float) -> void:
 			var p := _land_lo + (Vector2(i, j) + Vector2(0.5, 0.5)) * _land_texel
 			var d := 0.0 if Geometry2D.is_point_in_polygon(p, poly) else BezierShape.distance_to_edge(poly, p)
 			var k := j * _land_w + i
-			_land[k] = mini(_land[k], roundi(smoothstep(band * 0.2, band, d) * 255.0))
+			_land[k] = mini(_land[k], roundi(lerpf(keep, 1.0, smoothstep(band * 0.2, band, d)) * 255.0))
 
 
 ## El "ancho" del agua en cada celda (m, hasta ROOM_OPEN): qué tan lejos de la
