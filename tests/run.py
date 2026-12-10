@@ -64,6 +64,8 @@ RULES = {
     "tests/maps/": "maps",
     "assets/models/jungle/": "maps",
     "assets/models/ice/": ICE,
+    "assets/models/polar/": ICE,
+    "assets/models/cave/": "ice_cave maps",
     # Efectos, cámara y controles.
     "effects/": "race feel finish rider_states sandbox tricks trick_events",
     "core/camera/": "race feel finish rider_states sandbox tricks trick_events",
@@ -71,6 +73,11 @@ RULES = {
     # El editor de mapas dentro del juego.
     "core/editor/": "map_editor menu pause",
     "core/input/": "input menu race fallen pause",
+    # El online (el servidor de server/ tiene sus propios tests, en Node).
+    "core/net/": "online menu race pause",
+    "ui/menus/online_menu.gd": "online menu",
+    "tests/net/": "online",
+    "server/": "",
     "core/controllers/": "input menu race fallen pause bots sumo",
     # El tubo está apagado (TUBO.md): su grupo no está en la corrida.
     "world/tube/": "",
@@ -83,7 +90,7 @@ RULES = {
     ".github/": "",
     "core/build_info.gd": "",
 }
-NO_TESTS_EXT = (".md", ".txt", ".mjs", ".py", ".uid", ".import", ".html", ".yml", ".sh")
+NO_TESTS_EXT = (".md", ".txt", ".mjs", ".js", ".json", ".toml", ".py", ".uid", ".import", ".html", ".yml", ".sh")
 
 
 def suites_all():

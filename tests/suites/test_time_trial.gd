@@ -73,6 +73,7 @@ func run() -> void:
 	await process_frame
 
 	await _test_sea_and_ghost()
+	await _test_sea_leaves_slowly()
 	_test_sea()
 	_test_identity()
 	_test_shape()
@@ -138,6 +139,52 @@ func _run_trial(seconds: float, check_ghost: bool = false) -> Array:
 	await process_frame
 	await process_frame
 	return [time, waves, ghost_ok, hair, hud_ok]
+
+
+## Las olas del mar que dejan de estar entre las más cercanas no se borran de
+## golpe (de atrás también se ven: "Mirar atrás", la vuelta en Ida y vuelta):
+## se van achicando. El corredor va saltando por la pista y cada tanto se da
+## vuelta (cambia cuáles son las más cercanas), y ninguna ola que se veía
+## desaparece de un paso al otro.
+func _test_sea_leaves_slowly() -> void:
+	var m: Node = load("res://main.tscn").instantiate()
+	for child in m.get_children():
+		if child is GameSession:
+			(child as GameSession).config = RaceConfig.time_trial()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var race := m.get_node("RaceManager") as RaceManager
+	race.skip_countdown()
+	var wm := m.get_node("WaveManager") as WaveManager
+	var water := m.get_node("Water") as Water
+	var track := (m.get_node("Course") as Course).track
+	var rider := race.racers[0]
+	var at := RaceManager.START_ANGLE
+	var shown := {}
+	var left := {}
+	var popped := 0
+	for i in int(14.0 * 60.0):
+		if i % 30 == 0:
+			at += 45.0 / track.length() * TAU
+			var p := track.position_at(at)
+			rider.position = Vector3(p.x, water.height_at(p.x, p.z), p.z)
+			rider.heading = track.heading_at(at) + (PI if (i / 120) % 2 == 1 else 0.0)
+			rider.rotation.y = rider.heading
+			rider.vertical_speed = 0.0
+		await process_frame
+		for sw in shown:
+			if not water.swells.has(sw) and float(shown[sw]) > 0.15:
+				popped += 1
+		shown.clear()
+		for sw in water.swells:
+			shown[sw] = sw.amplitude
+		for sw in wm._sea_leaving.values():
+			left[sw] = true
+	_check(left.size() >= 3 and popped == 0,
+		"las olas del mar que salen se van achicando, ninguna se borra de golpe (salieron %d; de golpe, %d)" % [left.size(), popped])
+	m.queue_free()
+	await process_frame
 
 
 ## Las olas del mar que están en el agua: id -> [centro, edad, vida] (redondeados).

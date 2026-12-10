@@ -837,6 +837,72 @@ func _test_swells() -> void:
 	w.retire()
 	await _wait(w.fade_time + 0.2)
 	_check(_water.swells.is_empty(), "una ola retirada se desvanece y desaparece")
+	await _test_swells_leave()
+
+
+## Las olas de carrera nunca desaparecen de golpe (de atrás también se ven:
+## "Mirar atrás", la vuelta en Ida y vuelta): al irse se achican enteras y se
+## hunden en el agua, y para hacer lugar a una nueva, la que sobra se va así.
+func _test_swells_leave() -> void:
+	_water.clear_swells()
+	var fw := _rider.forward()
+	var flat := Vector2(fw.x, fw.z).normalized()
+	var me := Vector2(_rider.global_position.x, _rider.global_position.z)
+	var g := Swell.new()
+	g.shrinks = true
+	g.center = me + flat * 60.0
+	g.direction = -flat
+	g.speed = 0.0
+	g.max_amplitude = 3.0
+	g.width = 6.0
+	g.half_length = 25.0
+	g.lifetime = 100.0
+	g.grow_time = 0.01
+	g.fade_time = 4.0
+	_water.add_swell(g)
+	await _wait(0.3)
+	g.leave_within(2.0)
+	await _wait(1.0)
+	_check(g.amplitude > 0.3 and g.amplitude < 2.7 and g.width < 6.0 * 0.95 and g.width > 6.0 * Swell.LEAVE_WIDTH
+		and g.half_length < 25.0 * 0.9 and g.half_length > 25.0 * Swell.LEAVE_LENGTH,
+		"una ola de carrera que se va se achica entera: baja, se angosta y se acorta (%.1f m de alto, %.1f de ancho, %.0f de largo)"
+		% [g.amplitude, g.width, g.half_length * 2.0])
+	var before := Vector3(g.amplitude, g.width, g.half_length)
+	g.leave_within(0.5)
+	g.update(0.0)
+	_check(Vector3(g.amplitude, g.width, g.half_length).distance_to(before) < 0.05,
+		"si se la apura, sigue desde el tamaño que tiene (no vuelve a crecer)")
+	await _wait(0.7)
+	_check(_water.swells.is_empty(), "y termina de irse")
+
+	# Hacer lugar: con todos los lugares ocupados (olas detrás del jugador,
+	# que nadie tiene adelante), ninguna se saca de golpe.
+	var side := Vector2(-flat.y, flat.x)
+	for i in Water.MAX_SWELLS:
+		var b := Swell.new()
+		b.shrinks = true
+		b.center = me - flat * 90.0 + side * (i - Water.MAX_SWELLS * 0.5) * 40.0
+		b.direction = flat
+		b.speed = 0.0
+		b.max_amplitude = 3.0
+		b.width = 6.0
+		b.half_length = 15.0
+		b.lifetime = 100.0
+		b.grow_time = 0.01
+		b.fade_time = 4.0
+		_water.add_swell(b)
+	await _wait(0.2)
+	_waves._free_slot()
+	_waves._free_slot()
+	var leaving := 0
+	for b in _water.swells:
+		if b.is_leaving():
+			leaving += 1
+	_check(_water.swells.size() == Water.MAX_SWELLS and leaving == 1,
+		"para hacer lugar no se saca ninguna de golpe: una se empieza a ir (%d de %d)" % [leaving, _water.swells.size()])
+	await _wait(WaveManager.MAKE_ROOM_FADE + 0.3)
+	_check(_water.swells.size() == Water.MAX_SWELLS - 1, "y deja el lugar cuando terminó de irse")
+	_water.clear_swells()
 
 
 ## Trucos: si el agua lo va a alcanzar antes de terminar el truco (una ola que

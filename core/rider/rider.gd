@@ -77,6 +77,12 @@ const TURBO_CHARGE := NITRO_MAX / TURBO_CHARGES
 @export var display_name: String = "J1"
 ## true si lo controla una persona (los bots no cuentan para el volumen épico, etc.).
 @export var is_human: bool = true
+## Online: lo maneja otra compu (acá solo se lo pone donde ella dice; ver
+## NetPuppet). null = se simula acá.
+var net: NetPuppet = null
+## Online: es una persona que juega en otra compu (no tiene pantalla acá, pero
+## la carrera la espera como a las de acá).
+var remote_person: bool = false
 
 ## Rumbo en radianes (rotación alrededor de Y). 0 = mirando hacia -Z.
 var heading: float = 0.0
@@ -405,6 +411,9 @@ func _physics_process(delta: float) -> void:
 	_prev_pos = position
 	_prev_heading = heading
 	_has_prev = true
+	if net:
+		net.step(self)
+		return
 	if parading:
 		_parade_step(delta)
 		return
@@ -836,7 +845,7 @@ func trigger_motivation() -> void:
 
 ## Un géiser explota abajo: sale volando hacia arriba (puede hacer trucos).
 func geyser_launch(speed: float) -> void:
-	if is_fallen() or not grounded:
+	if net or is_fallen() or not grounded:
 		return
 	position.y += 0.2
 	vertical_speed = maxf(vertical_speed, speed)
@@ -850,6 +859,8 @@ func geyser_launch(speed: float) -> void:
 
 ## Choque (roca, isla): se cae y queda en `safe_position`, fuera del obstáculo.
 func crash(safe_position: Vector3) -> void:
+	if net:
+		return
 	position.x = safe_position.x
 	position.z = safe_position.z
 	speed = minf(speed, 3.0)
@@ -1260,6 +1271,10 @@ func reset_nitro() -> void:
 
 
 func fall() -> void:
+	# Online: si lo maneja otra compu, que lo tire ella (ver NetRace).
+	if net:
+		net.request_fall()
+		return
 	shove = Vector3.ZERO
 	state_machine.transition_to(&"fallen")
 

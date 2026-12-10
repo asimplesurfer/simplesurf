@@ -46,6 +46,7 @@ const SUITES := [
 	"res://tests/suites/test_ramp.gd",
 	"res://tests/suites/test_polar_crowd.gd",
 	"res://tests/suites/test_ice_cave.gd",
+	"res://tests/suites/test_online.gd",
 ]
 
 ## Los grupos más lentos, repartidos para que las tres partes tarden parecido

@@ -33,6 +33,15 @@ enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS, SUMO }
 ## sin final.
 @export var backdrop: bool = false
 
+## Online (ver NetRace): una carrera entre compus. `my_id` es esta compu y
+## `host_id` la que armó la partida (maneja a los bots y da la largada).
+var online: bool = false
+var my_id: int = 0
+var host_id: int = 0
+## Online, para los tests: la conexión de esta "compu" (si no, la de todo el
+## juego: OnlineClient.shared).
+var net_client: OnlineClient
+
 ## Un mapa que no está en la lista del juego: el que se está probando desde el
 ## editor de mapas (ver MapEditor). Si está, la pista es esta y no `layout`.
 var custom_map: TrackMap
@@ -76,6 +85,13 @@ static func create(player_count: int, bot_count: int, bot_level: int) -> RaceCon
 		slot.display_name = "J%d" % (i + 1)
 		slot.character = GameSettings.character_for(i)
 		config.slots.append(slot)
+	add_bots(config, bot_count, bot_level)
+	return config
+
+
+## Suma `bot_count` bots a la carrera, cada uno con un estilo distinto del de
+## los que ya están (ver bot_styles) y en la dificultad `bot_level`.
+static func add_bots(config: RaceConfig, bot_count: int, bot_level: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var styles := bot_styles(config.slots, bot_count, rng)
@@ -110,7 +126,6 @@ static func create(player_count: int, bot_count: int, bot_level: int) -> RaceCon
 		if mixed:
 			slot.display_name += " (%s)" % slot.difficulty.display_name
 		config.slots.append(slot)
-	return config
 
 
 ## Estilos armados para los bots: sin repetir, y sin el que ya tiene alguna
@@ -287,4 +302,115 @@ static func from_settings() -> RaceConfig:
 	var config := create(GameSettings.player_count, bots, GameSettings.bot_level)
 	# Las vueltas que se eligieron en el menú (si no, las del mapa).
 	config.laps = GameSettings.race_laps_now()
+	return config
+
+
+# ---------------------------------------------------------------- online
+
+## Online: la carrera de una sala, como la arma quien la armó (`my_id`): las
+## personas de la sala en orden, cada una con su nombre y su surfista (ver
+## OnlineMenu.my_data), y los bots elegidos en el menú que entren en el mapa.
+## El mapa, las vueltas y el clima, los del menú.
+static func online_race(members: Array, my_id: int) -> RaceConfig:
+	var config := RaceConfig.new()
+	config.mode = Mode.RACE
+	config.online = true
+	config.my_id = my_id
+	config.host_id = my_id
+	config.laps = GameSettings.race_laps_now()
+	# Corren todos los de la sala (aunque quien la armó haya pasado a un mapa
+	# con menos lugar: la largada se acomoda); los bots llenan lo que sobra.
+	var room := online_capacity(config.layout)
+	for m: Dictionary in members:
+		var slot := RacerSlot.new()
+		slot.kind = RacerSlot.Kind.HUMAN
+		slot.net_owner = int(m.get("id", 0))
+		slot.player_index = 0 if slot.net_owner == my_id else -1
+		slot.display_name = OnlineClient.clean_name(str(m.get("name", "")))
+		slot.character = character_from(m.get("data", {}))
+		config.slots.append(slot)
+	add_bots(config, clampi(GameSettings.bot_count, 0, maxi(room - config.slots.size(), 0)), GameSettings.bot_level)
+	for slot in config.slots:
+		if slot.kind == RacerSlot.Kind.BOT:
+			slot.net_owner = my_id
+	return config
+
+
+## Cuántos entran en una carrera online en ese mapa (personas y bots).
+static func online_capacity(layout: int) -> int:
+	return GameSettings.max_bots_for(layout) + 1
+
+
+## El surfista que viene en lo de alguien de la sala ({"c": CharacterData.to_dict()}),
+## sin opciones que no existen (lo manda otra compu).
+static func character_from(data: Variant) -> CharacterData:
+	var d: Variant = (data as Dictionary).get("c") if data is Dictionary else null
+	if not d is Dictionary:
+		return CharacterData.default_for_player(0)
+	var safe := {}
+	for slider in CharacterData.SLIDERS:
+		if (d as Dictionary).has(slider):
+			safe[slider] = clampf(float(d[slider]), 0.0, 1.0)
+	for field in CharacterData.FIELDS:
+		if (d as Dictionary).has(field):
+			var options: Array = CharacterData.FIELDS[field][1]
+			safe[field] = clampi(int(d[field]), 0, maxi(options.size() - 1, 0))
+	return CharacterData.from_dict(safe)
+
+
+## true si ese lugar lo maneja otra compu (en esta solo se ve).
+func is_remote(slot: RacerSlot) -> bool:
+	return online and slot.net_owner != my_id
+
+
+## La carrera para mandarla a las otras compus (ver from_net).
+func to_net() -> Dictionary:
+	var map := TrackMap.for_layout(layout)
+	var list := []
+	for slot in slots:
+		var level := -1
+		if slot.difficulty:
+			level = AIDifficulty.NAMES.find(slot.difficulty.display_name)
+		list.append({
+			"k": slot.kind, "n": slot.display_name, "o": slot.net_owner, "l": level,
+			"c": slot.character.to_dict() if slot.character else {},
+		})
+	return {
+		"map": map.id, "order": map.order, "weather": weather, "time": time_of_day, "laps": laps,
+		"host": host_id, "slots": list,
+	}
+
+
+## La carrera que mandó quien armó la partida, vista desde esta compu
+## (`my_id`). null si no se entiende o el mapa no está en este juego.
+static func from_net(d: Dictionary, my_id: int) -> RaceConfig:
+	var map_id := str(d.get("map", ""))
+	if TrackMap.index_of(map_id) < 0:
+		return null
+	var config := RaceConfig.new()
+	config.mode = Mode.RACE
+	config.online = true
+	config.my_id = my_id
+	config.host_id = int(d.get("host", 0))
+	config.layout = TrackMap.index_of(map_id)
+	config.weather = clampi(int(d.get("weather", 0)), 0, GameSettings.WEATHER_NAMES.size() - 1) as GameSettings.Weather
+	config.time_of_day = clampi(int(d.get("time", 0)), 0, GameSettings.TIME_NAMES.size() - 1) as GameSettings.TimeOfDay
+	config.laps = clampi(int(d.get("laps", 1)), 1, GameSettings.MAX_LAPS)
+	var list: Variant = d.get("slots", [])
+	if not list is Array or (list as Array).is_empty():
+		return null
+	for s: Variant in list:
+		if not s is Dictionary:
+			return null
+		var slot := RacerSlot.new()
+		slot.kind = RacerSlot.Kind.BOT if int(s.get("k", 0)) == RacerSlot.Kind.BOT else RacerSlot.Kind.HUMAN
+		slot.net_owner = int(s.get("o", 0))
+		slot.display_name = OnlineClient.clean_name(str(s.get("n", ""))) if slot.kind == RacerSlot.Kind.HUMAN \
+			else str(s.get("n", "Bot")).substr(0, 32)
+		slot.player_index = 0 if slot.kind == RacerSlot.Kind.HUMAN and slot.net_owner == my_id else -1
+		slot.character = character_from({"c": s.get("c")})
+		var level := int(s.get("l", -1))
+		if slot.kind == RacerSlot.Kind.BOT:
+			slot.difficulty = AIDifficulty.preset(clampi(level, 0, AIDifficulty.NAMES.size() - 1))
+		config.slots.append(slot)
 	return config

@@ -121,7 +121,10 @@ func open() -> void:
 	_open = true
 	visible = true
 	_opened_frame = Engine.get_process_frames()
-	get_tree().paused = true
+	# Online la carrera sigue (las otras compus no esperan): el juego no se
+	# frena, solo se sueltan los controles mientras está abierta.
+	get_tree().paused = not _online()
+	_hold_controls(true)
 	music_slider.set_value_no_signal(GameSettings.music_volume * 100.0)
 	sfx_slider.set_value_no_signal(GameSettings.sfx_volume * 100.0)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -141,6 +144,7 @@ func close() -> void:
 	_menu.visible = false
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_tree().paused = false
+	_hold_controls(false)
 	GameSettings.save_settings()
 	_animate(0.0, CLOSE_TIME)
 
@@ -173,6 +177,8 @@ func _animate(target: float, seconds: float) -> void:
 ## Deja de dibujar (o vuelve a dibujar) las vistas 3D del juego. En pausa no
 ## cambian, y redibujarlas es lo que más le cuesta a la placa de video.
 func _freeze_views(on: bool) -> void:
+	if on and _online():
+		return
 	if on:
 		for node in get_tree().get_nodes_in_group(SharpView.GROUP):
 			var vp := (node as SharpView).viewport
@@ -287,18 +293,22 @@ func _build() -> void:
 	var main := _page_box(center, Page.MAIN, "PAUSA")
 	_first = _option(Page.MAIN, main, "Continuar", MenuIcon.Kind.PLAY, close)
 	_gap(main, OPTION_GAP)
-	_option(Page.MAIN, main, "Reiniciar", MenuIcon.Kind.RESTART, func() -> void:
-		close()
-		if session:
-			session.restart()
-	)
-	_gap(main, OPTION_GAP)
+	# Online no se reinicia (la revancha se arma en la sala).
+	if not _online():
+		_option(Page.MAIN, main, "Reiniciar", MenuIcon.Kind.RESTART, func() -> void:
+			close()
+			if session:
+				session.restart()
+		)
+		_gap(main, OPTION_GAP)
 	_settings_button = _option(Page.MAIN, main, "Ajustes", MenuIcon.Kind.SETTINGS, func() -> void:
 		_show_page(Page.SETTINGS, music_slider)
 	)
 	_gap(main, OPTION_GAP)
 	# Probando un mapa desde el editor, se vuelve al editor.
 	var leave := "Volver al editor" if session and session.config and session.config.is_map_test() else "Volver al menú"
+	if _online():
+		leave = "Salir de la partida"
 	_option(Page.MAIN, main, leave, MenuIcon.Kind.HOME, func() -> void:
 		close()
 		if session:
@@ -332,6 +342,24 @@ func _build() -> void:
 	_help.offset_bottom = -20.0
 	_menu.add_child(_help)
 	_show_page(Page.MAIN, null)
+
+
+## true en una carrera online (ver NetRace).
+func _online() -> bool:
+	return session != null and session.config != null and session.config.online
+
+
+## Online: mientras la pausa está abierta, las personas de esta compu no se
+## manejan (la carrera sigue). Al cerrarla vuelven, si la carrera está en curso.
+func _hold_controls(on: bool) -> void:
+	if not _online():
+		return
+	var race := session as RaceManager
+	for r in session.humans():
+		if on:
+			r.controls_locked = true
+		elif race and race.state == RaceManager.State.RACING and not r.race_finished:
+			r.controls_locked = false
 
 
 ## Muestra una página (la pausa o los ajustes) y pasa el foco a `focus`.

@@ -111,7 +111,19 @@ func spawn_rider(slot: RacerSlot, position: Vector3, heading: float, initial_sta
 	rider.is_human = slot.kind == RacerSlot.Kind.HUMAN
 	(rider.get_node("Visual") as RiderVisual).character = slot.character
 	(rider.get_node("StateMachine") as RiderStateMachine).initial_state = initial_state
-	if slot.kind == RacerSlot.Kind.BOT:
+	if config and config.is_remote(slot):
+		# Online: lo maneja otra compu (ver NetRace); acá no tiene controles
+		# ni pantalla, solo se lo pone donde ella dice.
+		rider.is_human = false
+		rider.remote_person = slot.kind == RacerSlot.Kind.HUMAN
+		rider.net = NetPuppet.new()
+		var old := rider.get_node("Controller")
+		rider.remove_child(old)
+		old.free()
+		var none := BaseController.new()
+		none.name = "Controller"
+		rider.add_child(none)
+	elif slot.kind == RacerSlot.Kind.BOT:
 		# El bot reemplaza al control de mando/teclado.
 		var old := rider.get_node("Controller")
 		rider.remove_child(old)
@@ -145,7 +157,7 @@ func _before_add(_rider: Rider) -> void:
 func _setup_input() -> void:
 	var humans_count := 0
 	for slot in config.slots:
-		if slot.kind == RacerSlot.Kind.HUMAN:
+		if slot.kind == RacerSlot.Kind.HUMAN and not config.is_remote(slot):
 			InputSetup.ensure_player_actions(slot.player_index)
 			humans_count += 1
 	InputSetup.apply_player_count(humans_count)
@@ -155,16 +167,34 @@ func _setup_input() -> void:
 ## escena, sea o no la escena actual del juego).
 func restart() -> void:
 	get_tree().paused = false
+	# Online: la revancha se arma en la sala (ver OnlineMenu).
+	if config.online:
+		back_to_room()
+		return
 	var own_scene := owner if owner else get_parent()
 	launch(get_tree(), own_scene.scene_file_path, config, own_scene)
 
 
 func back_to_menu() -> void:
 	get_tree().paused = false
+	# Online: sale de la sala y vuelve al menú Online.
+	if config.online:
+		var online := OnlineClient.shared(get_tree())
+		online.leave_room()
+		CharacterSelect.open_online = true
+		get_tree().change_scene_to_file(MENU_SCENE)
+		return
 	# De una prueba de mapa se vuelve al editor (ver MapEditor).
 	if config.is_map_test():
 		MapEditor.back_from_test(get_tree())
 		return
+	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+## Online: vuelve a la sala (sigue adentro; quien la armó puede largar otra).
+func back_to_room() -> void:
+	get_tree().paused = false
+	CharacterSelect.open_online = true
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 
@@ -295,10 +325,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_common_key(key)
 		return
 	for slot in config.slots:
+		if slot.player_index < 0:
+			continue
 		var p := InputSetup.prefix(slot.player_index)
 		if InputMap.has_action(p + "start") and event.is_action_pressed(p + "start"):
 			toggle_pause()
 			return
-		if InputMap.has_action(p + "select") and event.is_action_pressed(p + "select"):
+		if not config.online and InputMap.has_action(p + "select") and event.is_action_pressed(p + "select"):
 			set_player_count(2 if GameSettings.player_count == 1 else 1)
 			return

@@ -3,12 +3,14 @@
 #
 # Al mergear en main corren dos trabajos a la vez:
 # - publish: chequea que todos los scripts compilen (si no, NO publica y queda la
-#   versión anterior), arma el juego y lo publica. Tarda un par de minutos.
+#   versión anterior), arma el juego y lo publica. Tarda un par de minutos. Si
+#   en el repo están los secretos de Cloudflare, también publica el servidor
+#   del modo online y le pone su dirección al juego (ver ONLINE.md).
 # - tests: los tests del juego, en tres partes a la vez (cada una en su
 #   máquina; las partes están en tests/run_tests.gd).
 # - navegador: el editor de mapas, la física con distintos FPS, el agua y la
 #   prueba en navegador (que también abre el editor dentro del juego y prueba
-#   un mapa desde ahí).
+#   un mapa desde ahí). También los tests del servidor del online.
 # Ninguno de los dos frena la publicación: si fallan, se corrige con un cambio
 # aparte.
 # La medición de rendimiento se corre a mano (Actions > Run workflow > perf).
@@ -76,6 +78,64 @@ jobs:
           grep "const BUILD" core/build_info.gd
           echo "### Build ${{ github.run_number }}" >> "$GITHUB_STEP_SUMMARY"
           echo "En el menú del juego tiene que decir **build ${{ github.run_number }}** (arriba a la derecha)." >> "$GITHUB_STEP_SUMMARY"
+
+      # El servidor del modo online (server/, ver ONLINE.md): solo en main y
+      # solo si están los secretos CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID.
+      # Sin ellos (o si algo falla) el juego se publica igual y el menú Online
+      # avisa que todavía no hay servidor.
+      - uses: actions/setup-node@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          node-version: 22
+
+      - name: Servidor online (Cloudflare)
+        if: github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+          # Opcional (variable del repo): otra dirección para el servidor
+          # (wss://.../ws), si algún día no es la de workers.dev.
+          ONLINE_SERVER: ${{ vars.ONLINE_SERVER }}
+        run: |
+          url="$ONLINE_SERVER"
+          if [ -z "$url" ] && [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "### Online: sin servidor" >> "$GITHUB_STEP_SUMMARY"
+            echo "Faltan los secretos de Cloudflare (ver ONLINE.md): el juego sale sin online." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            # La dirección que ya tiene (si ya existe el subdominio workers.dev).
+            sub=$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" \
+              | python3 -c "import json, sys; print(json.load(sys.stdin)['result']['subdomain'])" 2>/dev/null || true)
+            host=""
+            [ -n "$sub" ] && host="simplesurf-online.$sub.workers.dev"
+            # Solo se vuelve a publicar si server/ cambió: cada publicación
+            # reinicia el servidor y corta las partidas que se están jugando.
+            tree=$(git rev-parse HEAD:server 2>/dev/null || true)
+            live=""
+            [ -n "$host" ] && live=$(curl -fsS --max-time 15 "https://$host/version" 2>/dev/null || true)
+            if [ -n "$tree" ] && [ "$live" = "$tree" ]; then
+              echo "### Online: el servidor ya estaba al día" >> "$GITHUB_STEP_SUMMARY"
+            elif (cd server && npm ci --silent --no-audit --no-fund && npx wrangler deploy --var "SERVER_TREE:$tree") 2>&1 | tee deploy.log; [ "${PIPESTATUS[0]}" = 0 ]; then
+              echo "### Online: servidor publicado" >> "$GITHUB_STEP_SUMMARY"
+              found=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1 | sed 's#^https://##')
+              [ -n "$found" ] && host="$found"
+            else
+              echo "::warning::No se pudo publicar el servidor del online (ver este paso; ONLINE.md dice qué revisar)"
+              echo "### Online: NO se pudo publicar el servidor" >> "$GITHUB_STEP_SUMMARY"
+              echo "Ver el paso \"Servidor online\" y ONLINE.md (Si algo falla)." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            [ -z "$url" ] && [ -n "$host" ] && url="wss://$host/ws"
+          fi
+          if [ -n "$url" ]; then
+            sed -i "s#^const SERVER := \"\"\$#const SERVER := \"$url\"#" core/net/online_config.gd
+            grep "^const SERVER" core/net/online_config.gd
+            echo "El juego usa el servidor \`$url\`." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No encontré la dirección del servidor: el juego sale sin online." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Exportar para web
         run: |
@@ -155,6 +215,11 @@ jobs:
           python3 tools/map_editor/build.py
           python3 -c "import re; s = open('tools/map_editor/editor.html').read(); open('editor.js', 'w').write('\n'.join(re.findall(r'<script(?:[^>]*)>(.*?)</script>', s, re.S)))"
           node --check editor.js
+
+      # La lógica de las salas del online (server/src/hub.js), sin Cloudflare.
+      - name: El servidor del online
+        if: always()
+        run: node --test server/test/*.test.mjs
 
       - name: La física no depende de los FPS
         if: always()
