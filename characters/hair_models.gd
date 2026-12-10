@@ -23,10 +23,14 @@ const FOLDER := "res://assets/models/hair/"
 const FIRST := 19
 const MODELS := [
 	"lacio_raya_medio", "flequillo_recto", "ondulado", "melena_hombros", "cola_alta",
-	"trenza_costado", "raya_costado", "rodete", "media_cola",
+	"trenza_costado", "raya_costado", "rodete", "media_cola", "melena_leyenda",
 ]
+## Barba de Blender (CharacterData.FACE_EXTRAS: la "Barba de leyenda"): se arma
+## igual que un pelo, del color del pelo.
+const BEARD := "barba_leyenda"
 const SHADER := preload("res://characters/hair_model.gdshader")
 const NODE_NAME := "HairModel"
+const BEARD_NODE := "BeardModel"
 ## Color de las gomitas y moños (y otro si el pelo es rosa: si no, no se ve).
 const TIE := Color("#ff4f8b")
 const TIE_ON_PINK := Color("#3fc5e8")
@@ -82,12 +86,24 @@ static func add(
 	group: Node3D, style: int, hair: Color, to_char: Basis, to_torso := Transform3D.IDENTITY,
 	profile := PackedFloat32Array(), hat_shell := []
 ) -> MeshInstance3D:
-	var src := source(model_name(style))
-	# Acomodado a ese cuerpo y ese sombrero se calcula una vez (ver GeoCache).
-	var key := [&"hair_model", style, to_char, to_torso, profile, hat_shell]
+	return add_model(group, model_name(style), NODE_NAME, hair, to_char, to_torso, profile, hat_shell)
+
+
+## Arma el modelo `model` (un pelo o la barba) como `node_name`; lo demás,
+## como en add. `face`: el perfil de la cara (AvatarFeatures.profile_for), para
+## una barba (se modeló sobre la cara normal; ver _fit_face).
+static func add_model(
+	group: Node3D, model: String, node_name: String, hair: Color, to_char: Basis,
+	to_torso := Transform3D.IDENTITY, profile := PackedFloat32Array(), hat_shell := [], face := []
+) -> MeshInstance3D:
+	var src := source(model)
+	# Acomodado a esa cara, ese cuerpo y ese sombrero se calcula una vez (ver GeoCache).
+	var key := [&"hair_model", model, to_char, to_torso, profile, hat_shell, face]
 	var fitted: Variant = GeoCache.fetch(key)
 	if fitted == null:
 		var moved: PackedVector3Array = src.verts
+		if not face.is_empty():
+			moved = _fit_face(moved, face)
 		if not profile.is_empty():
 			moved = _fit(moved, src.uvs, to_torso, profile)
 		if not hat_shell.is_empty():
@@ -115,7 +131,7 @@ static func add(
 	mesh.surface_set_material(0, body)
 	mesh.surface_set_material(1, outline)
 	var mi := MeshInstance3D.new()
-	mi.name = NODE_NAME
+	mi.name = node_name
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Los vértices se mueven en el shader (siguen al pecho, se balancean).
@@ -295,6 +311,35 @@ static func _under_hat(verts: PackedVector3Array, center: Vector3, radii: Vector
 			continue
 		var target := center + (out[i] - center) * (HAT_INSIDE / k)
 		out[i] = out[i].lerp(target, w)
+	return out
+
+
+## Hasta dónde se mide la cara para acomodar la barba (más abajo, el mentón
+## se achica a un punto y las diferencias entre caras se agrandan de más).
+const FACE_LOW := -0.42
+
+
+## La barba se modeló apoyada en la cara normal (AvatarFeatures.SKULL_PROFILE):
+## con otra forma de cara, cada punto se corre lo mismo que se corre la piel en
+## su dirección (a su altura; lo que cuelga, como el mentón), así queda
+## apoyada igual en una cara fina que en una con cachetes.
+static func _fit_face(verts: PackedVector3Array, face: Array) -> PackedVector3Array:
+	if face == AvatarFeatures.SKULL_PROFILE:
+		return verts
+	var out := verts.duplicate()
+	for i in out.size():
+		var p := out[i]
+		var d := Vector2(p.x, p.z)
+		if p.z <= 0.0 or d.length() < 0.001:
+			continue
+		var y := clampf(p.y, FACE_LOW, 0.5)
+		var a := AvatarFeatures.profile_at(AvatarFeatures.SKULL_PROFILE, y)
+		var b := AvatarFeatures.profile_at(face, y)
+		# Dónde corta la piel la recta desde el eje hasta el punto, con cada cara.
+		var ka := 1.0 / sqrt(pow(d.x / a.x, 2) + pow(d.y / a.y, 2))
+		var kb := 1.0 / sqrt(pow(d.x / b.x, 2) + pow(d.y / b.y, 2))
+		var move := d * (kb - ka)
+		out[i] = p + Vector3(move.x, 0.0, move.y)
 	return out
 
 

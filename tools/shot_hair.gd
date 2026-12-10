@@ -11,11 +11,12 @@ extends SceneTree
 ##    "rows": [{"hair": 19, "hair_color": 2, ...cambios al personaje}, ...]}
 ## Con "cols": [{...}, ...] cada columna es otro personaje (fila + columna)
 ## en una sola vista (la primera de "views").
-## Vistas: front, q_front, q_front_l, side, q_back, back (de cuerpo entero),
+## Vistas: board (la tabla sola, de arriba), front, q_front, q_front_l, side, q_back, back (de cuerpo entero),
 ## con h_ la cabeza de cerca, z_ de la cara al pecho, t_ la cabeza con lo de
 ## arriba, w_ de lejos (poses acostado o estirado); ride y ride_far, andando en la tabla (ride_far: como la cámara del
 ## juego). Con "anim" se elige la pose (idle, ride, air, trick...) y sus datos;
-## con "sway", cuánto está sacudido el pelo ([para atrás, de costado]).
+## con "sway", cuánto está sacudido el pelo ([para atrás, de costado]); con
+## "wind", el viento de la camisa hawaiana ([x, y, z] en el torso, largo hasta 1).
 ## Remando (paddle, climb) y en las vistas ride, acostado en la tabla.
 
 var CELL := 360
@@ -49,12 +50,14 @@ func _run() -> void:
 		if cols.is_empty():
 			_avatar.data = CharacterData.from_dict(dict)
 			_avatar.rebuild()
+			_paint_board()
 		for c in n_cols:
 			if not cols.is_empty():
 				var cell: Dictionary = dict.duplicate()
 				cell.merge(cols[c], true)
 				_avatar.data = CharacterData.from_dict(cell)
 				_avatar.rebuild()
+				_paint_board()
 			var view = views[0] if not cols.is_empty() else views[c]
 			var v: Dictionary = view if view is Dictionary else {"view": view}
 			_pose(v)
@@ -101,13 +104,29 @@ func _pose(v: Dictionary) -> void:
 		kit._hair_rot = Vector3(v.sway[0], 0.0, v.sway[1])
 		kit.hair_rig.basis = Basis.from_euler(kit._hair_rot)
 		kit._move_hair_model()
+	if kit._hawaiian:
+		# Viento de la camisa (en el espacio del torso), si se pide.
+		var w: Array = v.get("wind", [0.0, 0.0, 0.0])
+		HawaiianShirt.set_wind(kit._hawaiian, Vector3(w[0], w[1], w[2]))
 
 
 const YAW := {"front": 0.0, "q_front": -0.65, "side": -PI / 2.0, "q_back": -2.35, "back": PI,
 	"q_front_l": 0.65, "side_l": PI / 2.0}
 
 
+## La tabla con el diseño del personaje (como en el juego).
+func _paint_board() -> void:
+	var body := _board.get_child(0) as MeshInstance3D
+	(body.mesh as CapsuleMesh).material = BoardDesign.material(_avatar.data, 4.4, 1.1)
+
+
 func _frame(v: String) -> void:
+	_avatar.visible = v != "board"
+	if v == "board":
+		# Solo la tabla, vista de arriba y un poco de costado.
+		_board.visible = true
+		_look(Vector3(3.4, 7.2, 2.2), Vector3(0.0, 0.0, 0.0))
+		return
 	if v.begins_with("ride"):
 		_pivot.transform = Transform3D(Basis(Vector3.UP, PI))
 		if _prone:

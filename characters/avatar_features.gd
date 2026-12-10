@@ -61,6 +61,8 @@ const HAT_SHELLS := {
 	6: [Vector3(0.0, 0.3, -0.06), Vector3(0.545, 0.36, 0.5)],
 	7: [Vector3(0.0, 0.32, -0.06), Vector3(0.55, 0.42, 0.51)],
 }
+## Barba de leyenda (CharacterData.FACE_EXTRAS): de Blender (build_beard_model).
+const LEGEND_BEARD := 13
 ## Melena ondulada (peinado 17).
 const WAVY_BOB := 17
 ## Cuánto se sube el sombrero con la melena ondulada (con otros pelos grandes, 0.07).
@@ -94,6 +96,19 @@ const LYCRA_BAND_Y := -0.2
 const LYCRA_BAND_R := Vector2(1.0, 1.04)
 ## Ancho y fondo del pecho (para el collar).
 var _neck_scale := Vector2.ONE
+## Cuerpo medido (ver HawaiianShirt.measure, sin el short) para apoyar los
+## collares por fuera de la panza o de la camisa: las piezas, la camisa
+## (alturas en el torso y panza) y si se corren las piezas del pecho.
+var _body: Array = []
+var _shirt_span := Vector2.ZERO
+var _shirt_belly := 0.0
+var _push_body := false
+## Altura del grupo del pecho en el torso, y desde dónde se corren hacia
+## afuera las piezas que quedan adentro del cuerpo (ver _outside_body).
+const CHEST_Y := 0.24
+const PUSH_FROM_Y := 0.05
+## Cortes del cuerpo ya medidos (altura en cm -> envolvente).
+var _hulls: Dictionary = {}
 
 
 ## Las mallas base, compartidas por todos los personajes (así GeoCache
@@ -296,6 +311,61 @@ func build_hair_model(group: Node3D, data: CharacterData) -> MeshInstance3D:
 	return HairModels.add(group, style, data.hair_color(), _to_char(group), to_torso, HairModels.body_profile(torso), shell)
 
 
+## La barba modelada con Blender (si la tiene; si no, null): como el pelo,
+## después de build_chest, del color del pelo.
+func build_beard_model(group: Node3D, data: CharacterData) -> MeshInstance3D:
+	if data.get_option("extra") != LEGEND_BEARD:
+		return null
+	var torso := char_root.find_child("Torso", false, false) as Node3D
+	var to_torso := torso.transform.affine_inverse() * _relative_to_char(group)
+	return HairModels.add_model(group, HairModels.BEARD, HairModels.BEARD_NODE, data.hair_color(), _to_char(group),
+		to_torso, HairModels.body_profile(torso), [], profile_for(data.get_option("head")))
+
+
+## Cuerpo medido (piezas del torso, ver HawaiianShirt.measure) y la camisa
+## hawaiana si la tiene (alturas en el torso; vacío si no): los collares se
+## apoyan por fuera.
+func set_body(shapes: Array, shirt_span := Vector2.ZERO, belly := 0.0) -> void:
+	_body = []
+	for sh in shapes:
+		if sh[3] != "hips":
+			_body.append(sh)
+	_shirt_span = shirt_span
+	_shirt_belly = belly
+	_hulls = {}
+
+
+## Lleva p (en el grupo del pecho) por fuera del cuerpo (y de la camisa) si
+## quedó adentro, `margin` más afuera: lo corre alejándolo de un punto del
+## medio del torso (así lo que está sobre los hombros sube, en vez de irse
+## hasta la punta del hombro).
+func _outside_body(p: Vector3, margin: float) -> Vector3:
+	if _body.is_empty():
+		return p
+	var dir := (p - Vector3(0.0, PUSH_FROM_Y - CHEST_Y, 0.0)).normalized()
+	var q := p
+	for i in 60:
+		if not _inside_body(q, margin):
+			return q
+		q += dir * 0.01
+	return q
+
+
+## Si p (en el grupo del pecho) está adentro del cuerpo o de la camisa (con
+## `margin` de más): la tela cubre la envolvente de cada corte.
+func _inside_body(p: Vector3, margin: float) -> bool:
+	var y := p.y + CHEST_Y
+	var key := roundi(y * 100.0)
+	if not _hulls.has(key):
+		_hulls[key] = HawaiianShirt._hull_at(_body, key / 100.0)
+	var r := HawaiianShirt._hull_reach(_hulls[key], atan2(p.x, p.z))
+	if r <= 0.0:
+		return false
+	if _shirt_span != Vector2.ZERO and y >= _shirt_span.x and y <= _shirt_span.y + 0.02:
+		r += HawaiianShirt.outer_gap(clampf(inverse_lerp(_shirt_span.x, _shirt_span.y, y), 0.0, 1.0), _shirt_belly)
+	return Vector2(p.x, p.z).length() < r + margin
+
+
 func build_chest(
 	group: Node3D, data: CharacterData, radii: Vector3, neck_scale := Vector2.ONE, shoulders := 0.0,
 	neck_shift := 0.0
@@ -308,6 +378,8 @@ func build_chest(
 	_bikini_dots = data.accent("shorts_pattern_color") if data.get_option("shorts_pattern") == 2 else Color(0, 0, 0, 0)
 	_bikini_trim = data.accent("trim_color")
 	_top(data.get_option("top"), data.shorts_color(), radii, data.accent("top_color2"))
+	# Con la camisa hawaiana, los collares van por encima de la tela.
+	_push_body = _shirt_span != Vector2.ZERO
 	var front := _neck_at(0.0)
 	# Hacia adelante y un poco para arriba (como el pecho).
 	var face := Basis(Vector3.RIGHT, -0.3)
@@ -361,6 +433,8 @@ func build_chest(
 				var pos := _neck_at(side * 0.12) + Vector3(side * 0.02, -0.045, 0.03)
 				_piece(_cone, pos, Vector3(0.05, 0.055, 0.012), WHITE, true,
 					face * Basis(Vector3.BACK, PI + side * 0.55))
+		CHAMPION_MEDAL:
+			_champion_medal(radii)
 		8:
 			# Paz y amor: cordón de cuero y el símbolo de la paz.
 			_necklace(34, 0.02, [Color("#7a4a24")])
@@ -375,7 +449,118 @@ func build_chest(
 				_piece(_box, c + d * 0.035, Vector3(0.011, 0.04, 0.011), silver, false,
 					face * Basis(Vector3.BACK, side * 0.785))
 	_extra_xf = Transform3D.IDENTITY
+	_push_body = false
 	_commit()
+
+
+## Medalla de campeón vieja: un cordón largo de cuero (da la vuelta al cuello
+## y baja en V hasta el medio del pecho, debajo de la barba) y una medalla
+## dorada gastada, con una estrella, el borde más oscuro y un raspón.
+func _champion_medal(radii: Vector3) -> void:
+	var keep := _extra_xf
+	_extra_xf = Transform3D.IDENTITY
+	var leather := Color("#6b4226")
+	var r := radii * Vector3(_neck_scale.x, 1.0, _neck_scale.y)
+	# Atrás: el aro del cuello.
+	var open := 0.6
+	var n := 26
+	for i in n + 1:
+		_piece(_sphere, _neck_at(lerpf(open, TAU - open, i / float(n))), Vector3.ONE * 0.017, leather)
+	# Medalla: en el medio del pecho, sobre la piel (o la panza, que con
+	# cuerpo de normal para arriba sale más que el pecho).
+	var my := MEDAL_Y
+	var medal := Vector3(0.0, my, _chest_z(r, 0.0, my) + 0.03)
+	var push := _push_body
+	_push_body = false
+	if not _body.is_empty():
+		medal = _outside_body(medal, 0.03)
+	var top := medal + Vector3(0.0, 0.085, -0.005)
+	# Las dos tiras que bajan, apoyadas sobre el pecho.
+	for side in [-1.0, 1.0]:
+		var from := _neck_at(side * open)
+		var steps := 12
+		for i in range(1, steps):
+			var t := i / float(steps)
+			var p := from.lerp(top, t)
+			p.z = maxf(p.z, _chest_z(r, p.x, p.y) + 0.022)
+			if not _body.is_empty():
+				p = _outside_body(p, 0.02)
+			_piece(_sphere, p, Vector3.ONE * 0.017, leather)
+	# La panza mira para arriba: la medalla también.
+	var below := _outside_body(medal + Vector3(0.0, -0.06, 0.0), 0.03) if not _body.is_empty() else medal
+	var normal := Vector3(0.0, 0.25 + clampf((below.z - medal.z) * 4.0, 0.0, 0.6), 1.0).normalized()
+	var face := Basis.looking_at(-normal, Vector3.UP)
+	var gold := Color("#c9a33a")
+	# Argolla de arriba.
+	_piece(_ring_thick, top + Vector3(0.0, -0.005, 0.0), Vector3.ONE * 0.03, Color("#9c7a22"), true,
+		face * Basis(Vector3.RIGHT, PI / 2.0) * Basis(Vector3.FORWARD, PI / 2.0))
+	_disc(medal, normal, 0.08, gold)
+	_piece(_ring_thick, medal + normal * 0.014, Vector3.ONE * 0.072, Color("#9c7a22"), false,
+		face * Basis(Vector3.RIGHT, PI / 2.0))
+	# Estrella en relieve.
+	var star := Color("#f0d36a")
+	var sc := medal + normal * 0.02
+	_piece(_sphere, sc, Vector3(0.022, 0.022, 0.008), star, false, face)
+	for j in 5:
+		var a := j * TAU / 5.0
+		_piece(_cone, sc + face * Vector3(sin(a), cos(a), 0.0) * 0.026, Vector3(0.014, 0.022, 0.006), star, false,
+			face * Basis(Vector3.BACK, -a))
+	# Raspón y abolladura (está gastada).
+	_piece(_box, medal + face * Vector3(0.03, -0.035, 0.0) + normal * 0.021, Vector3(0.022, 0.003, 0.002),
+		Color("#efe2b0"), false, face * Basis(Vector3.BACK, 0.5))
+	_piece(_sphere, medal + face * Vector3(-0.045, 0.02, 0.0) + normal * 0.012, Vector3(0.012, 0.01, 0.004),
+		Color("#8a6a1e"), false, face)
+	_extra_xf = keep
+	_push_body = push
+
+
+## Fondo del pecho (z de la piel, un elipsoide de radios `r`) en (x, y) del grupo
+## del pecho; con la panza corrida para adelante, más adelante.
+func _chest_z(r: Vector3, x: float, y: float) -> float:
+	var k := 1.0 - pow(x / r.x, 2.0) - pow(y / r.y, 2.0)
+	return _neck_shift + r.z * sqrt(maxf(k, 0.0))
+
+
+## Pulseras (CharacterData.BRACELETS) en las dos manos: `groups` = [izquierda,
+## derecha], hijos de cada puño. La muñeca es el lado del puño que mira al
+## cuerpo (las manos no tienen brazo): x hacia adentro.
+func build_wrists(groups: Array, data: CharacterData) -> void:
+	var style := data.get_option("wrists")
+	for k in groups.size():
+		var g := groups[k] as Node3D
+		_begin(g)
+		# Izquierda (k = 0): el cuerpo queda a +x; derecha: a -x.
+		var inward := 1.0 if k == 0 else -1.0
+		var axis := Basis(Vector3.BACK, PI / 2.0)
+		match style:
+			1:
+				# Cuero y cuentas (de hippie): una tira de cuero ancha y una de
+				# cuentas de colores tierra; en la otra mano, dos tiras de cuero.
+				_piece(_ring_thick, Vector3(inward * 0.1, 0.0, 0.0), Vector3(0.112, 0.16, 0.112),
+					Color("#6b4226"), true, axis)
+				if k == 0:
+					_beads(Vector3(inward * 0.045, 0.0, 0.0), 0.128, 11,
+						[Color("#2fb3a0"), Color("#b5532b"), Color("#efe4c8"), Color("#3a2414")])
+				else:
+					_piece(_ring, Vector3(inward * 0.05, 0.0, 0.0), Vector3(0.135, 0.12, 0.135),
+						Color("#8a5a32"), false, axis)
+					_piece(_sphere, Vector3(inward * 0.05, -0.13, 0.03), Vector3(0.022, 0.03, 0.022),
+						Color("#efe4c8"), false)
+			2:
+				# Cuentas de colores: dos tiras en cada mano.
+				_beads(Vector3(inward * 0.095, 0.0, 0.0), 0.11, 10,
+					[Color("#ff4f8b"), Color("#ffd23f"), Color("#2c7fd6")])
+				_beads(Vector3(inward * 0.04, 0.0, 0.0), 0.13, 12,
+					[Color("#2fbf6f"), WHITE, Color("#a46cff")])
+		_commit()
+
+
+## Tira de cuentas alrededor del eje x (la muñeca), centrada en `center`.
+func _beads(center: Vector3, radius: float, count: int, colors: Array) -> void:
+	for i in count:
+		var a := i * TAU / count
+		_piece(_sphere, center + Vector3(0.0, sin(a), cos(a)) * radius, Vector3.ONE * 0.027,
+			colors[i % colors.size()], false)
 
 
 ## Cadera: el estampado del short ya no se arma con piezas (se pinta en la
@@ -418,7 +603,7 @@ func _eyes(style: int, glasses: int = 0, hair: Color = BLACK) -> void:
 	# Detrás de los anteojos oscuros no se ven.
 	if glasses in OPAQUE_GLASSES:
 		return
-	var k := 1.0 if glasses == 0 or glasses == 9 else 0.68
+	var k := 1.0 if glasses in [0, 9, NOSE_TIP_GLASSES] else 0.68
 	for side in [-1.0, 1.0]:
 		var p := _eye_pos(side)
 		match style:
@@ -562,6 +747,8 @@ func _glasses(style: int) -> void:
 			_wrap_shades()
 		14:
 			_thick_glasses()
+		NOSE_TIP_GLASSES:
+			_nose_tip_glasses()
 		10:
 			# Snorkel: antiparras de buceo y el tubo al costado.
 			_piece(_sphere, _face(0.0, 0.1, 0.06), Vector3(0.38, 0.17, 0.05), Color("#2fbfb0"))
@@ -597,6 +784,48 @@ func _thick_glasses() -> void:
 		_piece(_box, Vector3(side * 0.47, 0.13, 0.1), Vector3(0.014, 0.018, 0.18), frame, false,
 			Basis(Vector3.UP, side * 0.3))
 	_piece(_cyl, _face(0.0, 0.13, 0.09), Vector3(0.022, 0.045, 0.022), frame, true, Basis(Vector3.BACK, PI / 2.0))
+
+
+## Anteojos de sol viejos y redondos, caídos hasta la punta de la nariz: los
+## ojos miran por encima. Marco dorado gastado, un vidrio rajado y las
+## patillas subiendo hacia las orejas.
+func _nose_tip_glasses() -> void:
+	var facing := Basis(Vector3.RIGHT, PI / 2.0)
+	var lens := Color("#3a2c1e")
+	var frame := Color("#b8923a")
+	# Más afuera con las narices grandes (así se apoyan en la punta).
+	var out := 0.075
+	var y := -0.085
+	var tilt := Basis(Vector3.RIGHT, -0.25)
+	for side in [-1.0, 1.0]:
+		var c := _face(side * 0.145, y, out)
+		c.z = maxf(c.z, _face(0.0, y).z + out - 0.03)
+		_piece(_sphere, c, Vector3(0.088, 0.075, 0.022), lens, true, tilt)
+		_piece(_ring, c + tilt * Vector3(0.0, 0.0, 0.01), Vector3(0.092, 0.08, 0.092), frame, false,
+			tilt * facing)
+		# Brillo chico arriba.
+		_piece(_sphere, c + tilt * Vector3(-0.028, 0.03, 0.022), Vector3(0.022, 0.008, 0.006),
+			Color("#e9d9b8"), false, tilt * Basis(Vector3.BACK, 0.6))
+		# Patilla: del costado del vidrio hacia la oreja (sube, porque los
+		# anteojos están caídos).
+		var hinge := c + Vector3(side * 0.085, 0.01, -0.02)
+		var ear := Vector3(side * 0.47, 0.07, 0.04)
+		var mid := (hinge + ear) * 0.5
+		_piece(_box, mid, Vector3(0.008, 0.008, hinge.distance_to(ear) * 0.5), frame, false,
+			Basis.looking_at(ear - hinge, Vector3.UP))
+	# Rajadura en el vidrio izquierdo (de quien lo mira, el derecho del personaje).
+	var cr := _face(0.145, y, out)
+	cr.z = maxf(cr.z, _face(0.0, y).z + out - 0.03)
+	for j in 3:
+		var a: float = [0.7, -0.5, 2.2][j]
+		var l: float = [0.045, 0.035, 0.03][j]
+		var d := Vector3(cos(a), sin(a), 0.0) * l * 0.5
+		_piece(_box, cr + tilt * (d + Vector3(0.01, 0.005, 0.024)), Vector3(l * 0.5, 0.003, 0.003),
+			Color("#d8d0c0"), false, tilt * Basis(Vector3.BACK, a))
+	# Puente sobre la nariz.
+	var bridge := _face(0.0, y + 0.03, out + 0.005)
+	bridge.z = maxf(bridge.z, _face(0.0, y).z + out - 0.02)
+	_piece(_cyl, bridge, Vector3(0.012, 0.05, 0.012), frame, false, Basis(Vector3.BACK, PI / 2.0))
 
 
 func _wrap_shades() -> void:
@@ -1151,6 +1380,16 @@ func _hair(style: int, hair: Color) -> void:
 
 ## Anteojos oscuros: detrás no se ven los ojos.
 const OPAQUE_GLASSES := [1, 5, 6, 7, 8, 10, 11, 12, 13, 14]
+## Anteojos caídos en la punta de la nariz: los ojos se ven enteros (arriba).
+const NOSE_TIP_GLASSES := 15
+## Medalla de campeón (collar 11): a qué altura del pecho va (debajo de la
+## barba de leyenda).
+const CHAMPION_MEDAL := 11
+const MEDAL_Y := -0.27
+## Sombrero viejo (de paja, gastado): el ala se arma una vez (ver _old_brim).
+const OLD_HAT := 14
+## El ala del sombrero viejo, para todos los personajes (ver _old_brim).
+static var _old_brim_mesh: ArrayMesh
 ## Rojo, amarillo y verde (de arriba a abajo).
 const RASTA := [Color("#e8302a"), Color("#ffd23f"), Color("#2fa84f")]
 
@@ -1270,12 +1509,163 @@ func _hat(style: int, tint: Color = Color("#ff9b1f")) -> void:
 				Basis(Vector3.RIGHT, -0.08))
 			_piece(_hemi, c, Vector3(0.37, 0.36, 0.36), tint, true)
 			_piece(_cyl, c + Vector3(0.0, 0.05, 0.0), Vector3(0.375, 0.045, 0.365), band, true)
+		OLD_HAT:
+			_old_hat(tint)
 		12:
 			# Vincha deportiva: banda gruesa de toalla con una raya blanca.
 			_piece(_cyl, Vector3(0.0, 0.3, -0.04), Vector3(0.53, 0.07, 0.5), tint, true,
 				Basis(Vector3.RIGHT, -0.12))
 			_piece(_cyl, Vector3(0.0, 0.3, -0.04), Vector3(0.535, 0.015, 0.505), WHITE, false,
 				Basis(Vector3.RIGHT, -0.12))
+
+
+## Sombrero viejo: de paja gastada, ala ancha caída con el borde
+## deshilachado y un agujero, copa abollada con un parche y un agujerito
+## atrás, cinta desteñida (del color elegido) y una pluma. Un poco torcido.
+func _old_hat(tint: Color) -> void:
+	var straw := Color("#d2b86e")
+	var dark := Color("#a1823f")
+	var c := Vector3(0.0, 0.43, -0.02)
+	var tilt := Basis(Vector3.BACK, -0.07) * Basis(Vector3.RIGHT, -0.1)
+	_piece(_old_brim(), c, Vector3.ONE, straw, true, tilt)
+	# Copa: cilindro y una cúpula torcida, con una abolladura arriba.
+	_piece(_cyl, c + tilt * Vector3(0.0, 0.105, -0.02), Vector3(0.44, 0.105, 0.44), straw, true, tilt)
+	_piece(_sphere, c + tilt * Vector3(0.0, 0.205, -0.02), Vector3(0.44, 0.135, 0.44), straw, true,
+		tilt * Basis(Vector3.BACK, 0.08))
+	_piece(_sphere, c + tilt * Vector3(0.0, 0.325, -0.03), Vector3(0.03, 0.018, 0.27), dark, false, tilt)
+	for side in [-1.0, 1.0]:
+		_piece(_sphere, c + tilt * Vector3(side * 0.17, 0.27, 0.33), Vector3(0.05, 0.065, 0.018), dark, false,
+			tilt * Basis(Vector3.UP, side * 0.45) * Basis(Vector3.BACK, side * 0.3))
+	# Cinta desteñida.
+	var band := tint.lerp(Color(0.62, 0.58, 0.52), 0.35)
+	_piece(_cyl, c + tilt * Vector3(0.0, 0.05, -0.02), Vector3(0.452, 0.035, 0.452), band, true, tilt)
+	# Pluma metida en la cinta, al costado, para atrás.
+	var a := 1.2
+	var at := c + tilt * Vector3(sin(a) * 0.46, 0.06, cos(a) * 0.46 - 0.02)
+	var feather := tilt * Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, -0.55)
+	_piece(_sphere, at + feather * Vector3(0.0, 0.16, 0.0), Vector3(0.04, 0.17, 0.012), Color("#efe4c8"), true,
+		feather)
+	_piece(_sphere, at + feather * Vector3(0.0, 0.28, 0.0), Vector3(0.03, 0.06, 0.014), Color("#6b4a2b"), false,
+		feather)
+	_piece(_box, at + feather * Vector3(0.0, 0.14, 0.01), Vector3(0.004, 0.16, 0.004), Color("#8a7350"), false,
+		feather)
+	# Parche cosido en la copa (adelante, a un costado).
+	var pa := -0.55
+	var patch_rot := tilt * Basis(Vector3.UP, pa)
+	var pp := c + tilt * Vector3(sin(pa) * 0.445, 0.14, cos(pa) * 0.445 - 0.02)
+	_piece(_box, pp, Vector3(0.075, 0.055, 0.012), Color("#8c5d3c"), true, patch_rot)
+	for j in 8:
+		var q := [Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(1, -1), Vector2(0, -1),
+			Vector2(-1, -1), Vector2(-1, 0)][j] as Vector2
+		_piece(_box, pp + patch_rot * Vector3(q.x * 0.06, q.y * 0.042, 0.014), Vector3(0.008, 0.008, 0.004),
+			Color("#3a2414"), false, patch_rot * Basis(Vector3.BACK, 0.785 if (j % 2) == 0 else 0.0))
+	# Agujerito en la copa (atrás): oscuro, con dos pajas cruzando.
+	var ha := 2.5
+	var hole_rot := tilt * Basis(Vector3.UP, ha)
+	var hp := c + tilt * Vector3(sin(ha) * 0.445, 0.16, cos(ha) * 0.445 - 0.02)
+	_piece(_sphere, hp, Vector3(0.06, 0.045, 0.012), Color("#2a2016"), false, hole_rot * Basis(Vector3.BACK, 0.3))
+	for k in 2:
+		_piece(_box, hp + hole_rot * Vector3(0.0, (k - 0.5) * 0.03, 0.012), Vector3(0.05, 0.005, 0.004), straw, false,
+			hole_rot * Basis(Vector3.BACK, 0.2 - k * 0.5))
+
+
+## Ala del sombrero viejo (en el lugar del sombrero, centrada): ancha y caída
+## (más adelante), ondulada, con el borde en dientes (deshilachado), un
+## agujero adelante a un costado y un mordisco atrás. Es una lámina con grosor
+## (cerrada, así el contorno la rodea entera).
+static func _old_brim() -> ArrayMesh:
+	if _old_brim_mesh:
+		return _old_brim_mesh
+	var na := 64
+	var nr := 4
+	var r_in := 0.4
+	var half := 0.011
+	var verts := PackedVector3Array()
+	# Arriba (0..) y abajo (+count) por cada anillo i y ángulo j.
+	var count := (nr + 1) * na
+	verts.resize(count * 2)
+	for i in nr + 1:
+		for j in na:
+			var a := j * TAU / na
+			var r_out := 0.9 + 0.03 * sin(3.0 * a + 0.7) + 0.02 * sin(7.0 * a)
+			if i == nr and j % 2 == 1:
+				r_out -= 0.045
+			if i == nr and j % 9 == 4:
+				r_out += 0.03
+			var t := i / float(nr)
+			var r := lerpf(r_in, r_out, t)
+			var sag := 0.07 + 0.045 * cos(a) + 0.02 * cos(2.0 * a)
+			var y := -sag * pow(t, 1.6) + 0.014 * sin(5.0 * a + 1.0) * t
+			var p := Vector3(sin(a) * r, y, cos(a) * r)
+			verts[i * na + j] = p + Vector3(0.0, half, 0.0)
+			verts[count + i * na + j] = p - Vector3(0.0, half, 0.0)
+	# Celdas que faltan: el agujero y el mordisco del borde.
+	var present := func(i: int, j: int) -> bool:
+		if i < 0 or i >= nr:
+			return false
+		var jj := posmod(j, na)
+		if i == 2 and jj >= 8 and jj <= 10:
+			return false
+		if i == nr - 1 and jj >= 40 and jj <= 41:
+			return false
+		return true
+	var tris := PackedInt32Array()
+	for i in nr:
+		for j in na:
+			if not present.call(i, j):
+				continue
+			var j2 := (j + 1) % na
+			var a0 := i * na + j
+			var a1 := i * na + j2
+			var b0 := (i + 1) * na + j
+			var b1 := (i + 1) * na + j2
+			_quad(tris, verts, a0, a1, b1, b0, Vector3.UP)
+			_quad(tris, verts, count + a0, count + a1, count + b1, count + b0, Vector3.DOWN)
+			var mid := (verts[a0] + verts[b1]) * 0.5
+			# Paredes donde la celda de al lado no está (bordes y agujeros).
+			if not present.call(i - 1, j):
+				_quad(tris, verts, a0, a1, count + a1, count + a0, Vector3(-mid.x, 0.0, -mid.z))
+			if not present.call(i + 1, j):
+				_quad(tris, verts, b0, b1, count + b1, count + b0, Vector3(mid.x, 0.0, mid.z))
+			var side := Vector3(cos(j * TAU / na), 0.0, -sin(j * TAU / na))
+			if not present.call(i, j - 1):
+				_quad(tris, verts, a0, b0, count + b0, count + a0, -side)
+			if not present.call(i, j + 1):
+				_quad(tris, verts, a1, b1, count + b1, count + a1, side)
+	_old_brim_mesh = _smooth_mesh(verts, tris)
+	return _old_brim_mesh
+
+
+## Agrega el cuadrilátero a-b-c-d (dos triángulos) mirando hacia `out`.
+static func _quad(tris: PackedInt32Array, verts: PackedVector3Array, a: int, b: int, c: int, d: int, out: Vector3) -> void:
+	for t in [[a, b, c], [a, c, d]]:
+		var n := (verts[t[1]] - verts[t[0]]).cross(verts[t[2]] - verts[t[0]])
+		# Godot dibuja la cara de adelante en sentido horario.
+		if n.dot(out) > 0.0:
+			tris.append_array([t[0], t[2], t[1]])
+		else:
+			tris.append_array([t[0], t[1], t[2]])
+
+
+## Malla con normales suaves (el promedio de las caras de cada vértice), así
+## el contorno no se corta en los bordes.
+static func _smooth_mesh(verts: PackedVector3Array, tris: PackedInt32Array) -> ArrayMesh:
+	var normals := PackedVector3Array()
+	normals.resize(verts.size())
+	for t in range(0, tris.size(), 3):
+		var n := -(verts[tris[t + 1]] - verts[tris[t]]).cross(verts[tris[t + 2]] - verts[tris[t]])
+		for k in 3:
+			normals[tris[t + k]] += n
+	for i in normals.size():
+		normals[i] = normals[i].normalized() if normals[i].length() > 0.0 else Vector3.UP
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = tris
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 ## Ropa de arriba (del color del short).
@@ -2065,6 +2455,8 @@ func _piece(
 	rot: Basis = Basis.IDENTITY
 ) -> void:
 	var xf := _extra_xf * Transform3D(rot * Basis.from_scale(size), pos)
+	if _push_body:
+		xf.origin = _outside_body(xf.origin, minf(size.x, minf(size.y, size.z)) + 0.004)
 	(_ops[outline] as Array).append_array([mesh, xf, color])
 	_count += 1
 

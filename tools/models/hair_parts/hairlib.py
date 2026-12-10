@@ -168,6 +168,8 @@ class Builder:
     # Separación del borde del pelo con la piel: así el contorno del juego se
     # ve también donde el pelo toca la cara (como en un flequillo).
     LIP = 0.034  # el contorno del juego se infla 0.024 en estas medidas
+    # Aire entre lo de adentro de una barba y el pecho (ver curtain).
+    CHEST_GAP = 0.045
     LIP_FLAT = 9.0
 
     def __init__(self, skull):
@@ -425,6 +427,9 @@ class Builder:
                     n = -n
                 t = thick(azs[c], r / rows)
                 room = self.skin_dist(p) - self.LIP
+                # Con un cuerpo (una barba sobre el pecho): por dentro no lo toca.
+                if getattr(self, "chest", None) is not None:
+                    room = min(room, self.chest.inside(p) - self.CHEST_GAP)
                 t = min(t, max(room, 0.015))
                 col.append(p - n * t)
             inner.append(col)
@@ -677,10 +682,11 @@ def add_loose(obj, builder, shade_dot=-0.2):
 BODY_TOP, BODY_LOW = -0.42, -0.75
 
 
-def weights_at(p, skin, sway_top=-0.25, sway_len=0.6, sway=1.0):
+def weights_at(p, skin, sway_top=-0.25, sway_len=0.6, sway=1.0, follow=1.0):
     """(sigue al pecho, balanceo) del punto p (espacio de la cabeza) que está
-    a `skin` del cráneo."""
-    body = smooth01((BODY_TOP - p.y) / (BODY_TOP - BODY_LOW))
+    a `skin` del cráneo. `follow`: cuánto sigue al pecho lo de abajo (una
+    barba va más con el mentón)."""
+    body = smooth01((BODY_TOP - p.y) / (BODY_TOP - BODY_LOW)) * follow
     w = smooth01((sway_top - p.y) / sway_len) * smooth01((skin - 0.06) / 0.1)
     return body, w * sway
 

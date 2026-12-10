@@ -56,7 +56,7 @@ def main():
     import styles  # después de dump_ref: lee los cráneos al cargarse
 
     os.makedirs(OUT, exist_ok=True)
-    names = sys.argv[1:] or styles.GAME
+    names = sys.argv[1:] or styles.GAME + styles.BEARDS
     ok = True
     for name in names:
         ok = styles.build(name, OUT) and ok
