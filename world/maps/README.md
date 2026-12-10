@@ -317,6 +317,16 @@ pista lleva bloques de hielo al pie y placas que flotan; arriba, agujas
 (`spires`). De lejos y del lado que no se ve, todo más simple (pesa menos).
 Un corte (`island_split`) también parte glaciares.
 
+El público de la orilla va abrigado (gorros, camperas infladas) y con
+pingüinos (ver `world/pieces/lib/polar_crowd.gd`): fiestas donde la pista pasa
+más cerca y la orilla está libre (gente alentando, fotógrafos, fogata con
+bancos, guirnalda, carpa, muñeco de nieve, pingüinos), rincones en los huecos
+entre los bloques del pie, pingüinos en las placas y, en las islas chatas
+(`height` 0), campamentos más adentro (iglú, fogata, carpa, colonia de
+pingüinos). En los glaciares altos los bloques del pie ocupan casi toda la
+orilla: para una fiesta conviene `shore_width` de 6 o más; con menos de 3,5 m
+casi solo entran pingüinos.
+
 El témpano (`iceberg`) es un punto: un bloque de hielo que flota, de `size`
 metros. Va fuera de la pista: pegado a la corchera es un obstáculo de la
 orilla (por ejemplo, del lado de adentro de una curva) y lejos, paisaje.
@@ -426,6 +436,11 @@ tres barcos con gente (ver `CrowdDirector`). Con `"auto_crowd": false` no los
 pone: salen solo las piezas `grandstand` y `crowd_boat` del mapa. En el editor,
 en el panel Mapa (Público), "Pasar la tribuna y los barcos al mapa" los deja
 como piezas para moverlos, girarlos, alargarlos o sacarlos.
+
+En los mapas de hielo la tribuna automática va, si entra, sobre la orilla de
+nieve de un glaciar cerca de la largada (si no, en el agua), con techo nevado
+y carámbanos; los barcos llevan gente abrigada y a veces un pingüino. Ningún
+barco automático cae adentro de un témpano.
 
 ## Boyas
 

@@ -1426,9 +1426,12 @@ function drawRock(p, poly, line, C, on) {
     ctx.strokeStyle = C.glow; ctx.globalAlpha = 0.6; ctx.lineWidth = Math.max(1.5, map.half_width * 0.5 * cam.zoom); ctx.stroke(); ctx.globalAlpha = 1;
     ctx.restore();
   }
+  // En un mapa de hielo la cueva es de hielo (los colores de piedra no
+  // cambian nada ahí); una roca que no tapa la pista sigue de piedra.
+  const ice = cave && map.water === "hielo";
   pathLine(poly, true);
-  ctx.fillStyle = hexA(p.stone_low || "#8a4a2e", cave ? 0.5 : 0.78); ctx.fill();
-  ctx.strokeStyle = on ? C.sel : hexA(p.stone_high || "#b89a74", 0.95); ctx.lineWidth = on ? 2.2 : 1.6; ctx.stroke();
+  ctx.fillStyle = ice ? hexA("#5aa6d6", 0.55) : hexA(p.stone_low || "#8a4a2e", cave ? 0.5 : 0.78); ctx.fill();
+  ctx.strokeStyle = on ? C.sel : ice ? "rgba(244,250,253,0.95)" : hexA(p.stone_high || "#b89a74", 0.95); ctx.lineWidth = on ? 2.2 : 1.6; ctx.stroke();
   // Agujeros del techo.
   (p.skylights || []).forEach((sk, k) => {
     const s = toScreen(sk);
@@ -1437,7 +1440,7 @@ function drawRock(p, poly, line, C, on) {
   });
   const c = centroid(poly), s = toScreen(c);
   ctx.font = "600 12px Outfit, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
-  ctx.fillText(cave ? `cueva · techo ${p.ceiling ?? 12} m` : p.opening ? "roca con arco" : "roca", s[0], s[1]);
+  ctx.fillText(cave ? `${ice ? "cueva de hielo" : "cueva"} · techo ${p.ceiling ?? 12} m` : p.opening ? "roca con arco" : "roca", s[0], s[1]);
   ctx.textAlign = "start";
 }
 // Orilla de selva: barro en el borde y adentro la selva (verde oscuro, con
@@ -3812,6 +3815,7 @@ function refreshPanel() {
       box.append(note(cave
         ? "Tapa la pista: es una cueva. Con el techo bajo, los saltos adentro son más bajos (nunca tocan el techo)."
         : "No toca la pista: es una roca de paisaje. Con \"Arco abajo\" se ve el mar a través."));
+      if (cave && map.water === "hielo") box.append(note("Como el mapa es de hielo, es una cueva de hielo, con carámbanos y el agua que brilla adentro. Los colores de piedra acá no cambian nada."));
       const row = document.createElement("div"); row.className = "row";
       row.append(btn("Agujero en el techo", () => {
         const c = centroid(shapes[s.i]); p.skylights = p.skylights || []; p.skylights.push(c); sel.sky = p.skylights.length - 1; commit(); refreshPanel();

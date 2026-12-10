@@ -513,7 +513,10 @@ func _test_match_setup() -> void:
 		"izquierda pasa al mapa de al lado y la vista cambia")
 	await _key(KEY_DOWN)
 	var below := GameSettings.track_layout
-	_check(below == 3, "abajo pasa al mapa de la fila de abajo (%d)" % below)
+	# La fila de abajo empieza después de una fila entera (3 mapas por fila, o
+	# 4 si hay más de 6).
+	var cols := setup._grid_cols(TrackMap.count())
+	_check(below == cols, "abajo pasa al mapa de la fila de abajo (%d, filas de %d)" % [below, cols])
 	await _key(KEY_DOWN)
 	_check(setup.zone == MatchSetup.Zone.BUTTONS and GameSettings.track_layout == below, "desde la última fila se baja a los botones")
 	await _key(KEY_UP)
