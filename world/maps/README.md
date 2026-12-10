@@ -141,10 +141,11 @@ tira con **Descartar este borrador**, en el panel Mapa.
   (panel Mapa o Recta de la meta) hace que salgan para el otro lado por la
   misma pista: da vuelta la recta, el orden de los puntos, los caminos
   alternativos y los puntos de control.
-- **Agua** (`water`, opcional): `"mar"` (la de siempre) o `"rio"` (más oscura
-  y verdosa, para mapas de selva). Los climas (atardecer, noche, tormenta)
-  cambian cualquiera de las dos a partir de su base (ver
-  `world/water/water_palette.gd`).
+- **Agua** (`water`, opcional): `"mar"` (la de siempre), `"rio"` (más oscura
+  y verdosa, para mapas de selva) o `"hielo"` (azul fría y honda, para mapas
+  polares). Los climas (atardecer, noche, tormenta) cambian cualquiera de las
+  tres a partir de su base (ver `world/water/water_palette.gd`). El agua
+  también dice de qué ambiente es el mapa: ver **Mapas de hielo** más abajo.
 - **Sin `path`**: la pista es un anillo de radio `ring_radius` alrededor del
   centro del mapa (0, 0), como el mapa "Anillo". Una isla en el medio es
   opcional: se dibuja como cualquier otra.
@@ -177,7 +178,9 @@ pieza se puede repetir todas las veces que haga falta.
 | `calm_zone` | Zona sin olas dibujada como figura: adentro no nacen olas grandes y las que llegan se van achicando en una franja de afuera hasta apagarse en el borde (como en la tribuna o en el hueco de un arco que se choca). En el juego no se ve: solo cambia el agua | `shape`; `fade` (m de la franja, 4 o más; 15 si no dice) |
 | `jungle_bank` | Orilla de selva dibujada como figura: barro que entra al agua, suelo de selva con árboles de jungla, bambú, helechos y plantas de hojas grandes (para mapas de río). Se choca. Puede rodear todo el río (ver abajo) | `shape`; `bank_width`, `tree_density`, `bamboo`, `mud_color`, `ground_color`, `leaf_color`, `shape_seed` |
 | `light_string` | Guirnalda de luces entre dos islas tropicales: cables atados a palmeras de cada una, con focos que se prenden de noche (y al atardecer) | `a`, `b` (un punto en cada isla); `lines` (1 a 20), `style` (`"calida"`, `"fria"` o `"navidad"`) |
-| `island_split` | Dividir isla: línea abierta que parte en dos (o más) las islas tropicales que cruza, con mar en el medio | `path`; `width` |
+| `island_split` | Dividir isla: línea abierta que parte en dos (o más) las islas tropicales y los glaciares que cruza, con mar en el medio | `path`; `width` |
+| `glacier` | Glaciar dibujado como figura: una orilla baja de nieve y, más adentro, paredes de hielo con nieve arriba, bloques al pie, agujas y placas que flotan alrededor. Con altura 0 es una isla de hielo chata (para el público); alto y lejos, un glaciar de fondo. Se choca | `shape`; `height` (m: 0, 7, 15, 28 o 50 en el editor), `shore_width`, `spires`, `crowd`, `shape_seed` |
+| `iceberg` | Témpano: un bloque de hielo grande que flota, fuera de la pista (al lado es un obstáculo de la orilla; lejos, paisaje). Se choca | `x`, `z`; `size` (de 3 a 80 m; 10 si no dice), `shape_seed` |
 | `rock_formation` | Roca o cueva dibujada como figura (ver abajo) | `shape`; `height`, `ceiling`, `opening`, `opening_width`, `skylights`, `stone_low`, `stone_high`, `grass_color`, `moss_color`, `glow_color`, `darkness`, `adapt_time`, `shape_seed` |
 
 Los colores se escriben como en la web: `"#8a6d5a"`.

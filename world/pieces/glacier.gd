@@ -6,14 +6,15 @@ extends MapPiece
 ## una isla de hielo chata (con público), un glaciar o una montaña de fondo.
 ## Se choca como una isla: subirse al hielo tira al surfista.
 ##
-## Cómo se arma, para cualquier figura y sin que pese:
-## - La figura se achica varias veces (anillos cada vez más adentro) y a cada
-##   anillo le toca una altura: el pie de la pared, la pared, el hombro, la
-##   meseta. Con todos los puntos se arma una sola malla de triángulos
-##   (Delaunay): lo empinado sale hielo y lo chato, nieve.
-## - La altura de cada punto cambia por zonas (bloques de unos metros), así la
-##   pared no es pareja: tiene columnas más altas y más bajas, como un
-##   glaciar que se va partiendo.
+## Cómo se arma, para cualquier figura y sin que pese (una sola malla de
+## caras planas, con el color en los vértices: ver IceLook):
+## - La orilla: nieve entre el borde y el pie de la pared, y un borde a pique
+##   con un escalón de hielo al ras del agua.
+## - La pared: desde el pie, tiras de caras grandes hacia adentro y hacia
+##   arriba, en tres escalones (el frente casi a pique, el hombro y la entrada
+##   a la meseta). La altura cambia por bloques de unos metros (bajo, medio,
+##   alto), así la pared tiene columnas, como un glaciar que se va partiendo.
+## - La meseta: nieve con lomas suaves.
 ## - Encima van trozos hechos con Blender (tools/models/ice.py), repetidos con
 ##   MultiMesh: bloques al pie de la pared, agujas arriba y placas que flotan
 ##   en el agua de alrededor.
@@ -165,8 +166,9 @@ func build(course: Course) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Ice"
 	mi.mesh = _mesh(STEP_FAR if far else STEP_NEAR)
-	if far:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Sin sombra propia: una pared tan alta dejaría media pista a oscuras (el
+	# agua en sombra se ve gris). La de los bloques del pie alcanza.
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	_add_chunks(root, course, far)
 
@@ -381,14 +383,18 @@ func _mesh(step: float) -> ArrayMesh:
 				var b0 := Vector3(lower[j].x, lower_y[j], lower[j].y)
 				var a1 := Vector3(upper[i].x, upper_y[i], upper[i].y)
 				var b1 := Vector3(upper[j].x, upper_y[j], upper[j].y)
+				# Adentro del hielo: debajo del borde de arriba (que está más
+				# adentro que el de abajo), a la altura del de abajo.
+				var inside := (a1 + b1) * 0.5
+				var back := (normals[i] + normals[j]).normalized() * 0.6
+				inside = Vector3(inside.x - back.x, minf(a0.y, b0.y) - 0.5, inside.z - back.y)
 				# La diagonal, para un lado o para el otro (así no se repite).
-				var out := (normals[i] + normals[j]).normalized()
 				if _rng.randf() < 0.5:
-					_face(st, a0, b0, b1, top, k == 2, out)
-					_face(st, a0, b1, a1, top, k == 2, out)
+					_face(st, a0, b0, b1, top, k == 2, inside)
+					_face(st, a0, b1, a1, top, k == 2, inside)
 				else:
-					_face(st, a0, b0, a1, top, k == 2, out)
-					_face(st, b0, b1, a1, top, k == 2, out)
+					_face(st, a0, b0, a1, top, k == 2, inside)
+					_face(st, b0, b1, a1, top, k == 2, inside)
 			lower = upper
 			lower_y = upper_y
 			k += 1
@@ -418,11 +424,12 @@ func _mesh(step: float) -> ArrayMesh:
 		var b1 := Vector3(edge[j].x + edge_n[j].x * 0.35, 0.08, edge[j].y + edge_n[j].y * 0.35)
 		var a2 := Vector3(edge[i].x - edge_n[i].x * 0.5, SHELF_BOTTOM, edge[i].y - edge_n[i].y * 0.5)
 		var b2 := Vector3(edge[j].x - edge_n[j].x * 0.5, SHELF_BOTTOM, edge[j].y - edge_n[j].y * 0.5)
-		var out := (edge_n[i] + edge_n[j]).normalized()
-		_face(st, a0, b0, b1, top, false, out)
-		_face(st, a0, b1, a1, top, false, out)
-		_face(st, a1, b1, b2, top, false, out)
-		_face(st, a1, b2, a2, top, false, out)
+		var back := (edge_n[i] + edge_n[j]).normalized() * 2.5
+		var inside := Vector3((a0.x + b0.x) * 0.5 - back.x, -0.8, (a0.z + b0.z) * 0.5 - back.y)
+		_face(st, a0, b0, b1, top, false, inside)
+		_face(st, a0, b1, a1, top, false, inside)
+		_face(st, a1, b1, b2, top, false, inside)
+		_face(st, a1, b2, a2, top, false, inside)
 	st.set_material(IceLook.material())
 	return st.commit()
 
@@ -511,20 +518,20 @@ func _inradius(ring: PackedVector2Array) -> float:
 	return maxf(best, 1.0)
 
 
-## Una cara plana. `out` (en el plano): hacia dónde es afuera para una cara
-## de pared; sin `out`, la cara mira para arriba. `snow`: nieve si no es muy
-## empinada; si no, hielo (más hondo cerca del agua, con algunas caras más
-## azules: vetas).
-func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, top: float, snow: bool = false, out: Vector2 = Vector2.ZERO) -> void:
+## Una cara plana. `inside`: un punto de adentro del hielo, detrás de la cara
+## (la cara mira para el otro lado); sin `inside`, la cara mira para arriba.
+## `snow`: nieve si no es muy empinada; si no, hielo (más hondo cerca del
+## agua, con algunas caras más azules: vetas).
+func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, top: float, snow: bool = false, inside: Vector3 = Vector3.INF) -> void:
 	var n := (b - a).cross(c - a)
 	if n.length_squared() < 0.000001:
 		return
 	n = n.normalized()
-	# Para dónde mira: las de pared, hacia afuera (o hacia arriba si son casi
-	# chatas); las demás, hacia arriba.
 	var facing_ok := n.y >= 0.0
-	if out != Vector2.ZERO and absf(n.y) < 0.6:
-		facing_ok = n.x * out.x + n.z * out.y >= 0.0
+	if inside != Vector3.INF:
+		var away := n.dot((a + b + c) / 3.0 - inside)
+		if absf(away) > 0.02:
+			facing_ok = away > 0.0
 	if not facing_ok:
 		n = -n
 	# Godot dibuja las caras que se ven girando como el reloj: se ordenan los

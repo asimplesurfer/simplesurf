@@ -8,6 +8,9 @@ shader_type spatial;
 // La luz que el hielo deja pasar: tiñe las caras que quedan en sombra.
 uniform vec3 inner_color : source_color = vec3(0.2, 0.62, 0.82);
 uniform float inner_light = 0.34;
+// La nieve en sombra: el azul del cielo que devuelve.
+uniform vec3 snow_shadow : source_color = vec3(0.62, 0.76, 1.0);
+uniform float snow_light = 0.3;
 // Borde claro al mirar el hielo de refilón.
 uniform float rim = 0.16;
 // Cuánto del sol directo toma: el hielo y la nieve son muy claros, y con toda
@@ -34,9 +37,12 @@ void light() {
 	float soft = clamp((ndl - 0.35) * 1.7, 0.0, 1.0) * 0.82;
 	float lit = mix(soft, hard, icy);
 	// La luz que atraviesa el hielo llega también a las caras en sombra (por
-	// eso no lleva la sombra: ATTENUATION).
-	vec3 through = inner_color * inner_light * icy * (1.0 - lit);
-	DIFFUSE_LIGHT += (vec3(lit) * sun * ATTENUATION + through) * LIGHT_COLOR / PI;
+	// eso no lleva la sombra: ATTENUATION), y la nieve en sombra devuelve la
+	// luz del cielo: azulada. Las dos toman cuánta luz hay, no su color: así
+	// al atardecer el sol entibia las caras que ilumina y la sombra sigue fría.
+	float amount = dot(LIGHT_COLOR, vec3(0.333)) / PI;
+	vec3 through = mix(snow_shadow * snow_light, inner_color * inner_light, icy) * (1.0 - lit);
+	DIFFUSE_LIGHT += vec3(lit) * sun * ATTENUATION * LIGHT_COLOR / PI + through * amount;
 	// Destello del sol en el hielo (no en la nieve).
 	vec3 h = normalize(VIEW + LIGHT);
 	float spec = smoothstep(0.965, 0.985, dot(NORMAL, h)) * icy * shine;

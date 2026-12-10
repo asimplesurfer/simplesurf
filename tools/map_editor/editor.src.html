@@ -242,8 +242,10 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="jungle_canopy" title="Techo de selva: dibujá la zona del río que queda bajo los árboles (no se ve el cielo y se salta más bajo)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c0-6 2-11 9-11s9 5 9 11"/><path d="M2 21h20" stroke-dasharray="2 2"/><circle cx="6" cy="8" r="3" fill="currentColor" stroke="none"/><circle cx="12" cy="5.5" r="3.4" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="3" fill="currentColor" stroke="none"/></svg></button>
     <button class="tool" data-tool="calm_zone" title="Zona sin olas: clic pone un punto, arrastrar hace curva; cerrala tocando el primer punto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5c1.7-1.4 3.3-1.4 5 0s3.3 1.4 5 0"/><rect x="5" y="9" width="16" height="11" rx="4.5" stroke-dasharray="2.5 2.2"/><path d="M9 14.5h8"/></svg></button>
     <button class="tool" data-tool="border" title="Agregar borde: selva sola alrededor de la pista, siguiendo su forma (O). Tiene dos modos: borde de la pista o en todos lados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="6.5" width="11" height="11" rx="4.5" stroke-dasharray="2.4 2.2"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.6" cy="3.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.4" cy="4.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.8" cy="20.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.2" cy="19.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="2.6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="21.4" r="1.4" fill="currentColor" stroke="none"/></svg><span class="key">O</span></button>
-    <button class="tool" data-tool="island_split" title="Dividir isla: dibujá una línea que cruce una isla tropical y queda partida en dos, con mar en el medio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c2-4 5-5 7-4v14c-3 1-6 0-7-4z"/><path d="M14 5c2-1 5 0 7 4v6c-1 4-4 5-7 4z"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg></button>
+    <button class="tool" data-tool="island_split" title="Dividir isla: dibujá una línea que cruce una isla tropical (o un glaciar) y queda partida en dos, con mar en el medio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c2-4 5-5 7-4v14c-3 1-6 0-7-4z"/><path d="M14 5c2-1 5 0 7 4v6c-1 4-4 5-7 4z"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg></button>
     <button class="tool" data-tool="light_string" title="Guirnalda de luces: tocá una isla tropical y después otra (de noche se prenden)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6c5 6 13 6 18 0"/><circle cx="7" cy="10" r="1.6" fill="currentColor"/><circle cx="12" cy="11.5" r="1.6" fill="currentColor"/><circle cx="17" cy="10" r="1.6" fill="currentColor"/><path d="M3 4v16M21 4v16"/></svg></button>
+    <button class="tool" data-tool="glacier" title="Glaciar: dibujá la figura. Cerca de la pista es una isla de hielo; lejos y alto, un glaciar de fondo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 19h20"/><path d="M4 19V10l4-3 3 2 4-4 5 4v10"/><path d="M8 7v5m3-3v6m4-10v8"/></svg></button>
+    <button class="tool" data-tool="iceberg" title="Témpano: clic para ponerlo; después se arrastra para moverlo. Chocarlo tira de la tabla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 16c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 8 0"/><path d="M6 14l3-8 3 3 3-5 4 10"/><path d="M8 19l4 3 5-3"/></svg></button>
     <button class="tool" data-tool="island" title="Isla tropical redonda (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="16" rx="8" ry="3.5"/><path d="M12 15V8m0 0c-2-2-4-2-5-1m5 1c2-2 4-2 5-1m-5 1c-1-2-1-3.5 0-4.5"/></svg><span class="key">I</span></button>
     <button class="tool" data-tool="geyser" title="Géiser (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="19" rx="6" ry="2"/><path d="M12 17V6m-3 4l3-4 3 4M8 13c-1-2 0-4 1-5m7 5c1-2 0-4-1-5"/></svg><span class="key">G</span></button>
     <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
@@ -339,6 +341,8 @@ for (const c of CATALOG) {
   REQUIRED[c.type] = c.required || [];
 }
 const GEYSER_RADIUS = 4;
+// Lo que ocupa un témpano en el agua (m): un poco menos que su tamaño (IcebergPiece).
+const bergRadius = (p) => (p.size ?? PIECES.iceberg?.params.find((r) => r[0] === "size")?.[3] ?? 10) * 0.82;
 const nodesOf = (p) => p[DRAWN[p.type].key];
 const isClosed = (p) => DRAWN[p.type]?.closed !== false;
 
@@ -872,7 +876,10 @@ function draw() {
   }
 
   // Piezas (las rocas, semitransparentes, encima de la pista).
-  map.pieces.forEach((p, i) => { if (p.type === "tropical_island") drawIsle(p, shapes[i], C, sel?.kind === "piece" && sel.i === i); });
+  map.pieces.forEach((p, i) => {
+    if (p.type === "tropical_island") drawIsle(p, shapes[i], C, sel?.kind === "piece" && sel.i === i);
+    else if (p.type === "glacier") drawGlacier(p, shapes[i], C, sel?.kind === "piece" && sel.i === i);
+  });
   // Con Agregar borde: cómo va a quedar (las orillas que se sacan no se ven).
   const preview = tool === "border" && borderView?.pieces ? borderView : null;
   map.pieces.forEach((p, i) => { if (p.type === "jungle_bank" && !(preview && borderOpts.replace)) drawJungle(p, shapes[i], C, sel?.kind === "piece" && sel.i === i); });
@@ -883,7 +890,7 @@ function draw() {
     if (p.type === "rock_formation") drawRock(p, shapes[i], line, C, on);
     else if (p.type === "light_string") { if (!layerHidden(p.type)) drawLights(p, C, on); }
     else if (p.type === "calm_zone") drawCalm(p, shapes[i], C, on);
-    else if (p.type === "tropical_island" || p.type === "island_split" || p.type === "jungle_bank") return; // ya dibujadas
+    else if (p.type === "tropical_island" || p.type === "glacier" || p.type === "island_split" || p.type === "jungle_bank") return; // ya dibujadas
     else if (DRAWN[p.type]) drawShapeGeneric(p, shapes[i], C, on);
     else if (p.a && p.b) drawTwoGeneric(p, C, on);
     else if (!layerHidden(p.type)) drawPiece(p, C, on);
@@ -1253,6 +1260,15 @@ function drawPiece(p, C, on) {
     ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, Math.PI * 2); ctx.fillStyle = "#5b5f68"; ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 1.5; ctx.stroke();
     if (on) ring(s, r, C.sel, false);
+  } else if (p.type === "iceberg") {
+    const r = Math.max(4, bergRadius(p) * cam.zoom);
+    ctx.beginPath();
+    for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2 + (p.shape_seed ?? 1); const rr = r * (k % 2 ? 0.86 : 1); ctx[k ? "lineTo" : "moveTo"](s[0] + Math.cos(a) * rr, s[1] + Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fillStyle = "#cfe9f5"; ctx.fill();
+    ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.9)"; ctx.lineWidth = on ? 2.2 : 1.4; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(s[0] - r * 0.5, s[1] + r * 0.2); ctx.lineTo(s[0], s[1] - r * 0.45); ctx.lineTo(s[0] + r * 0.45, s[1] + r * 0.3);
+    ctx.strokeStyle = "#5aa6d6"; ctx.lineWidth = 1.2; ctx.stroke();
+    if (r > 26) pieceLabel(p, s, r * 0.75);
   } else if (p.type === "buoy") {
     drawBuoy(s, p.color || BUOY_RED, on, C);
   } else if (p.type === "no_buoy") {
@@ -1452,6 +1468,22 @@ function drawIsle(p, poly, C, on) {
   pathLine(poly, true); ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.7)"; ctx.lineWidth = on ? 2.2 : 1.2; ctx.stroke();
   const c = toScreen(centroid(poly));
   ctx.font = "600 12px Outfit, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText("isla tropical", c[0], c[1]); ctx.textAlign = "start";
+}
+// Glaciar: la orilla de nieve (blanca) y adentro el hielo, más azul cuanto
+// más alto (una isla de hielo chata es toda nieve).
+function drawGlacier(p, poly, C, on) {
+  if (!poly || poly.length < 3) return;
+  const h = p.height ?? 15;
+  const ice = h <= 0.5 ? "#dcecf6" : h < 10 ? "#a9d6ec" : h < 20 ? "#7fc0e2" : h < 40 ? "#5aa6d6" : "#3f88c4";
+  ctx.save(); pathLine(poly, true); ctx.clip();
+  ctx.fillStyle = ice; ctx.fill();
+  pathLine(poly, true); ctx.strokeStyle = "#f4fafd"; ctx.lineJoin = "round";
+  ctx.lineWidth = 2 * (p.shore_width ?? 5) * cam.zoom; ctx.stroke();
+  ctx.restore();
+  pathLine(poly, true); ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.8)"; ctx.lineWidth = on ? 2.2 : 1.2; ctx.stroke();
+  const c = toScreen(centroid(poly));
+  ctx.font = "600 12px Outfit, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = h <= 0.5 ? "#2c5f86" : "#fff";
+  ctx.fillText(h <= 0.5 ? "isla de hielo" : "glaciar", c[0], c[1]); ctx.textAlign = "start";
 }
 // Corte que divide islas: una franja de mar (del color del agua de afuera)
 // por encima de las islas que cruza, con su línea punteada.
@@ -2693,7 +2725,7 @@ function hitTest(s) {
     const p = map.pieces[i];
     if (!("x" in p) || layerHidden(p.type)) continue;
     const r = CROWD[p.type] ? Math.max(4, (p.length ?? CROWD[p.type].len) * 0.4) : p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12
-      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : GEYSER_RADIUS + 2;
+      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : p.type === "iceberg" ? bergRadius(p) : GEYSER_RADIUS + 2;
     if (dist(w, [p.x, p.z]) < Math.max(r, 9 / cam.zoom)) return { kind: "piece", i };
   }
   const { shapes, line } = computed();
@@ -3176,6 +3208,7 @@ const TOOL_GROUPS = [
   ["En la pista", [["nitro_ring", "Aro"], ["rock", "Roca"], ["geyser", "Géiser"], ["waterfall", "Cascada"], ["calm_zone", "Sin olas"], ["buoy", "Boya"], ["no_buoy", "Sin boyas"]]],
   ["Islas", [["tropical_island", "Isla"], ["island", "Isla redonda"], ["island_split", "Dividir"], ["light_string", "Luces"]]],
   ["Selva", [["jungle_bank", "Orilla"], ["border", "Borde"], ["jungle_canopy", "Techo"]]],
+  ["Hielo", [["glacier", "Glaciar"], ["iceberg", "Témpano"]]],
   ["Público", [["grandstand", "Tribuna"], ["crowd_boat", "Barco con gente"]]],
   ["Paisaje", [["rock_formation", "Roca o cueva"], ["rock_arch", "Arco"], ["shipwreck", "Barco hundido"]]],
 ];
@@ -3765,7 +3798,7 @@ function refreshPanel() {
       box.append(cr);
     }
     if (p.type === "light_string") box.append(note("Cada cable sale atado a una palmera alta cerca de una punta y llega a otra cerca de la otra punta. De día se ven los focos de color; de noche (o al atardecer) se prenden. Arrastrá las puntas para moverlas."));
-    if (p.type === "island_split") box.append(note("Cada isla tropical que la línea cruza de lado a lado queda partida en islas separadas, con mar en el medio. Si entra desde el mar sin cruzarla, le hace una bahía."));
+    if (p.type === "island_split") box.append(note("Cada isla tropical o glaciar que la línea cruza de lado a lado queda partido en dos, con mar en el medio. Si entra desde el mar sin cruzarlo, le hace una bahía."));
     if (DRAWN[p.type] && s.node >= 0) {
       const row = document.createElement("div"); row.className = "row";
       const n = nodesOf(p)[s.node];
@@ -4001,7 +4034,7 @@ function review() {
       if (!c) out.push(["bad", `Pieza desconocida: "${p.type}" (el juego no la tiene).`]);
       else if (c.solid && c.place === "shape" && shapes[i]?.length >= 3 && rockTouchesTrack(shapes[i], line, landMargin(p.type)))
         out.push(["bad", `${c.name}: pisa la pista.`]);
-      else if (c.solid && c.place === "point" && distToLine([p.x, p.z], line) < map.half_width + 2)
+      else if (c.solid && c.place === "point" && distToLine([p.x, p.z], line) < map.half_width + 2 + (p.type === "iceberg" ? bergRadius(p) : 0))
         out.push(["bad", `${c.name}: pisa la pista.`]);
       if (p.type === "light_string" && p.a && p.b) {
         const isles = map.pieces.map((q, k) => (q.type === "tropical_island" ? shapes[k] : null));
@@ -4011,8 +4044,8 @@ function review() {
         else if (ia === ib) out.push(["bad", "Una guirnalda tiene las dos puntas en la misma isla."]);
       }
       if (p.type === "island_split" && shapes[i]?.length >= 2) {
-        const isles = map.pieces.map((q, k) => (q.type === "tropical_island" ? shapes[k] : null)).filter((q) => q && q.length >= 3);
-        if (!shapes[i].some((pt) => isles.some((poly) => pointInPoly(pt, poly)))) out.push(["warn", "Hay un corte que no pasa por ninguna isla tropical: no divide nada."]);
+        const isles = map.pieces.map((q, k) => (q.type === "tropical_island" || q.type === "glacier" ? shapes[k] : null)).filter((q) => q && q.length >= 3);
+        if (!shapes[i].some((pt) => isles.some((poly) => pointInPoly(pt, poly)))) out.push(["warn", "Hay un corte que no pasa por ninguna isla ni glaciar: no divide nada."]);
       }
       if (p.type === "rock_formation" && shapes[i]?.length >= 3 && rockTouchesTrack(shapes[i], line) && (p.ceiling ?? 12) < 7)
         out.push(["warn", "Una cueva tiene el techo muy bajo (menos de 7 m): la cámara puede quedar dentro de la roca."]);
