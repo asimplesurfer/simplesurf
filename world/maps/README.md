@@ -141,10 +141,11 @@ tira con **Descartar este borrador**, en el panel Mapa.
   (panel Mapa o Recta de la meta) hace que salgan para el otro lado por la
   misma pista: da vuelta la recta, el orden de los puntos, los caminos
   alternativos y los puntos de control.
-- **Agua** (`water`, opcional): `"mar"` (la de siempre) o `"rio"` (más oscura
-  y verdosa, para mapas de selva). Los climas (atardecer, noche, tormenta)
-  cambian cualquiera de las dos a partir de su base (ver
-  `world/water/water_palette.gd`).
+- **Agua** (`water`, opcional): `"mar"` (la de siempre), `"rio"` (más oscura
+  y verdosa, para mapas de selva) o `"hielo"` (azul fría y honda, para mapas
+  polares). Los climas (atardecer, noche, tormenta) cambian cualquiera de las
+  tres a partir de su base (ver `world/water/water_palette.gd`). El agua
+  también dice de qué ambiente es el mapa: ver **Mapas de hielo** más abajo.
 - **Sin `path`**: la pista es un anillo de radio `ring_radius` alrededor del
   centro del mapa (0, 0), como el mapa "Anillo". Una isla en el medio es
   opcional: se dibuja como cualquier otra.
@@ -161,7 +162,7 @@ pieza se puede repetir todas las veces que haga falta.
 
 | Pieza | Qué es | Parámetros |
 |---|---|---|
-| `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`; sin `look`, automático: el que le toca en el reparto del mapa y entra ahí) |
+| `nitro_ring` | Aro de nitro puesto a mano: pasar por el medio carga nitro. Mira solo hacia donde va la carrera ahí (también en un camino alternativo). Tiene que estar sobre la pista | `x`, `z`; `look` (un diseño de `RingLook.NAMES`: `"delfines1"`..`"delfines5"`, `"arco1"`, `"arco3"`, `"arco4"`; en los mapas de hielo, `"pinguinos1"`..`"pinguinos3"` (pingüinos que saltan: centro más grande, nada para chocar) y `"hielo1"`..`"hielo3"` (arcos de hielo: el centro da nitro, el hielo tira y deja del otro lado, adentro el agua está quieta); sin `look`, automático: el que le toca en el reparto del mapa (de su ambiente) y entra ahí) |
 | `rock` | Roca puesta a mano: chocarla tira de la tabla (saltando se esquiva). Las del azar (`rock_count`) la esquivan | `x`, `z`; `size` (radio, de 0.5 a 8 m; 2 si no dice), `shape_seed` |
 | `grandstand` | Tribuna con público puesta a mano (gradas con techo de paja). Más larga, más gente; las olas grandes se apagan antes de llegar | `x`, `z`; `angle` (grados; la gente mira a +Z con 0), `length` (de 8 a 80 m; 22 si no dice), `shape_seed` |
 | `crowd_boat` | Barco con gente puesto a mano. Más largo, más gente | `x`, `z`; `angle` (igual que la tribuna), `length` (de 4 a 24 m; 6.4 si no dice), `shape_seed` |
@@ -177,7 +178,10 @@ pieza se puede repetir todas las veces que haga falta.
 | `calm_zone` | Zona sin olas dibujada como figura: adentro no nacen olas grandes y las que llegan se van achicando en una franja de afuera hasta apagarse en el borde (como en la tribuna o en el hueco de un arco que se choca). En el juego no se ve: solo cambia el agua | `shape`; `fade` (m de la franja, 4 o más; 15 si no dice) |
 | `jungle_bank` | Orilla de selva dibujada como figura: barro que entra al agua, suelo de selva con árboles de jungla, bambú, helechos y plantas de hojas grandes (para mapas de río). Se choca. Puede rodear todo el río (ver abajo) | `shape`; `bank_width`, `tree_density`, `bamboo`, `mud_color`, `ground_color`, `leaf_color`, `shape_seed` |
 | `light_string` | Guirnalda de luces entre dos islas tropicales: cables atados a palmeras de cada una, con focos que se prenden de noche (y al atardecer) | `a`, `b` (un punto en cada isla); `lines` (1 a 20), `style` (`"calida"`, `"fria"` o `"navidad"`) |
-| `island_split` | Dividir isla: línea abierta que parte en dos (o más) las islas tropicales que cruza, con mar en el medio | `path`; `width` |
+| `island_split` | Dividir isla: línea abierta que parte en dos (o más) las islas tropicales y los glaciares que cruza, con mar en el medio | `path`; `width` |
+| `glacier` | Glaciar dibujado como figura: una orilla baja de nieve y, más adentro, paredes de hielo con nieve arriba, bloques al pie, agujas y placas que flotan alrededor. Con altura 0 es una isla de hielo chata (para el público); alto y lejos, un glaciar de fondo. Se choca | `shape`; `height` (m: 0, 7, 15, 28 o 50 en el editor), `shore_width`, `spires`, `crowd`, `shape_seed` |
+| `iceberg` | Témpano: un bloque de hielo grande que flota, fuera de la pista (al lado es un obstáculo de la orilla; lejos, paisaje). Se choca | `x`, `z`; `size` (de 3 a 80 m; 10 si no dice), `shape_seed` |
+| `ramp` | Rampa que flota sobre la pista: se sube por la parte baja y en la punta se sale volando (se pueden hacer trucos). Da lo mismo que un aro de nitro: nitro y motivación. Atrás y a los costados de la parte alta se choca. Sube, baja y se ladea con las olas. Mira sola hacia donde va la carrera; tiene que quedar entera adentro de la pista | `x`, `z`; `size` (0 chica, 1 normal, 2 grande; 1 si no dice), `reverse` (`true`: mira para el otro lado) |
 | `rock_formation` | Roca o cueva dibujada como figura (ver abajo) | `shape`; `height`, `ceiling`, `opening`, `opening_width`, `skylights`, `stone_low`, `stone_high`, `grass_color`, `moss_color`, `glow_color`, `darkness`, `adapt_time`, `shape_seed` |
 
 Los colores se escriben como en la web: `"#8a6d5a"`.
@@ -253,7 +257,16 @@ cuevas marinas, llevadas al estilo low-poly del juego:
 - **Luz**: el contraste al entrar y al salir es parte de la experiencia (los ojos
   que se acostumban), en todas las cuevas de todos los mapas.
 
-Para cambiar el clima de una cueva (de hielo, volcánica...) se usan sus colores.
+Para cambiar el clima de una cueva (volcánica...) se usan sus colores.
+
+**En los mapas de hielo** la cueva es de hielo y está hecha con Blender
+(`tools/models/cave.py` escribe `assets/models/cave/`; la arma
+`world/pieces/lib/cave_builder.gd`): un túnel facetado azul con carámbanos,
+el agua que brilla adentro, luz en las bocas y un arco de hielo en cada boca
+que se funde con las paredes del glaciar. Pesa menos que la de piedra (sin
+luces). Los colores de piedra no cambian nada ahí; `ceiling`, `skylights`,
+`height` y `shape_seed` sí. En los demás mapas sigue la cueva de piedra de
+siempre. El Glaciar tiene una, en la salida del fiordo del este.
 
 ### Islas tropicales y cortes
 
@@ -273,6 +286,64 @@ palmeras) y en el medio queda mar de `width` metros. Si la línea entra desde
 el mar sin cruzarla entera, le hace una bahía. No importa en qué lugar de la
 lista de piezas esté el corte: las islas lo buscan al prepararse (ver
 `TropicalIslandPiece.prepare`).
+
+### Mapas de hielo (glaciares y témpanos)
+
+Un mapa con `"water": "hielo"` es un mapa polar. Además del agua (azul fría y
+honda), el juego cambia solo lo que hace falta para que todo sea del mismo
+lugar, sin que el mapa lo pida:
+
+- Las rocas (`rock_count` y las piezas `rock`) son **bloques de hielo**. Se
+  chocan igual que una roca.
+- Los aros de nitro son **de hielo** (arcos de hielo y pingüinos que saltan en
+  vez de delfines).
+- El público va **abrigado**, con pingüinos alrededor, y la tribuna y los
+  barcos, nevados.
+- De noche hay **aurora boreal**, el horizonte es de montañas nevadas y la
+  tormenta es una **nevada**.
+
+El glaciar (`glacier`) se dibuja como figura cerrada, igual que una isla
+tropical. Toda la figura es hielo: una orilla baja de nieve (`shore_width`) y,
+más adentro, la pared de hielo con nieve arriba. `height` dice qué es:
+
+- **0**: una isla de hielo chata, con lomas de nieve (para el público).
+- **7 a 28**: un glaciar; con la pista al lado hace de pared (un fiordo, si
+  hay uno de cada lado).
+- **50**: una montaña de hielo, para el fondo.
+
+En la orilla que mira a la pista hay público (`crowd`, igual que en la isla
+tropical: automático si queda a menos de 20 m de la pista). Del lado de la
+pista lleva bloques de hielo al pie y placas que flotan; arriba, agujas
+(`spires`). De lejos y del lado que no se ve, todo más simple (pesa menos).
+Un corte (`island_split`) también parte glaciares.
+
+El público de la orilla va abrigado (gorros, camperas infladas) y con
+pingüinos (ver `world/pieces/lib/polar_crowd.gd`): fiestas donde la pista pasa
+más cerca y la orilla está libre (gente alentando, fotógrafos, fogata con
+bancos, guirnalda, carpa, muñeco de nieve, pingüinos), rincones en los huecos
+entre los bloques del pie, pingüinos en las placas y, en las islas chatas
+(`height` 0), campamentos más adentro (iglú, fogata, carpa, colonia de
+pingüinos). En los glaciares altos los bloques del pie ocupan casi toda la
+orilla: para una fiesta conviene `shore_width` de 6 o más; con menos de 3,5 m
+casi solo entran pingüinos.
+
+El témpano (`iceberg`) es un punto: un bloque de hielo que flota, de `size`
+metros. Va fuera de la pista: pegado a la corchera es un obstáculo de la
+orilla (por ejemplo, del lado de adentro de una curva) y lejos, paisaje.
+
+La rampa (`ramp`) es un punto sobre la pista. En los mapas de hielo es una
+cuña de hielo; lo que hace es igual en todos los ambientes y su aspecto lo
+elige `world/pieces/lib/ramp_look.gd` (para otro ambiente se suma ahí un
+modelo, sin tocar la pieza). Las rocas y los aros del azar la esquivan, y los
+bots la usan.
+
+Los modelos de hielo salen de Blender por código y escriben
+`assets/models/ice/` (ver `tools/models/ice_common.py`): `tools/models/ice.py`
+(témpanos, bloques, agujas y placas) y `tools/models/ice_rings.py` (los arcos
+de los aros) y `tools/models/ramp.py` (las rampas). Los pingüinos, de `tools/models/penguin.py` en
+`assets/models/polar/` (ver `PenguinModels`). Después de rehacerlos:
+`godot --headless --path . --import`. Los colores y el material del hielo de todo el
+juego están en `world/pieces/lib/ice_look.gd`.
 
 ### Orillas de selva que rodean el río
 
@@ -365,6 +436,11 @@ tres barcos con gente (ver `CrowdDirector`). Con `"auto_crowd": false` no los
 pone: salen solo las piezas `grandstand` y `crowd_boat` del mapa. En el editor,
 en el panel Mapa (Público), "Pasar la tribuna y los barcos al mapa" los deja
 como piezas para moverlos, girarlos, alargarlos o sacarlos.
+
+En los mapas de hielo la tribuna automática va, si entra, sobre la orilla de
+nieve de un glaciar cerca de la largada (si no, en el agua), con techo nevado
+y carámbanos; los barcos llevan gente abrigada y a veces un pingüino. Ningún
+barco automático cae adentro de un témpano.
 
 ## Boyas
 

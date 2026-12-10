@@ -64,6 +64,9 @@ var _outline := PackedVector2Array()
 var _runs: Array[PackedVector2Array] = []
 var _tunnel_half: float = 24.0
 var _noise := FastNoiseLite.new()
+## La cueva de hielo ya armada (null si es la roca de siempre): para los tests
+## y las mediciones.
+var _ice: CaveBuilder = null
 
 
 func build(course: Course) -> void:
@@ -81,10 +84,28 @@ func build(course: Course) -> void:
 	root.name = "Cave" if is_cave() else "RockFormation"
 	course.add_child(root, true)
 
+	if is_cave() and course.is_ice() and CaveBuilder.available() and _build_ice(root, course):
+		CaveEyes.of(course).caves.append(self)
+		return
 	_carve(root, course.track)
 	if is_cave():
 		_add_cave_light(root)
 		CaveEyes.of(course).caves.append(self)
+
+
+## En un mapa de hielo, la cueva de hielo (ver CaveBuilder): piezas hechas con
+## Blender adentro, un glaciar afuera. Devuelve false si la pista apenas roza
+## la figura (no hay túnel): ahí va la roca de siempre.
+func _build_ice(root: Node3D, course: Course) -> bool:
+	var builder := CaveBuilder.new(self, course)
+	builder.set_skylights(skylights)
+	if not builder.build(root):
+		return false
+	_ice = builder
+	for pts in builder.inside_points():
+		root.add_child(_water_glow(pts, builder.glow_color()))
+	built.emit.call_deferred()
+	return true
 
 
 func is_cave() -> bool:
@@ -402,7 +423,9 @@ func _add_cave_light(root: Node3D) -> void:
 
 ## Brillo turquesa sobre el agua, a lo largo de la pista adentro de la cueva
 ## (más fuerte en el medio y apagándose hacia las paredes y las bocas).
-func _water_glow(pts: PackedVector2Array) -> MeshInstance3D:
+func _water_glow(pts: PackedVector2Array, tint: Color = Color.TRANSPARENT) -> MeshInstance3D:
+	if tint.a == 0.0:
+		tint = glow_color
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var half := _tunnel_half
@@ -424,7 +447,7 @@ func _water_glow(pts: PackedVector2Array) -> MeshInstance3D:
 			for tri in [[0, 1, 2], [0, 2, 3]]:
 				for v in tri:
 					var p: Vector2 = q[v][0]
-					st.set_color(Color(glow_color, 0.3 * q[v][1]))
+					st.set_color(Color(tint, 0.3 * q[v][1]))
 					st.add_vertex(Vector3(p.x, 0.9, p.y))
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

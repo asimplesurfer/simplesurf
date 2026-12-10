@@ -13,6 +13,10 @@ extends Node3D
 ##   fotógrafos que sacan fotos con flash; las olas grandes se apagan antes de
 ##   llegar) y unos botes de remos anclados con gente afuera de la pista (donde
 ##   hay lugar: sin islas, rocas ni piezas).
+## - En los mapas de hielo todo sale en su versión polar (ver PolarCrowd): la
+##   gente abrigada, la tribuna con el techo nevado (sobre la orilla de un
+##   glaciar si entra, si no en el agua) y los botes pintados de expedición,
+##   a veces con un pingüino a bordo.
 
 ## Cerca de esto (m) de un punto de fiesta se escucha el murmullo.
 const HEAR_FROM := 110.0
@@ -97,7 +101,9 @@ func _update_shader(riders: Array[Rider]) -> void:
 		var r := riders[i]
 		var hype := 2.0 if (not r.grounded and r.live_spins > 0) else 1.0
 		list[i] = Vector4(r.position.x, r.position.y, r.position.z, hype)
-	for mat in BeachCrowd.materials():
+	var mats := BeachCrowd.materials()
+	mats.append_array(PolarCrowd.materials())
+	for mat in mats:
 		mat.set_shader_parameter("riders", list)
 		mat.set_shader_parameter("rider_count", n)
 		mat.set_shader_parameter("fever", fever)
@@ -195,14 +201,20 @@ func is_clear(p: Vector3, r: float, ends: Array[Vector3] = []) -> bool:
 		if is_instance_valid(rock) and rock.position.distance_to(Vector3(p.x, rock.position.y, p.z)) < r + 8.0:
 			return false
 	for piece in course.pieces:
-		if not piece.has_method("covers"):
+		# Los témpanos no tienen covers (son redondos): se mira su radio entero,
+		# con los trozos sueltos (si no, un barco podía quedar adentro de uno).
+		var berg := piece as IcebergPiece
+		if berg == null and not piece.has_method("covers"):
 			continue
 		for k in 9:
 			var q := p
 			if k > 0:
 				var a := TAU * k / 8.0
 				q += Vector3(cos(a), 0.0, sin(a)) * (r + 4.0)
-			if piece.covers(q.x, q.z):
+			if berg:
+				if Vector2(q.x, q.z).distance_to(Vector2(berg.x, berg.z)) < berg.size:
+					return false
+			elif piece.covers(q.x, q.z):
 				return false
 	return true
 
@@ -228,7 +240,10 @@ func _spot_beside(angle: float, gap: float, r: float, rng: RandomNumberGenerator
 
 func _build_grandstand(rng: RandomNumberGenerator) -> void:
 	var start := RaceManager.START_ANGLE + 30.0 * TAU / maxf(course.track.length(), 1.0)
-	var found := _spot_beside(start, 9.0, BeachCrowd.STAND_LENGTH * 0.5, rng)
+	# En los mapas de hielo, si entra, sobre la orilla de nieve de un glaciar.
+	var found: Array = PolarCrowd.stand_site(course) if course.is_ice() else []
+	if found.is_empty():
+		found = _spot_beside(start, 9.0, BeachCrowd.STAND_LENGTH * 0.5, rng)
 	if found.is_empty():
 		return
 	var p: Vector3 = found[0]
@@ -249,7 +264,7 @@ func add_grandstand(p: Vector3, yaw: float, length: float, rng: RandomNumberGene
 	var hue := rng.randf()
 	var stand: Array[Transform3D] = [xf]
 	var stand_c: Array[Color] = [BeachCrowd.custom(rng, hue)]
-	var big := BeachCrowd.multimesh("Stand", BeachCrowd.stand_model(length), stand, stand_c)
+	var big := _multimesh("Stand", BeachCrowd.stand_model(length), stand, stand_c)
 	big.visibility_range_end = 0.0
 	root.add_child(big)
 	# Gente en las gradas (parados, haciendo la ola), no todos en fila: alguno
@@ -270,14 +285,14 @@ func add_grandstand(p: Vector3, yaw: float, length: float, rng: RandomNumberGene
 		_add_to(people, model, xf * Transform3D(basis, at), BeachCrowd.custom(rng))
 	var ola := Vector2(cos(yaw), -sin(yaw))
 	for model in people:
-		root.add_child(BeachCrowd.multimesh("Stand_" + model, model, people[model][0], people[model][1], ola))
+		root.add_child(_multimesh("Stand_" + model, model, people[model][0], people[model][1], ola))
 	# Banderas arriba del techo.
 	var flags: Array[Transform3D] = []
 	var flag_c: Array[Color] = []
 	for spot in BeachCrowd.stand_flag_spots(length):
 		flags.append(xf * Transform3D(Basis(Vector3.UP, rng.randf() * TAU), spot))
 		flag_c.append(BeachCrowd.custom(rng, hue + 0.5))
-	root.add_child(BeachCrowd.multimesh("Stand_flags", "flag", flags, flag_c))
+	root.add_child(_multimesh("Stand_flags", "flag", flags, flag_c))
 	add_spot(Vector3(p.x, 0.0, p.z), 1.6 * clampf(length / BeachCrowd.STAND_LENGTH, 0.6, 2.5))
 	# Las olas grandes se apagan antes de llegar a la tribuna (no se meten
 	# entre los pilotes ni atraviesan las gradas).
@@ -288,6 +303,15 @@ func add_grandstand(p: Vector3, yaw: float, length: float, rng: RandomNumberGene
 			outline.append(Vector2(w.x, w.z))
 		_water.add_calm(outline, STAND_CALM)
 	return count
+
+
+## La MultiMesh de un modelo del público: en los mapas de hielo, la versión
+## polar (gente abrigada, tribuna nevada, bote de expedición).
+func _multimesh(node_name: String, model: String, items: Array[Transform3D], customs: Array[Color],
+		ola: Vector2 = Vector2.ZERO) -> MultiMeshInstance3D:
+	if course and course.is_ice():
+		return PolarCrowd.multimesh(node_name, model, items, customs, ola)
+	return BeachCrowd.multimesh(node_name, model, items, customs, ola)
 
 
 func _add_to(lists: Dictionary, model: String, xf: Transform3D, custom: Color) -> void:
@@ -319,7 +343,7 @@ func add_boat(p: Vector3, yaw: float, length: float, rng: RandomNumberGenerator)
 	var hue := rng.randf()
 	var hull: Array[Transform3D] = [Transform3D(Basis.from_scale(BeachCrowd.boat_scale(length)), Vector3.ZERO)]
 	var hull_c: Array[Color] = [BeachCrowd.custom(rng, hue)]
-	var mesh := BeachCrowd.multimesh("Hull", "boat", hull, hull_c)
+	var mesh := _multimesh("Hull", "boat", hull, hull_c)
 	mesh.visibility_range_end = 0.0
 	boat.add_child(mesh)
 	var people := {}
@@ -335,7 +359,9 @@ func add_boat(p: Vector3, yaw: float, length: float, rng: RandomNumberGenerator)
 			basis = basis * BeachCrowd.body(rng)
 		_add_to(people, model, Transform3D(basis, spot[0]), BeachCrowd.custom(rng))
 	for model in people:
-		boat.add_child(BeachCrowd.multimesh("People_" + model, model, people[model][0], people[model][1]))
+		boat.add_child(_multimesh("People_" + model, model, people[model][0], people[model][1]))
+	if course and course.is_ice():
+		PolarCrowd.boat_extras(boat, length, hash([roundi(p.x * 10.0), roundi(p.z * 10.0), 3]))
 	boat.set_meta("phase", rng.randf() * TAU)
 	_boats.append(boat)
 	add_spot(boat.position, 0.8)

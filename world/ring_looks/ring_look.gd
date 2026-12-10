@@ -1,10 +1,12 @@
 class_name RingLook
 extends Node3D
 ## Cómo se ve un círculo de nitro (NitroRing) que no es el aro celeste:
-## delfines que saltan en arco o un arco natural. Lo que hace el círculo (el
-## nitro, la motivación, los bots que lo buscan) sigue en NitroRing; acá está
-## cómo se ve, el tamaño del centro por donde se pasa (`catch_radius`) y, en
-## los arcos, lo que se choca (`is_hitting`: chocarlo tira de la tabla).
+## animales que saltan en arco (delfines; en los mapas de hielo, pingüinos) o
+## un arco natural (de roca, palmeras o raíz; en los de hielo, de hielo). Lo
+## que hace el círculo (el nitro, la motivación, los bots que lo buscan) sigue
+## en NitroRing; acá está cómo se ve, el tamaño del centro por donde se pasa
+## (`catch_radius`) y, en los arcos, lo que se choca (`is_hitting`: chocarlo
+## tira de la tabla).
 ##
 ## Se arma de cara a la carrera: el que llega viene desde +Z y sale por -Z (el
 ## -Z del círculo mira hacia donde va la carrera); X es el costado. El origen
@@ -18,13 +20,20 @@ extends Node3D
 ## mini rulos se descartaron (una ola quieta en un mar que se mueve quedaba muy
 ## mal); el Arco 2 (coral) y el 5 (roca con ventana), también. El aro celeste queda solo en el circuito
 ## de práctica del modo libre (SandboxWorld).
+##
+## Cada ambiente tiene los suyos: los mapas de hielo usan solo los de ICE
+## (pingüinos y arcos de hielo) y los demás mapas, el resto (ver `ids_for`).
 
 ## Los diseños: id -> nombre del cartel.
 const NAMES := {
 	"delfines1": "Delfines 1", "delfines2": "Delfines 2", "delfines3": "Delfines 3",
 	"delfines4": "Delfines 4", "delfines5": "Delfines 5",
 	"arco1": "Arco 1", "arco3": "Arco 3", "arco4": "Arco 4",
+	"pinguinos1": "Pingüinos 1", "pinguinos2": "Pingüinos 2", "pinguinos3": "Pingüinos 3",
+	"hielo1": "Hielo 1", "hielo2": "Hielo 2", "hielo3": "Hielo 3",
 }
+## Los diseños de los mapas de hielo (ver Course.is_ice).
+const ICE := ["pinguinos1", "pinguinos2", "pinguinos3", "hielo1", "hielo2", "hielo3"]
 ## Cómo se llama cada diseño en el editor de mapas: lo que se ve, en palabras
 ## (el cartel del juego sigue con NAMES mientras se eligen los diseños).
 const DESCRIPTIONS := {
@@ -32,6 +41,9 @@ const DESCRIPTIONS := {
 	"delfines3": "Manada de delfines", "delfines4": "Delfines rosados",
 	"delfines5": "Delfines acróbatas",
 	"arco1": "Roca con musgo", "arco3": "Palmeras cruzadas", "arco4": "Raíz retorcida",
+	"pinguinos1": "Pingüinos en fila", "pinguinos2": "Pingüinos que se cruzan",
+	"pinguinos3": "Colonia de pingüinos",
+	"hielo1": "Témpano con hueco", "hielo2": "Losa de hielo caída", "hielo3": "Picos de hielo cruzados",
 }
 ## Mientras se eligen los diseños: un cartel con el nombre arriba de cada uno.
 const SHOW_LABELS := true
@@ -42,10 +54,14 @@ const SHOW_LABELS := true
 const HALF_WIDTH := {
 	"delfines1": 6.4, "delfines2": 6.3, "delfines3": 6.3, "delfines4": 5.8, "delfines5": 6.5,
 	"arco1": 7.4, "arco3": 10.2, "arco4": 6.0,
+	"pinguinos1": 6.0, "pinguinos2": 6.0, "pinguinos3": 6.0,
+	"hielo1": 8.8, "hielo2": 9.4, "hielo3": 9.9,
 }
 const HEIGHT := {
 	"delfines1": 6.4, "delfines2": 6.6, "delfines3": 6.5, "delfines4": 5.6, "delfines5": 7.3,
 	"arco1": 8.9, "arco3": 15.0, "arco4": 8.3,
+	"pinguinos1": 6.0, "pinguinos2": 6.2, "pinguinos3": 6.0,
+	"hielo1": 10.6, "hielo2": 12.2, "hielo3": 13.1,
 }
 
 var ring: NitroRing
@@ -72,6 +88,11 @@ var catch_top: float = 0.0
 ## costados y hacia adelante y atrás. 0: no se choca.
 var solid_half_width: float = 0.0
 var solid_half_depth: float = 0.0
+## En los diseños que no se chocan, hasta dónde a cada costado (m, en el mundo,
+## desde el centro) cuenta como pasar por adentro (los delfines: todo lo que
+## queda debajo del salto). 0: el centro (`catch_radius`). En los que se
+## chocan sale de lo que se choca (ver `opening_has`).
+var open_half_width: float = 0.0
 
 ## Lo que se choca, en coordenadas propias (sin la escala): esferas, cápsulas
 ## y elipsoides.
@@ -79,6 +100,19 @@ var _solids: Array[Dictionary] = []
 ## El cuerpo del surfista: puntos a estas alturas sobre la tabla, con este radio (m).
 const BODY_HEIGHTS := [0.35, 1.0, 1.6]
 const BODY_RADIUS := 0.35
+## El medio del cuerpo (m sobre la tabla): hasta `catch_top`.
+const BODY_MID := 0.9
+## Desde abajo, lo que se choca es más chico que lo que se ve (m): saltando por
+## adentro del arco, el techo perdona (como en los juegos, donde lo que choca es
+## un poco más chico que el dibujo). De costado y desde arriba, como se ve.
+## Cuenta como "desde abajo" si lo que toca está mayormente arriba (ver `_from_below`).
+const ROOF_GIVE := 0.5
+## Cayendo sobre el arco: hasta cuánto (m) se lo puede subir para dejarlo
+## arriba de lo que choca (ver `top_above`).
+const LAND_LIFT := 1.2
+## Paso (m) con el que se busca qué hay a los costados y arriba (ver
+## `_solid_toward`).
+const OPEN_STEP := 0.1
 ## El centro se achica esto (m) para no agarrar la velocidad rozando una pata,
 ## y no pasa de MAX_CATCH (m; en un arco muy ancho, igual hay que apuntar).
 const CATCH_MARGIN := 0.1
@@ -97,9 +131,25 @@ var _awake: Dictionary = {}
 var _dispose: Dictionary = {}
 
 
-## true si el diseño `id` se choca (un arco): ver RingArchLook.
+## true si el diseño `id` se choca (un arco): ver RingArchLook y RingIceArchLook.
 static func design_is_solid(id: String) -> bool:
-	return id.begins_with("arco")
+	return id.begins_with("arco") or id.begins_with("hielo")
+
+
+## true si el diseño `id` es de los mapas de hielo.
+static func design_is_ice(id: String) -> bool:
+	return ICE.has(id)
+
+
+## Los diseños del ambiente de esta pista, en el orden de NAMES: en un mapa de
+## hielo, los de ICE; en los demás, el resto.
+static func ids_for(course: Course) -> Array[String]:
+	var ice := course != null and course.is_ice()
+	var out: Array[String] = []
+	for id: String in NAMES:
+		if design_is_ice(id) == ice:
+			out.append(id)
+	return out
 
 
 ## El diseño `id` (null si no existe).
@@ -109,6 +159,10 @@ static func make(id: String) -> RingLook:
 		look = RingDolphinLook.new()
 	elif id.begins_with("arco"):
 		look = RingArchLook.new()
+	elif id.begins_with("pinguinos"):
+		look = RingPenguinLook.new()
+	elif id.begins_with("hielo"):
+		look = RingIceArchLook.new()
 	if look == null:
 		return null
 	look.variant = clampi(int(id.right(1)), 1, 5)
@@ -116,21 +170,20 @@ static func make(id: String) -> RingLook:
 	return look
 
 
-## El reparto de diseños para los círculos de esta pista: todos salen (si hay
-## lugar) y, si hay más círculos que diseños, se repiten. Siempre el mismo para
-## el mismo mapa (los corredores aprenden la pista y la contrarreloj se puede
-## comparar); cada mapa, el suyo.
+## El reparto de diseños para los círculos de esta pista: todos los de su
+## ambiente salen (si hay lugar) y, si hay más círculos que diseños, se
+## repiten. Siempre el mismo para el mismo mapa (los corredores aprenden la
+## pista y la contrarreloj se puede comparar); cada mapa, el suyo.
 static func designs_for(course: Course, count: int = 0) -> Array[String]:
 	var out: Array[String] = []
+	var ids := ids_for(course)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([course.layout_seed, course.map.id if course.map else ""])
-	while out.size() < maxi(count, NAMES.size()):
-		var round: Array[String] = []
-		for id in NAMES:
-			round.append(id)
+	while out.size() < maxi(count, ids.size()):
+		var round: Array[String] = ids.duplicate()
 		_shuffle(round, rng)
 		out.append_array(round)
-	return out.slice(0, maxi(count, NAMES.size()))
+	return out.slice(0, maxi(count, ids.size()))
 
 
 static func _shuffle(list: Array[String], rng: RandomNumberGenerator) -> void:
@@ -212,6 +265,49 @@ func collected() -> void:
 	burst.gravity = Vector3(0.0, -12.0, 0.0)
 	burst.position = Vector3(0.0, 0.8, 0.0)
 	wake(burst, true, true)
+
+
+## Una ola grande llegó al arco (avanzando hacia `dir`, de `amplitude` m) y se
+## deshace contra él: espuma que salpica hacia arriba contra la cara del arco
+## que mira a la ola, a lo ancho del arco, más alta cuanto más grande la ola.
+func wave_splash(dir: Vector2, amplitude: float) -> void:
+	if solid_half_width <= 0.0 or dir.length() < 0.1:
+		return
+	var d := dir.normalized()
+	var fwd := Vector3(d.x, 0.0, d.y)
+	var across := Vector3(-d.y, 0.0, d.x)
+	var base := Vector3(global_position.x, global_position.y, global_position.z) - fwd * solid_half_depth
+	var place := Transform3D(Basis(across, Vector3.UP, fwd), base + Vector3.UP * 0.3)
+	var k := clampf(amplitude / 4.0, 0.3, 1.5)
+	# Gotas que saltan contra el arco y caen.
+	var drops := particles(int(70 * k) + 30, 1.4, 0.45, Color(0.95, 0.99, 1.0))
+	drops.top_level = true
+	drops.global_transform = place
+	drops.one_shot = true
+	drops.explosiveness = 0.75
+	drops.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	drops.emission_box_extents = Vector3(solid_half_width * 0.85, 0.3, 0.6)
+	drops.direction = Vector3(0.0, 1.0, -0.35)
+	drops.spread = 25.0
+	drops.initial_velocity_min = 5.0 * k + 3.0
+	drops.initial_velocity_max = 9.0 * k + 4.0
+	drops.gravity = Vector3(0.0, -14.0, 0.0)
+	wake(drops, true, true)
+	# Espuma blanca (bruma) que sube y se deshace.
+	var foam := WaterFx.soft_particles(int(36 * k) + 14, 1.8, 2.4)
+	add_child(foam)
+	foam.top_level = true
+	foam.global_transform = place
+	foam.one_shot = true
+	foam.explosiveness = 0.6
+	foam.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	foam.emission_box_extents = Vector3(solid_half_width * 0.9, 0.4, 0.8)
+	foam.direction = Vector3(0.0, 1.0, -0.2)
+	foam.spread = 30.0
+	foam.initial_velocity_min = 3.0 * k + 1.5
+	foam.initial_velocity_max = 6.0 * k + 2.0
+	foam.gravity = Vector3(0.0, -6.0, 0.0)
+	wake(foam, true, true)
 
 
 ## Partículas simples (bolitas que se achican al final), en el mundo.
@@ -315,27 +411,96 @@ func is_hitting_at(at: Vector3) -> bool:
 	var flat := Vector2(at.x - global_position.x, at.z - global_position.z)
 	if flat.length() > maxf(solid_half_width, solid_half_depth) + 1.0:
 		return false
+	return _body_hits(to_local(at))
+
+
+## true si el punto `p` (coordenadas propias) está a menos de `pad` de algo que
+## se choca. Lo que le queda arriba (lo toca desde abajo) choca `roof_give` m
+## (en el mundo) más chico.
+func _inside(p: Vector3, pad: float, roof_give: float = ROOF_GIVE) -> bool:
+	var give := roof_give / look_scale
+	for sh in _solids:
+		match sh.kind:
+			"sphere":
+				var to: Vector3 = sh.c - p
+				if to.length() < sh.r + pad - give * _from_below(to):
+					return true
+			"capsule":
+				var q := Geometry3D.get_closest_point_to_segment(p, sh.a, sh.b)
+				if p.distance_to(q) < sh.r + pad - give * _from_below(q - p):
+					return true
+			"ellipsoid":
+				var pe: float = pad - give * _from_below(sh.c - p)
+				if ((p - sh.c) / (sh.size + Vector3.ONE * pe)).length() < 1.0:
+					return true
+	return false
+
+
+## Cuánto se lo toca desde abajo (0..1) si lo que se choca está hacia `to`:
+## 1 si está justo arriba, 0 de costado o abajo.
+static func _from_below(to: Vector3) -> float:
+	var d := to.length()
+	if d < 0.0001:
+		return 0.0
+	return smoothstep(0.5, 0.9, to.y / d)
+
+
+## true si un cuerpo con los pies en `feet` (coordenadas propias) choca algo.
+func _body_hits(feet: Vector3, roof_give: float = ROOF_GIVE) -> bool:
 	var pad := BODY_RADIUS / look_scale
 	for h in BODY_HEIGHTS:
-		if _inside(to_local(at + Vector3.UP * h), pad):
+		if _inside(feet + Vector3.UP * h / look_scale, pad, roof_give):
 			return true
 	return false
 
 
-## true si el punto `p` (coordenadas propias) está a menos de `pad` de algo que se choca.
-func _inside(p: Vector3, pad: float) -> bool:
-	for sh in _solids:
-		match sh.kind:
-			"sphere":
-				if p.distance_to(sh.c) < sh.r + pad:
-					return true
-			"capsule":
-				if p.distance_to(Geometry3D.get_closest_point_to_segment(p, sh.a, sh.b)) < sh.r + pad:
-					return true
-			"ellipsoid":
-				if ((p - sh.c) / (sh.size + Vector3.ONE * pad)).length() < 1.0:
-					return true
+## true si un cuerpo con los pies en `c` (coordenadas propias, al cruzar el
+## plano del medio: z = 0) está pasando por adentro. En los que se chocan:
+## adentro del arco, con algo que se choca a la izquierda, a la derecha y
+## arriba (las patas y el techo, tengan la forma que tengan). Por dónde se puede
+## pasar sin chocar lo decide el choque (con la misma forma): acá solo se mira
+## que sea adentro. En los demás: hasta `open_half_width` a cada costado y con
+## el medio del cuerpo hasta `catch_top`.
+func opening_has(c: Vector3) -> bool:
+	var feet := c.y * look_scale
+	if feet < -1.5:
+		return false
+	if _solids.is_empty():
+		var half := open_half_width if open_half_width > 0.0 else catch_radius
+		return half > 0.0 and absf(c.x) * look_scale <= half and (catch_top <= 0.0 or feet + BODY_MID <= catch_top)
+	for dir in [Vector3.LEFT, Vector3.RIGHT, Vector3.UP]:
+		if not _solid_toward(c, dir):
+			return false
+	return true
+
+
+## true si, desde un cuerpo con los pies en `c` (coordenadas propias), hacia
+## `dir` hay algo que se choca (a lo sumo a OPEN_SCAN m).
+func _solid_toward(c: Vector3, dir: Vector3) -> bool:
+	var d := OPEN_STEP
+	while d <= OPEN_SCAN:
+		if _body_hits(c + dir * d / look_scale):
+			return true
+		d += OPEN_STEP * 2.0
 	return false
+
+
+## Hasta dónde se busca a los costados y arriba (m; ver _solid_toward).
+const OPEN_SCAN := 16.0
+
+
+## Cayendo sobre el arco: la altura (m, en el mundo) a la que hay que subir un
+## cuerpo parado en `at` para que no choque (hasta LAND_LIFT m): queda arriba de
+## lo que tocó. NAN si subiéndolo igual choca (no lo tocó desde arriba: le
+## pegó de costado o desde abajo).
+func top_above(at: Vector3) -> float:
+	var k := 1
+	while k * 0.1 <= LAND_LIFT + 0.001:
+		var up := at + Vector3.UP * 0.1 * k
+		if not is_hitting_at(up):
+			return up.y
+		k += 1
+	return NAN
 
 
 ## Con lo que se choca ya puesto: hasta dónde llega y el centro por donde se

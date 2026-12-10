@@ -1,15 +1,15 @@
 shader_type spatial;
-// La estela de un delfín: rocío blanco que sigue al delfín por el arco de su
-// salto. Solo atrás del delfín: fuerte pegado a la cola y se va apagando; el
-// resto del arco no se ve. El largo lo corta RingDolphinLook para que nunca
-// atraviese a otro delfín.
+// La estela de un animal que salta (un delfín, un pingüino): rocío blanco que
+// lo sigue por el arco de su salto. Solo atrás del animal: fuerte pegado a la
+// cola y se va apagando; el resto del arco no se ve. El largo lo corta
+// RingJumpLook para que nunca atraviese a otro animal.
 // UV.x: dónde está a lo largo del salto (0 sale del agua, 1 entra).
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 
-// Dónde está el delfín (en UV.x del arco) y para qué lado va (1: de 0 a 1).
+// Dónde está el animal (en UV.x del arco) y para qué lado va (1: de 0 a 1).
 uniform float head = -10.0;
 uniform float forward = 1.0;
-// Largo de la estela (en UV.x), desde el delfín hacia atrás.
+// Largo de la estela (en UV.x), desde el animal hacia atrás.
 uniform float tail_len = 0.45;
 uniform vec3 color : source_color = vec3(0.93, 0.98, 1.0);
 

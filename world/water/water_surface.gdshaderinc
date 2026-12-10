@@ -26,6 +26,19 @@ uniform vec4 swell_a4; uniform vec4 swell_b4;
 uniform vec4 swell_a5; uniform vec4 swell_b5;
 uniform vec4 swell_a6; uniform vec4 swell_b6;
 uniform vec4 swell_a7; uniform vec4 swell_b7;
+// Los cortes de cada una (ver swell.gd gaps): donde la cresta llegó a un arco
+// la ola se parte. c = (w del medio del corte, medio ancho sin ola, lo mismo del
+// otro corte); medio ancho -100: sin corte.
+uniform vec4 swell_c0 = vec4(0.0, -100.0, 0.0, -100.0);
+uniform vec4 swell_c1 = vec4(0.0, -100.0, 0.0, -100.0);
+uniform vec4 swell_c2 = vec4(0.0, -100.0, 0.0, -100.0);
+uniform vec4 swell_c3 = vec4(0.0, -100.0, 0.0, -100.0);
+uniform vec4 swell_c4 = vec4(0.0, -100.0, 0.0, -100.0);
+uniform vec4 swell_c5 = vec4(0.0, -100.0, 0.0, -100.0);
+uniform vec4 swell_c6 = vec4(0.0, -100.0, 0.0, -100.0);
+uniform vec4 swell_c7 = vec4(0.0, -100.0, 0.0, -100.0);
+// Al costado de un corte la ola sube hasta su altura en estos metros (swell.gd GAP_EDGE).
+const float GAP_EDGE = 5.0;
 // La ola que está rompiendo en tubo (ver swell.gd, peel_w): (punto de rotura
 // a lo ancho, hacia dónde avanza ±1, largo del tubo abierto, cuánto corrió
 // desde donde empezó: rompe para los dos lados, ver swell.gd peel_s).
@@ -201,7 +214,14 @@ vec2 swell_profile(float u0, float amp, float width, float breaking, float lip_k
 // labio). Al llegar a su máximo, "rompe": el labio se curva más y aparece
 // espuma. La altura (lo que usa la física) es la misma de swell.gd; el corrimiento
 // es solo visual.
-void add_swell(vec4 a, vec4 b, vec2 p, inout float h, inout vec2 g, inout vec2 disp,
+// Un corte (ver swell.gd _gap_part): a `d` m de su medio, `half` m sin ola.
+void swell_gap(float d, float half_gap, inout float k, inout float dk) {
+	float t = clamp((abs(d) - half_gap) / GAP_EDGE, 0.0, 1.0);
+	k = t * t * (3.0 - 2.0 * t);
+	dk = 6.0 * t * (1.0 - t) / GAP_EDGE * sign(d);
+}
+
+void add_swell(vec4 a, vec4 b, vec4 c, vec2 p, inout float h, inout vec2 g, inout vec2 disp,
 		inout float body, inout float lip, inout float grow, inout float tube, inout vec3 tube_n,
 		inout vec2 flow) {
 	float amp = b.x;
@@ -252,15 +272,25 @@ void add_swell(vec4 a, vec4 b, vec2 p, inout float h, inout vec2 g, inout vec2 d
 	float kk = smoothstep(0.0, TUBE_STEEP, max(lip_k, hollow));
 	float drop = 1.0 - BARREL_DROP * fall;
 	float t = clamp((aw - (half_len - edge)) / edge, 0.0, 1.0);
-	float e0 = 1.0 - t * t * (3.0 - 2.0 * t);
+	// Los cortes de los arcos (ver swell.gd _cross).
+	float k1 = 1.0;
+	float dk1 = 0.0;
+	float k2 = 1.0;
+	float dk2 = 0.0;
+	swell_gap(w - c.x, c.y, k1, dk1);
+	swell_gap(w - c.z, c.w, k2, dk2);
+	float gap = k1 * k2;
+	float e0 = (1.0 - t * t * (3.0 - 2.0 * t)) * gap;
 	// "Se viene": franja oscura donde va a subir la ola, desde que nace (sin
 	// altura todavía) hasta que llega a su máximo.
 	float band = exp(-(u * u) / (width * width * 2.2)) * e0;
 	// Solo mientras todavía está baja: al levantarse pasa a turquesa.
 	grow = max(grow, band * (1.0 - breaking) * (1.0 - smoothstep(0.4, 1.6, b.x)));
 	float gauss = exp(-(u * u) / (width * width));
-	float e = 1.0 - t * t * (3.0 - 2.0 * t);
-	float de = -6.0 * t * (1.0 - t) / edge;
+	float e_ends = 1.0 - t * t * (3.0 - 2.0 * t);
+	float e = e_ends * gap;
+	// d(e)/dw, con signo.
+	float de = -6.0 * t * (1.0 - t) / edge * sign(w) * gap + e_ends * (dk1 * k2 + k1 * dk2);
 	float n = gauss * e;
 	float dn_du = (-2.0 * u / (width * width)) * gauss * e;
 	// Pendiente que se ve en la ola normal (la cara de adelante, apretada por
@@ -301,7 +331,7 @@ void add_swell(vec4 a, vec4 b, vec2 p, inout float h, inout vec2 g, inout vec2 d
 		// Corrimiento de la cresta hacia adelante (más fuerte cuando rompe).
 		disp += dir * (lean * n2 * n);
 	}
-	float dh_dw = amp * gauss * de * sign(w);
+	float dh_dw = amp * gauss * de;
 	g += dir * dh_du + perp * dh_dw;
 	float strength = smoothstep(0.3, 1.2, amp);
 	// Cuerpo turquesa: aparece a medida que la ola gana altura.
@@ -400,14 +430,14 @@ void water_surface(vec2 p, out float h, out vec2 g, out vec2 disp, out float amb
 	tube = 0.0;
 	tube_n = vec3(0.0);
 	flow = vec2(0.0);
-	add_swell(swell_a0, swell_b0, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
-	add_swell(swell_a1, swell_b1, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
-	add_swell(swell_a2, swell_b2, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
-	add_swell(swell_a3, swell_b3, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
-	add_swell(swell_a4, swell_b4, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
-	add_swell(swell_a5, swell_b5, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
-	add_swell(swell_a6, swell_b6, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
-	add_swell(swell_a7, swell_b7, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
+	add_swell(swell_a0, swell_b0, swell_c0, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
+	add_swell(swell_a1, swell_b1, swell_c1, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
+	add_swell(swell_a2, swell_b2, swell_c2, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
+	add_swell(swell_a3, swell_b3, swell_c3, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
+	add_swell(swell_a4, swell_b4, swell_c4, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
+	add_swell(swell_a5, swell_b5, swell_c5, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
+	add_swell(swell_a6, swell_b6, swell_c6, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
+	add_swell(swell_a7, swell_b7, swell_c7, p, sh, sg, disp, body, lip, grow, tube, tube_n, flow);
 	add_ring(p, sh, sg, body, lip);
 	float fade = island_fade(p);
 	h += sh * fade;

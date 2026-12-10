@@ -74,6 +74,7 @@ func run() -> void:
 
 	await _test_sea_and_ghost()
 	await _test_sea_leaves_slowly()
+	await _test_sea_splits()
 	_test_sea()
 	_test_identity()
 	_test_shape()
@@ -187,13 +188,67 @@ func _test_sea_leaves_slowly() -> void:
 	await process_frame
 
 
-## Las olas del mar que están en el agua: id -> [centro, edad, vida] (redondeados).
+## Las olas del mar también se parten contra los arcos (como las de las
+## carreras: la parte que choca se deshace y siguen dos olas, una a cada
+## costado). Dónde y cuándo, según el reloj (igual en todos los intentos: lo
+## revisa _test_sea_and_ghost, que compara también los cortes).
+func _test_sea_splits() -> void:
+	var saved_layout := GameSettings.track_layout
+	GameSettings.track_layout = TrackMap.index_of("tropical")
+	var m: Node = load("res://main.tscn").instantiate()
+	for child in m.get_children():
+		if child is GameSession:
+			(child as GameSession).config = RaceConfig.time_trial()
+	root.add_child(m)
+	await process_frame
+	await process_frame
+	var race := m.get_node("RaceManager") as RaceManager
+	race.skip_countdown()
+	var water := m.get_node("Water") as Water
+	var course := m.get_node("Course") as Course
+	var track := course.track
+	var rider := race.racers[0]
+	rider.process_mode = Node.PROCESS_MODE_DISABLED
+	# Cerca del primer arco (de los que parten las olas), antes de llegar.
+	var arch: NitroRing = course._breaker_rings[0] if not course._breaker_rings.is_empty() else null
+	var found := false
+	var mid := 0.0
+	var beside := 0.0
+	if arch:
+		var a := track.angle_of(arch.position) - 20.0 / track.length() * TAU
+		var p := track.position_at(a)
+		rider.position = Vector3(p.x, water.height_at(p.x, p.z), p.z)
+		rider.heading = track.heading_at(a)
+		var at := Vector2(arch.position.x, arch.position.z)
+		var target := arch.solid_half_width() - Water.BREAK_INSIDE
+		for i in int(40.0 * 60.0):
+			await process_frame
+			for sw in water.swells:
+				if sw.has_hit(0) and sw.gaps.y >= target - 0.01 and sw.local_coords(at).x < -5.0 and sw.amplitude > 1.5:
+					var gw := sw.gaps.x
+					mid = sw.amplitude * sw._cross(gw)
+					var side := gw + signf(-gw if absf(gw) > 0.1 else 1.0) * (target + Swell.GAP_EDGE + 1.0)
+					beside = sw.amplitude * sw._cross(side) / sw.amplitude
+					found = true
+			if found:
+				break
+	_check(found and mid < 0.05 and beside > 0.9,
+		"las olas del mar también se parten contra los arcos (en el medio queda %.2f m; al costado, entera: %.2f)" % [mid, beside])
+	race._finish(rider)
+	await process_frame
+	m.queue_free()
+	await process_frame
+	GameSettings.track_layout = saved_layout
+
+
+## Las olas del mar que están en el agua: id -> [centro, edad, vida, cortes] (redondeados).
 func _sea_now(m: Node) -> Dictionary:
 	var wm := m.get_node("WaveManager") as WaveManager
 	var out := {}
 	for id in wm._sea_swells:
 		var sw: Swell = wm._sea_swells[id]
-		out[id] = [snappedf(sw.center.x, 0.01), snappedf(sw.center.y, 0.01), snappedf(sw.age, 0.01), snappedf(sw.lifetime, 0.01)]
+		out[id] = [snappedf(sw.center.x, 0.01), snappedf(sw.center.y, 0.01), snappedf(sw.age, 0.01), snappedf(sw.lifetime, 0.01),
+			snappedf(sw.gaps.x, 0.01), snappedf(sw.gaps.y, 0.01), snappedf(sw.gaps.z, 0.01), snappedf(sw.gaps.w, 0.01)]
 	return out
 
 

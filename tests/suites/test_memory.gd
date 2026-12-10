@@ -12,6 +12,11 @@ func _test_memory() -> void:
 	print("Memoria (varias carreras seguidas):")
 	var rows: Array[Dictionary] = []
 	var in_race_growth := 0
+	# Los mismos personajes en todas las carreras: las piezas de cada surfista
+	# se guardan para reusarlas (GeoCache, hasta 32 MB), así que un personaje
+	# nuevo en la tercera o la cuarta sumaba objetos y parecía que se
+	# acumulaban. Con los mismos, todo se arma en la primera.
+	var characters: Array[CharacterData] = []
 	for round_i in 4:
 		var m: Node = load("res://main.tscn").instantiate()
 		# Carrera de bots normal (no modo demo: en la demo cualquier tecla
@@ -20,6 +25,11 @@ func _test_memory() -> void:
 		cfg.mode = RaceConfig.Mode.RACE
 		cfg.layout = TrackMap.index_of("classic")
 		cfg.weather = GameSettings.Weather.SUNNY
+		for i in cfg.slots.size():
+			if round_i == 0:
+				characters.append(cfg.slots[i].character)
+			else:
+				cfg.slots[i].character = characters[i].duplicate()
 		(m.get_node("RaceManager") as RaceManager).config = cfg
 		root.add_child(m)
 		await _wait(5.0)

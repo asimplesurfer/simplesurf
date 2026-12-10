@@ -4,6 +4,8 @@ extends Node
 ## atardecer el sol baja y todo se pone dorado y rosado; de noche el cielo es
 ## azul oscuro con estrellas y luna, la luz es fría y tenue y el mar refleja
 ## la luna. Las guirnaldas de luces (LightStringPiece) se prenden de noche.
+## En los mapas de hielo suma lo polar (aurora de noche, siluetas de hielo en
+## el horizonte): ver PolarSky.
 ##
 ## Como la tormenta, cambia copias del ambiente, el cielo y el agua (no los
 ## recursos de la escena). Va antes que la tormenta: si hay las dos, la
@@ -23,6 +25,9 @@ static func apply(main: Node, t: int) -> DayTime:
 			var sky_mat := world_env.environment.sky.sky_material as ShaderMaterial
 			if sky_mat:
 				sky_mat.set_shader_parameter("ocean_color", WaterPalette.base(_water_of(main)).ocean_color)
+		# En los mapas de hielo, el cielo polar de día (en una copia).
+		if PolarSky.on(main):
+			PolarSky.paint_day(main)
 		return null
 	var d := DayTime.new()
 	d.name = "DayTime"
@@ -78,6 +83,9 @@ func _paint(main: Node) -> void:
 				sky.set_shader_parameter(k, (_NIGHT_SKY if night else _SUNSET_SKY)[k])
 			# El mar lejano es un color del agua (ver WaterPalette).
 			sky.set_shader_parameter("ocean_color", WaterPalette.colors(climate(), _water_of(main)).ocean_color)
+		# En los mapas de hielo: aurora de noche y siluetas de hielo a lo lejos.
+		if PolarSky.on(main):
+			PolarSky.paint_time(env, (env.sky.sky_material as ShaderMaterial) if env.sky else null, night)
 		world_env.environment = env
 	var sun := main.get_node_or_null("Sun") as DirectionalLight3D
 	if sun:
@@ -94,6 +102,8 @@ func _paint(main: Node) -> void:
 	var water := main.get_node_or_null("Water") as Water
 	if water:
 		WaterPalette.apply_to_water(water.shader_material(), climate(), Callable(), water.palette)
+		if night and PolarSky.on(main):
+			PolarSky.paint_night_water(water.shader_material())
 
 
 ## Qué agua tiene la escena (el mar o el río; ver Water.palette).

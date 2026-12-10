@@ -46,6 +46,8 @@ signal ring_collected
 signal crashed
 ## Un géiser lo lanzó al aire.
 signal geyser_launched
+## Cayó arriba de un arco y rebotó (ver arch_bounce).
+signal arch_bounced
 ## Cambió la cantidad de vueltas del truco en curso (en el aire).
 signal live_spins_changed(spins: int)
 ## Entró a un tubo (ver TubeWave).
@@ -155,6 +157,12 @@ var intro_view: float = 0.0
 ## Lo que hay debajo cuando va montado en algo que no es agua (el lomo de la
 ## ballena): null si no.
 var mount: Node3D = null
+## Algo sólido que flota y se surfea por arriba (una rampa: ver RampPiece),
+## mientras lo tiene debajo: su superficie es el piso cuando queda más alta
+## que el agua (ver water_height). Lo pone y lo saca la pieza; null si no hay.
+## Tiene deck_height(p: Vector3) -> float (-INF donde no está) y
+## deck_normal(p: Vector3, fallback: Vector3) -> Vector3.
+var deck: Object = null
 ## El truco exótico que está haciendo (ExoticTrick.Kind.NONE si ninguno) y
 ## cuánto lleva (0..1: para la música; ver ExoticTrick).
 var exotic: ExoticTrick.Kind = ExoticTrick.Kind.NONE
@@ -415,6 +423,7 @@ func _physics_process(delta: float) -> void:
 	if controls_locked:
 		input = RiderInput.new()
 	motivation_timer = maxf(0.0, motivation_timer - delta)
+	arch_grace = maxf(0.0, arch_grace - delta)
 	if pop_buffer > 0.0:
 		pop_buffer = maxf(0.0, pop_buffer - delta)
 		# Apretó y la ola no lo lanzó a tiempo: se le pasó el momento.
@@ -851,6 +860,36 @@ func geyser_launch(speed: float) -> void:
 	geyser_launched.emit()
 
 
+## Cayó arriba de un arco: rebota hacia adelante y arriba, con motivación (en
+## vez de caerse). Queda a `top_y` (justo arriba de lo que tocó), sube
+## ARCH_BOUNCE_HEIGHT m, va al menos a su velocidad máxima y, si no venía hacia
+## `dir` (el sentido de la carrera, en el plano), se endereza para ese lado.
+## Por ARCH_BOUNCE_GRACE s no choca los arcos (va pasándolo).
+func arch_bounce(top_y: float, dir: Vector2) -> void:
+	if net:
+		return
+	position.y = maxf(position.y, top_y)
+	vertical_speed = maxf(vertical_speed, sqrt(2.0 * stats.gravity * ARCH_BOUNCE_HEIGHT))
+	grounded = false
+	var f := forward()
+	if dir.length() > 0.1 and Vector2(f.x, f.z).normalized().dot(dir.normalized()) < ARCH_BOUNCE_KEEP:
+		heading = atan2(-dir.x, -dir.y)
+	speed = maxf(speed, stats.max_speed)
+	arch_grace = ARCH_BOUNCE_GRACE
+	trigger_motivation()
+	arch_bounced.emit()
+
+
+## Cuánto sube (m) al rebotar arriba de un arco, cuánto rato (s) después no
+## choca los arcos, y hasta qué ángulo (coseno) con el sentido de la carrera
+## sigue para donde iba.
+const ARCH_BOUNCE_HEIGHT := 2.5
+const ARCH_BOUNCE_GRACE := 0.5
+const ARCH_BOUNCE_KEEP := 0.5
+## Mientras es más que 0, no choca los arcos (ver arch_bounce).
+var arch_grace: float = 0.0
+
+
 ## Choque (roca, isla): se cae y queda en `safe_position`, fuera del obstáculo.
 func crash(safe_position: Vector3) -> void:
 	if net:
@@ -868,7 +907,11 @@ func water_height() -> float:
 		return 0.0
 	# (Con una ola cerrada en tubo, la superficie de abajo del surfista: el
 	# piso si está adentro, el techo si va por arriba.)
-	return water.height_below(position.x, position.z, position.y)
+	var h := water.height_below(position.x, position.z, position.y)
+	# Sobre algo que flota (una rampa), su superficie si es más alta.
+	if deck != null:
+		h = maxf(h, deck.deck_height(position))
+	return h
 
 
 ## Pega al Rider a la superficie. Devuelve true si la ola lo lanzó al aire:
@@ -900,6 +943,11 @@ func stick_to_water(delta: float, allow_launch: bool = true) -> bool:
 			# levantan poco, las gigantes mucho.
 			var full := clampf(vertical_speed / FULL_LAUNCH_CLIMB, 0.5, 1.0)
 			vertical_speed = _launch_speed_for(LAUNCH_HEIGHT_PER_WAVE * full)
+		elif water:
+			# Una ola achicada ahí (partida por un arco, apagándose cerca de uno o
+			# de la costa, naciendo o yéndose) levanta en proporción: a la mitad
+			# de su altura, la mitad de alto. Entera, igual que siempre.
+			vertical_speed *= sqrt(water.swell_fullness_at(position.x, position.z))
 		_launched()
 		return true
 	var follow := clampf((h - position.y) / delta, -30.0, 30.0)
@@ -923,6 +971,8 @@ func stick_to_water(delta: float, allow_launch: bool = true) -> bool:
 	grounded = true
 	if water:
 		water_normal = water.normal_at(position.x, position.z)
+	if deck != null:
+		water_normal = deck.deck_normal(position, water_normal)
 	return false
 
 

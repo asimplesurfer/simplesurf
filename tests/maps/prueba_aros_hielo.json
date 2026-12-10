@@ -1,0 +1,9 @@
+{"format": 1, "id": "prueba_aros_hielo", "name": "Prueba aros de hielo", "order": 99, "laps": 2, "ring_radius": 90, "half_width": 20,
+ "ring_count": 9, "rock_count": 6, "water": "hielo",
+ "pieces": [
+  {"type": "iceberg", "x": 0, "z": 0, "size": 30, "shape_seed": 1},
+  {"type": "iceberg", "x": 150, "z": 20, "size": 18, "shape_seed": 3},
+  {"type": "iceberg", "x": -150, "z": -30, "size": 22, "shape_seed": 0},
+  {"type": "iceberg", "x": 20, "z": 160, "size": 26, "shape_seed": 2},
+  {"type": "nitro_ring", "x": 0, "z": -90, "look": "hielo1"}
+ ]}

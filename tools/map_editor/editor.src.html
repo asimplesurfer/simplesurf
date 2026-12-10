@@ -242,8 +242,11 @@ dialog::backdrop { background: rgba(5, 15, 20, 0.5); }
     <button class="tool" data-tool="jungle_canopy" title="Techo de selva: dibujá la zona del río que queda bajo los árboles (no se ve el cielo y se salta más bajo)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c0-6 2-11 9-11s9 5 9 11"/><path d="M2 21h20" stroke-dasharray="2 2"/><circle cx="6" cy="8" r="3" fill="currentColor" stroke="none"/><circle cx="12" cy="5.5" r="3.4" fill="currentColor" stroke="none"/><circle cx="18" cy="8" r="3" fill="currentColor" stroke="none"/></svg></button>
     <button class="tool" data-tool="calm_zone" title="Zona sin olas: clic pone un punto, arrastrar hace curva; cerrala tocando el primer punto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5c1.7-1.4 3.3-1.4 5 0s3.3 1.4 5 0"/><rect x="5" y="9" width="16" height="11" rx="4.5" stroke-dasharray="2.5 2.2"/><path d="M9 14.5h8"/></svg></button>
     <button class="tool" data-tool="border" title="Agregar borde: selva sola alrededor de la pista, siguiendo su forma (O). Tiene dos modos: borde de la pista o en todos lados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="6.5" width="11" height="11" rx="4.5" stroke-dasharray="2.4 2.2"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.6" cy="3.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.4" cy="4.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="3.8" cy="20.2" r="1.9" fill="currentColor" stroke="none"/><circle cx="20.2" cy="19.8" r="1.9" fill="currentColor" stroke="none"/><circle cx="12" cy="2.6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="21.4" r="1.4" fill="currentColor" stroke="none"/></svg><span class="key">O</span></button>
-    <button class="tool" data-tool="island_split" title="Dividir isla: dibujá una línea que cruce una isla tropical y queda partida en dos, con mar en el medio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c2-4 5-5 7-4v14c-3 1-6 0-7-4z"/><path d="M14 5c2-1 5 0 7 4v6c-1 4-4 5-7 4z"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg></button>
+    <button class="tool" data-tool="island_split" title="Dividir isla: dibujá una línea que cruce una isla tropical (o un glaciar) y queda partida en dos, con mar en el medio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c2-4 5-5 7-4v14c-3 1-6 0-7-4z"/><path d="M14 5c2-1 5 0 7 4v6c-1 4-4 5-7 4z"/><path d="M12 2v20" stroke-dasharray="2 2"/></svg></button>
     <button class="tool" data-tool="light_string" title="Guirnalda de luces: tocá una isla tropical y después otra (de noche se prenden)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6c5 6 13 6 18 0"/><circle cx="7" cy="10" r="1.6" fill="currentColor"/><circle cx="12" cy="11.5" r="1.6" fill="currentColor"/><circle cx="17" cy="10" r="1.6" fill="currentColor"/><path d="M3 4v16M21 4v16"/></svg></button>
+    <button class="tool" data-tool="glacier" title="Glaciar: dibujá la figura. Cerca de la pista es una isla de hielo; lejos y alto, un glaciar de fondo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 19h20"/><path d="M4 19V10l4-3 3 2 4-4 5 4v10"/><path d="M8 7v5m3-3v6m4-10v8"/></svg></button>
+    <button class="tool" data-tool="iceberg" title="Témpano: clic para ponerlo; después se arrastra para moverlo. Chocarlo tira de la tabla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 16c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 8 0"/><path d="M6 14l3-8 3 3 3-5 4 10"/><path d="M8 19l4 3 5-3"/></svg></button>
+    <button class="tool" data-tool="ramp" title="Rampa: clic sobre la pista; mira sola hacia donde va la carrera. Subiéndola se sale volando y se gana nitro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 18c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 8 0"/><path d="M4 15l14-8v8"/><path d="M8 13l2-1m2-1l2-1"/></svg></button>
     <button class="tool" data-tool="island" title="Isla tropical redonda (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="16" rx="8" ry="3.5"/><path d="M12 15V8m0 0c-2-2-4-2-5-1m5 1c2-2 4-2 5-1m-5 1c-1-2-1-3.5 0-4.5"/></svg><span class="key">I</span></button>
     <button class="tool" data-tool="geyser" title="Géiser (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="19" rx="6" ry="2"/><path d="M12 17V6m-3 4l3-4 3 4M8 13c-1-2 0-4 1-5m7 5c1-2 0-4-1-5"/></svg><span class="key">G</span></button>
     <button class="tool" data-tool="nitro_ring" title="Aro de nitro: clic sobre la pista; después se arrastra para moverlo (N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><ellipse cx="12" cy="10.5" rx="5" ry="6.5"/><path d="M3 20c2-1.2 4-1.2 6 0s4 1.2 6 0 4-1.2 6 0"/></svg><span class="key">N</span></button>
@@ -339,6 +342,8 @@ for (const c of CATALOG) {
   REQUIRED[c.type] = c.required || [];
 }
 const GEYSER_RADIUS = 4;
+// Lo que ocupa un témpano en el agua (m): un poco menos que su tamaño (IcebergPiece).
+const bergRadius = (p) => (p.size ?? PIECES.iceberg?.params.find((r) => r[0] === "size")?.[3] ?? 10) * 0.82;
 const nodesOf = (p) => p[DRAWN[p.type].key];
 const isClosed = (p) => DRAWN[p.type]?.closed !== false;
 
@@ -843,6 +848,8 @@ function draw() {
   };
   // Agua de río: más oscura y verdosa (como en el juego).
   if (map.water === "rio") { C.out = "#0d3330"; C.sea = "#18524a"; C.lane = "#2f7a68"; }
+  // Agua de hielo: azul fría y honda (como en el juego).
+  if (map.water === "hielo") { C.out = "#0e2744"; C.sea = "#1b426a"; C.lane = "#3d7fa6"; }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = C.out;
   ctx.fillRect(0, 0, W, H);
@@ -870,7 +877,10 @@ function draw() {
   }
 
   // Piezas (las rocas, semitransparentes, encima de la pista).
-  map.pieces.forEach((p, i) => { if (p.type === "tropical_island") drawIsle(p, shapes[i], C, sel?.kind === "piece" && sel.i === i); });
+  map.pieces.forEach((p, i) => {
+    if (p.type === "tropical_island") drawIsle(p, shapes[i], C, sel?.kind === "piece" && sel.i === i);
+    else if (p.type === "glacier") drawGlacier(p, shapes[i], C, sel?.kind === "piece" && sel.i === i);
+  });
   // Con Agregar borde: cómo va a quedar (las orillas que se sacan no se ven).
   const preview = tool === "border" && borderView?.pieces ? borderView : null;
   map.pieces.forEach((p, i) => { if (p.type === "jungle_bank" && !(preview && borderOpts.replace)) drawJungle(p, shapes[i], C, sel?.kind === "piece" && sel.i === i); });
@@ -881,7 +891,7 @@ function draw() {
     if (p.type === "rock_formation") drawRock(p, shapes[i], line, C, on);
     else if (p.type === "light_string") { if (!layerHidden(p.type)) drawLights(p, C, on); }
     else if (p.type === "calm_zone") drawCalm(p, shapes[i], C, on);
-    else if (p.type === "tropical_island" || p.type === "island_split" || p.type === "jungle_bank") return; // ya dibujadas
+    else if (p.type === "tropical_island" || p.type === "glacier" || p.type === "island_split" || p.type === "jungle_bank") return; // ya dibujadas
     else if (DRAWN[p.type]) drawShapeGeneric(p, shapes[i], C, on);
     else if (p.a && p.b) drawTwoGeneric(p, C, on);
     else if (!layerHidden(p.type)) drawPiece(p, C, on);
@@ -1023,7 +1033,9 @@ function ring(s, r, color, handle) {
 // diseño elegido es automático: el juego le pone uno del reparto del mapa.
 const RING_HALF = PIECES.nitro_ring?.looks || {};
 const RING_AUTO_HALF = 3;
-const ringFamily = (look) => (!look ? "auto" : look.startsWith("delfines") ? "delfines" : look.startsWith("arco") ? "arco" : "auto");
+const ringFamily = (look) => (!look ? "auto" : look.startsWith("delfines") || look.startsWith("pinguinos") ? "delfines" : look.startsWith("arco") || look.startsWith("hielo") ? "arco" : "auto");
+// Los diseños de aro de los mapas de hielo (arcos de hielo y pingüinos).
+const ringIsIce = (look) => (PIECES.nitro_ring?.ice_looks || []).includes(look);
 const ringName = (look) => (PIECES.nitro_ring?.params.find((q) => q[0] === "look")?.[4] || []).find((o) => o[0] === (look || ""))?.[1] || "Automático";
 // Visto desde arriba, de frente a la carrera: una raya que cruza la pista del
 // ancho del diseño (el salto de los delfines o el arco con sus patas; punteada
@@ -1037,10 +1049,12 @@ function drawNitroRing(p, C, on) {
   const a = [s[0] - dir[1] * half, s[1] + dir[0] * half], b = [s[0] + dir[1] * half, s[1] - dir[0] * half];
   ctx.lineCap = "round";
   if (fam === "arco") {
-    ctx.strokeStyle = "#a9835f"; ctx.lineWidth = Math.max(3, 1.4 * cam.zoom);
+    // De piedra, o de hielo en los mapas de hielo.
+    const ice = ringIsIce(p.look);
+    ctx.strokeStyle = ice ? "#8fd0ec" : "#a9835f"; ctx.lineWidth = Math.max(3, 1.4 * cam.zoom);
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     const r = Math.max(3.5, 1.3 * cam.zoom);
-    for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.fillStyle = "#7a5b40"; ctx.fill(); }
+    for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.fillStyle = ice ? "#4aa8d8" : "#7a5b40"; ctx.fill(); }
   } else if (fam === "delfines") {
     // El salto, de costado a costado (un poco curvo) con el chapuzón en cada punta.
     const bow = [s[0] + dir[0] * half * 0.35, s[1] + dir[1] * half * 0.35];
@@ -1059,6 +1073,45 @@ function drawNitroRing(p, C, on) {
   }
   if (on) ring(s, half, C.sel, false);
 }
+// Rampa, vista desde arriba y a escala: un trapecio que mira hacia donde va
+// la carrera (la entrada, ancha, atrás; la punta adelante), con el bloque que
+// se choca alrededor de la parte alta y flechas hacia la punta.
+const RAMP = PIECES.ramp || { sizes: [], shoulder: 1.25, back: 1 };
+function rampDir(p) {
+  const d = nearestOnTrack([p.x, p.z])?.dir || [1, 0];
+  return p.reverse ? [-d[0], -d[1]] : d;
+}
+function rampSize(p) {
+  return RAMP.sizes?.[p.size ?? 1] || { length: 12, half_width: 3.2, entry_half_width: 4.16 };
+}
+function drawRamp(p, C, on) {
+  const d = rampDir(p), n = [-d[1], d[0]], sz = rampSize(p), L = sz.length / 2;
+  const at = (along, side) => toScreen([p.x + d[0] * along + n[0] * side, p.z + d[1] * along + n[1] * side]);
+  const poly = (pts) => { ctx.beginPath(); pts.forEach((q, k) => ctx[k ? "lineTo" : "moveTo"](q[0], q[1])); ctx.closePath(); };
+  // El bloque: los costados altos y la pared de atrás de la punta.
+  const sh = RAMP.shoulder ?? 1.25, bk = RAMP.back ?? 1;
+  poly([at(0, sz.half_width + sh), at(L + bk, sz.half_width + sh), at(L + bk, -sz.half_width - sh), at(0, -sz.half_width - sh)]);
+  ctx.fillStyle = "#dff1f8"; ctx.fill();
+  // La pista de arriba: azul, más clara en la entrada.
+  poly([at(-L, sz.entry_half_width), at(L, sz.half_width), at(L, -sz.half_width), at(-L, -sz.entry_half_width)]);
+  const g = ctx.createLinearGradient(...at(-L, 0), ...at(L, 0));
+  g.addColorStop(0, "#9fd6ee"); g.addColorStop(1, "#2a84c0");
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.9)"; ctx.lineWidth = on ? 2.2 : 1.2; ctx.stroke();
+  // Flechas hacia la punta.
+  if (sz.length * cam.zoom > 14) {
+    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 1.5;
+    for (const f of [-0.45, 0, 0.45]) {
+      const w = sz.half_width * 0.55;
+      const a = at(f * L - 1, w), b = at(f * L + 1, 0), c = at(f * L - 1, -w);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
+    }
+  }
+  if (on || cam.zoom > 3) pieceLabel(p, toScreen([p.x, p.z]), -Math.max(10, sz.entry_half_width * cam.zoom) - 6);
+  if (on) ring(toScreen([p.x, p.z]), Math.max(9, L * cam.zoom), C.sel, false);
+}
+// Lo que tapa una rampa (m alrededor de su centro), para elegirla.
+const rampReach = (p) => rampSize(p).length / 2;
 const CHECKPOINT_COLOR = "#ffc74d";
 // Las pasadas de la pista (la principal) a menos de `reach` m de `w`: el punto
 // más cercano de cada una {s, q, dir}. En un cruce son dos (como
@@ -1223,6 +1276,7 @@ function crowdPeople(p) {
 }
 function drawPiece(p, C, on) {
   if (p.type === "nitro_ring") return drawNitroRing(p, C, on);
+  if (p.type === "ramp") return drawRamp(p, C, on);
   if (p.type === "checkpoint") return drawCheckpoint(p, C, on);
   const s = toScreen([p.x, p.z]);
   if (p.type === "geyser") {
@@ -1251,6 +1305,15 @@ function drawPiece(p, C, on) {
     ctx.beginPath(); ctx.arc(s[0], s[1], r, 0, Math.PI * 2); ctx.fillStyle = "#5b5f68"; ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 1.5; ctx.stroke();
     if (on) ring(s, r, C.sel, false);
+  } else if (p.type === "iceberg") {
+    const r = Math.max(4, bergRadius(p) * cam.zoom);
+    ctx.beginPath();
+    for (let k = 0; k < 7; k++) { const a = (k / 7) * Math.PI * 2 + (p.shape_seed ?? 1); const rr = r * (k % 2 ? 0.86 : 1); ctx[k ? "lineTo" : "moveTo"](s[0] + Math.cos(a) * rr, s[1] + Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fillStyle = "#cfe9f5"; ctx.fill();
+    ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.9)"; ctx.lineWidth = on ? 2.2 : 1.4; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(s[0] - r * 0.5, s[1] + r * 0.2); ctx.lineTo(s[0], s[1] - r * 0.45); ctx.lineTo(s[0] + r * 0.45, s[1] + r * 0.3);
+    ctx.strokeStyle = "#5aa6d6"; ctx.lineWidth = 1.2; ctx.stroke();
+    if (r > 26) pieceLabel(p, s, r * 0.75);
   } else if (p.type === "buoy") {
     drawBuoy(s, p.color || BUOY_RED, on, C);
   } else if (p.type === "no_buoy") {
@@ -1363,9 +1426,12 @@ function drawRock(p, poly, line, C, on) {
     ctx.strokeStyle = C.glow; ctx.globalAlpha = 0.6; ctx.lineWidth = Math.max(1.5, map.half_width * 0.5 * cam.zoom); ctx.stroke(); ctx.globalAlpha = 1;
     ctx.restore();
   }
+  // En un mapa de hielo la cueva es de hielo (los colores de piedra no
+  // cambian nada ahí); una roca que no tapa la pista sigue de piedra.
+  const ice = cave && map.water === "hielo";
   pathLine(poly, true);
-  ctx.fillStyle = hexA(p.stone_low || "#8a4a2e", cave ? 0.5 : 0.78); ctx.fill();
-  ctx.strokeStyle = on ? C.sel : hexA(p.stone_high || "#b89a74", 0.95); ctx.lineWidth = on ? 2.2 : 1.6; ctx.stroke();
+  ctx.fillStyle = ice ? hexA("#5aa6d6", 0.55) : hexA(p.stone_low || "#8a4a2e", cave ? 0.5 : 0.78); ctx.fill();
+  ctx.strokeStyle = on ? C.sel : ice ? "rgba(244,250,253,0.95)" : hexA(p.stone_high || "#b89a74", 0.95); ctx.lineWidth = on ? 2.2 : 1.6; ctx.stroke();
   // Agujeros del techo.
   (p.skylights || []).forEach((sk, k) => {
     const s = toScreen(sk);
@@ -1374,7 +1440,7 @@ function drawRock(p, poly, line, C, on) {
   });
   const c = centroid(poly), s = toScreen(c);
   ctx.font = "600 12px Outfit, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff";
-  ctx.fillText(cave ? `cueva · techo ${p.ceiling ?? 12} m` : p.opening ? "roca con arco" : "roca", s[0], s[1]);
+  ctx.fillText(cave ? `${ice ? "cueva de hielo" : "cueva"} · techo ${p.ceiling ?? 12} m` : p.opening ? "roca con arco" : "roca", s[0], s[1]);
   ctx.textAlign = "start";
 }
 // Orilla de selva: barro en el borde y adentro la selva (verde oscuro, con
@@ -1450,6 +1516,22 @@ function drawIsle(p, poly, C, on) {
   pathLine(poly, true); ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.7)"; ctx.lineWidth = on ? 2.2 : 1.2; ctx.stroke();
   const c = toScreen(centroid(poly));
   ctx.font = "600 12px Outfit, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.fillText("isla tropical", c[0], c[1]); ctx.textAlign = "start";
+}
+// Glaciar: la orilla de nieve (blanca) y adentro el hielo, más azul cuanto
+// más alto (una isla de hielo chata es toda nieve).
+function drawGlacier(p, poly, C, on) {
+  if (!poly || poly.length < 3) return;
+  const h = p.height ?? 15;
+  const ice = h <= 0.5 ? "#dcecf6" : h < 10 ? "#a9d6ec" : h < 20 ? "#7fc0e2" : h < 40 ? "#5aa6d6" : "#3f88c4";
+  ctx.save(); pathLine(poly, true); ctx.clip();
+  ctx.fillStyle = ice; ctx.fill();
+  pathLine(poly, true); ctx.strokeStyle = "#f4fafd"; ctx.lineJoin = "round";
+  ctx.lineWidth = 2 * (p.shore_width ?? 5) * cam.zoom; ctx.stroke();
+  ctx.restore();
+  pathLine(poly, true); ctx.strokeStyle = on ? C.sel : "rgba(255,255,255,0.8)"; ctx.lineWidth = on ? 2.2 : 1.2; ctx.stroke();
+  const c = toScreen(centroid(poly));
+  ctx.font = "600 12px Outfit, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = h <= 0.5 ? "#2c5f86" : "#fff";
+  ctx.fillText(h <= 0.5 ? "isla de hielo" : "glaciar", c[0], c[1]); ctx.textAlign = "start";
 }
 // Corte que divide islas: una franja de mar (del color del agua de afuera)
 // por encima de las islas que cruza, con su línea punteada.
@@ -2691,7 +2773,7 @@ function hitTest(s) {
     const p = map.pieces[i];
     if (!("x" in p) || layerHidden(p.type)) continue;
     const r = CROWD[p.type] ? Math.max(4, (p.length ?? CROWD[p.type].len) * 0.4) : p.type === "rock_arch" || p.type === "waterfall" || p.type === "shipwreck" ? 12
-      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : GEYSER_RADIUS + 2;
+      : p.type === "nitro_ring" ? Math.max(GEYSER_RADIUS + 2, RING_HALF[p.look] ?? 0) : p.type === "iceberg" ? bergRadius(p) : p.type === "ramp" ? rampReach(p) : GEYSER_RADIUS + 2;
     if (dist(w, [p.x, p.z]) < Math.max(r, 9 / cam.zoom)) return { kind: "piece", i };
   }
   const { shapes, line } = computed();
@@ -3171,9 +3253,10 @@ function cancelDrawing() {
 const TOOL_GROUPS = [
   ["", [["select", "Elegir"], ["pan", "Mover vista"]]],
   ["Pista", [["paint", "Pintar"], ["track", "Puntos"], ["branch", "Camino alt."], ["start", "Meta"], ["checkpoint", "Control"]]],
-  ["En la pista", [["nitro_ring", "Aro"], ["rock", "Roca"], ["geyser", "Géiser"], ["waterfall", "Cascada"], ["calm_zone", "Sin olas"], ["buoy", "Boya"], ["no_buoy", "Sin boyas"]]],
+  ["En la pista", [["nitro_ring", "Aro"], ["ramp", "Rampa"], ["rock", "Roca"], ["geyser", "Géiser"], ["waterfall", "Cascada"], ["calm_zone", "Sin olas"], ["buoy", "Boya"], ["no_buoy", "Sin boyas"]]],
   ["Islas", [["tropical_island", "Isla"], ["island", "Isla redonda"], ["island_split", "Dividir"], ["light_string", "Luces"]]],
   ["Selva", [["jungle_bank", "Orilla"], ["border", "Borde"], ["jungle_canopy", "Techo"]]],
+  ["Hielo", [["glacier", "Glaciar"], ["iceberg", "Témpano"]]],
   ["Público", [["grandstand", "Tribuna"], ["crowd_boat", "Barco con gente"]]],
   ["Paisaje", [["rock_formation", "Roca o cueva"], ["rock_arch", "Arco"], ["shipwreck", "Barco hundido"]]],
 ];
@@ -3560,7 +3643,8 @@ function refreshPanel() {
     g = group(box, "Datos", `${cap(map.name)} · ${map.laps} ${map.laps === 1 ? "vuelta" : "vueltas"}`);
     mf("name"); mf("order"); mf("laps"); mf("max_bots");
     g.append(note("Cuántos bots se pueden elegir en el menú con este mapa. Con 3 o menos anda bien en cualquier mapa; más bots (hasta 7) solo en mapas livianos, sin mucha selva ni islas."));
-    g.append(field("Agua", "choice", map.water || "mar", (v) => (map.water = v), { id: "water", choices: [["mar", "Mar"], ["rio", "Río"]] }));
+    g.append(field("Agua", "choice", map.water || "mar", (v) => (map.water = v), { id: "water", choices: [["mar", "Mar"], ["rio", "Río"], ["hielo", "Hielo"]] }));
+    if (map.water === "hielo") g.append(note("Mapa de hielo: las rocas son bloques de hielo, los aros son de hielo, el público va abrigado, de noche hay aurora y la tormenta es nevada."));
 
     g = group(box, "Pista", `${map.half_width * 2} m de ancho`);
     mf("half_width");
@@ -3700,8 +3784,12 @@ function refreshPanel() {
       box.append(field("x (m)", "num", round(p.x), (v) => (p.x = v), { bind: "x" }));
       box.append(field("z (m)", "num", round(p.z), (v) => (p.z = v), { bind: "z" }));
     }
-    for (const [k, label, kind, d, choices] of def?.params || []) {
+    for (const [k, label, kind, d, all] of def?.params || []) {
       let set = (v) => (p[k] = v);
+      // Aros: solo los diseños del ambiente del mapa (de hielo en un mapa de
+      // hielo; los demás, en el resto). El que ya tiene, siempre.
+      let choices = all;
+      if (p.type === "nitro_ring" && k === "look" && all) choices = all.filter((o) => !o[0] || o[0] === p.look || ringIsIce(o[0]) === (map.water === "hielo"));
       if (p.type === "light_string" && k === "lines") set = (v) => (p[k] = Math.max(1, Math.min(20, v)));
       const auto = autoValue(p, s.i, k);
       box.append(field(label, kind, auto !== null ? auto : p[k] ?? d, set, { id: k, bind: k, choices }));
@@ -3727,6 +3815,7 @@ function refreshPanel() {
       box.append(note(cave
         ? "Tapa la pista: es una cueva. Con el techo bajo, los saltos adentro son más bajos (nunca tocan el techo)."
         : "No toca la pista: es una roca de paisaje. Con \"Arco abajo\" se ve el mar a través."));
+      if (cave && map.water === "hielo") box.append(note("Como el mapa es de hielo, es una cueva de hielo, con carámbanos y el agua que brilla adentro. Los colores de piedra acá no cambian nada."));
       const row = document.createElement("div"); row.className = "row";
       row.append(btn("Agujero en el techo", () => {
         const c = centroid(shapes[s.i]); p.skylights = p.skylights || []; p.skylights.push(c); sel.sky = p.skylights.length - 1; commit(); refreshPanel();
@@ -3762,7 +3851,7 @@ function refreshPanel() {
       box.append(cr);
     }
     if (p.type === "light_string") box.append(note("Cada cable sale atado a una palmera alta cerca de una punta y llega a otra cerca de la otra punta. De día se ven los focos de color; de noche (o al atardecer) se prenden. Arrastrá las puntas para moverlas."));
-    if (p.type === "island_split") box.append(note("Cada isla tropical que la línea cruza de lado a lado queda partida en islas separadas, con mar en el medio. Si entra desde el mar sin cruzarla, le hace una bahía."));
+    if (p.type === "island_split") box.append(note("Cada isla tropical o glaciar que la línea cruza de lado a lado queda partido en dos, con mar en el medio. Si entra desde el mar sin cruzarlo, le hace una bahía."));
     if (DRAWN[p.type] && s.node >= 0) {
       const row = document.createElement("div"); row.className = "row";
       const n = nodesOf(p)[s.node];
@@ -3998,7 +4087,7 @@ function review() {
       if (!c) out.push(["bad", `Pieza desconocida: "${p.type}" (el juego no la tiene).`]);
       else if (c.solid && c.place === "shape" && shapes[i]?.length >= 3 && rockTouchesTrack(shapes[i], line, landMargin(p.type)))
         out.push(["bad", `${c.name}: pisa la pista.`]);
-      else if (c.solid && c.place === "point" && distToLine([p.x, p.z], line) < map.half_width + 2)
+      else if (c.solid && c.place === "point" && distToLine([p.x, p.z], line) < map.half_width + 2 + (p.type === "iceberg" ? bergRadius(p) : 0))
         out.push(["bad", `${c.name}: pisa la pista.`]);
       if (p.type === "light_string" && p.a && p.b) {
         const isles = map.pieces.map((q, k) => (q.type === "tropical_island" ? shapes[k] : null));
@@ -4008,28 +4097,43 @@ function review() {
         else if (ia === ib) out.push(["bad", "Una guirnalda tiene las dos puntas en la misma isla."]);
       }
       if (p.type === "island_split" && shapes[i]?.length >= 2) {
-        const isles = map.pieces.map((q, k) => (q.type === "tropical_island" ? shapes[k] : null)).filter((q) => q && q.length >= 3);
-        if (!shapes[i].some((pt) => isles.some((poly) => pointInPoly(pt, poly)))) out.push(["warn", "Hay un corte que no pasa por ninguna isla tropical: no divide nada."]);
+        const isles = map.pieces.map((q, k) => (q.type === "tropical_island" || q.type === "glacier" ? shapes[k] : null)).filter((q) => q && q.length >= 3);
+        if (!shapes[i].some((pt) => isles.some((poly) => pointInPoly(pt, poly)))) out.push(["warn", "Hay un corte que no pasa por ninguna isla ni glaciar: no divide nada."]);
       }
       if (p.type === "rock_formation" && shapes[i]?.length >= 3 && rockTouchesTrack(shapes[i], line) && (p.ceiling ?? 12) < 7)
         out.push(["warn", "Una cueva tiene el techo muy bajo (menos de 7 m): la cámara puede quedar dentro de la roca."]);
     });
     // Aros de nitro: sobre la pista, sin meterse en la orilla (el juego deja
     // pasar un diseño 2 m de las corcheras) y ninguno en la largada.
-    let ringsOut = 0, ringsWide = 0, ringsStart = 0;
+    let ringsOut = 0, ringsWide = 0, ringsStart = 0, ringsOther = 0;
     const total = lineLength(line);
     for (const p of map.pieces) {
       if (p.type !== "nitro_ring") continue;
       const near = nearestOnTrack([p.x, p.z]);
       if (!near || near.d > map.half_width) { ringsOut++; continue; }
       if (p.look && near.d + (RING_HALF[p.look] ?? 0) > map.half_width + 2) ringsWide++;
+      if (p.look && ringIsIce(p.look) !== (map.water === "hielo")) ringsOther++;
       if (near.s !== null && (near.s < 0.0716 * total || near.s > total * (1 - 0.019))) ringsStart++;
     }
+    // Rampas: sobre la pista y enteras adentro (como RampPiece.check).
+    let rampsOut = 0, rampsWide = 0;
+    for (const p of map.pieces) {
+      if (p.type !== "ramp") continue;
+      const near = nearestOnTrack([p.x, p.z]);
+      if (!near || near.d > map.half_width) { rampsOut++; continue; }
+      if (near.d + rampSize(p).entry_half_width > map.half_width) rampsWide++;
+    }
+    if (rampsOut) out.push(["bad", rampsOut === 1 ? "Hay una rampa fuera de la pista: arrastrala adentro de las corcheras." : `Hay ${rampsOut} rampas fuera de la pista: arrastralas adentro de las corcheras.`]);
+    if (rampsWide) out.push(["bad", rampsWide === 1 ? "Una rampa se sale por el costado de la pista: correla hacia el medio o elegí una más chica." : `${rampsWide} rampas se salen por el costado de la pista: corrélas hacia el medio o elegí unas más chicas.`]);
     if (ringsOut) out.push(["bad", ringsOut === 1 ? "Hay un aro de nitro fuera de la pista: arrastralo adentro de las corcheras." : `Hay ${ringsOut} aros de nitro fuera de la pista: arrastralos adentro de las corcheras.`]);
     // Tribunas y barcos con gente metidos en la pista.
     const inLane = map.pieces.filter((p) => CROWD[p.type] && [[p.x, p.z], crowdTip(p), [2 * p.x - crowdTip(p)[0], 2 * p.z - crowdTip(p)[1]]].some((q) => distToLine(q, line, !line.open) < map.half_width)).length;
     if (inLane) out.push(["warn", inLane === 1 ? "Una tribuna o un barco con gente pisa la pista: no se choca, se pasa por adentro. Corrélo al costado." : `${inLane} tribunas o barcos con gente pisan la pista: no se chocan, se pasa por adentro. Corrélos al costado.`]);
     if (ringsWide) out.push(["warn", ringsWide === 1 ? "Un aro de nitro no entra a lo ancho donde está: se mete en la orilla. Corrélo más al medio o elegí un diseño más angosto (o Automático)." : `${ringsWide} aros de nitro no entran a lo ancho donde están: se meten en la orilla. Corrélos más al medio o elegí diseños más angostos (o Automático).`]);
+    if (ringsOther) {
+      const ice = map.water === "hielo";
+      out.push(["warn", (ringsOther === 1 ? "Un aro de nitro tiene un diseño " : `${ringsOther} aros de nitro tienen un diseño `) + (ice ? "de mar (este mapa es de hielo)" : "de hielo (este mapa no es de hielo)") + ". Elegí uno del mapa o Automático."]);
+    }
     if (ringsStart) out.push(["warn", ringsStart === 1 ? "Hay un aro de nitro en la largada: los surfistas arrancan justo ahí." : `Hay ${ringsStart} aros de nitro en la largada: los surfistas arrancan justo ahí.`]);
     // Puntos de control: sobre la pista, no en un tramo con caminos
     // alternativos, en el orden de la carrera y no pegados entre sí (como
