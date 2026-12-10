@@ -322,7 +322,12 @@ func track_problems() -> PackedStringArray:
 			continue
 		var q: Variant = piece.blocks_track(samples)
 		if q is Vector2:
-			var what := "una isla tropical" if piece.type == "tropical_island" else "una pieza \"%s\"" % piece.type
+			# Con el nombre que le da el editor ("un glaciar"); si no tiene, su tipo.
+			var what := str(piece.editor_entry().get("what", ""))
+			if piece.type == "tropical_island":
+				what = "una isla tropical"
+			elif what == "":
+				what = "una pieza \"%s\"" % piece.type
 			out.append("%s tapa la pista cerca de (%d, %d)" % [what, roundi(q.x), roundi(q.y)])
 		var problem := piece.check(track, half_width)
 		if problem != "":

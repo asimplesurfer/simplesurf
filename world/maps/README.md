@@ -277,6 +277,45 @@ el mar sin cruzarla entera, le hace una bahía. No importa en qué lugar de la
 lista de piezas esté el corte: las islas lo buscan al prepararse (ver
 `TropicalIslandPiece.prepare`).
 
+### Mapas de hielo (glaciares y témpanos)
+
+Un mapa con `"water": "hielo"` es un mapa polar. Además del agua (azul fría y
+honda), el juego cambia solo lo que hace falta para que todo sea del mismo
+lugar, sin que el mapa lo pida:
+
+- Las rocas (`rock_count` y las piezas `rock`) son **bloques de hielo**. Se
+  chocan igual que una roca.
+- Los aros de nitro son **de hielo** (arcos de hielo y pingüinos que saltan en
+  vez de delfines).
+- El público va **abrigado**, con pingüinos alrededor, y la tribuna y los
+  barcos, nevados.
+- De noche hay **aurora boreal**, el horizonte es de montañas nevadas y la
+  tormenta es una **nevada**.
+
+El glaciar (`glacier`) se dibuja como figura cerrada, igual que una isla
+tropical. Toda la figura es hielo: una orilla baja de nieve (`shore_width`) y,
+más adentro, la pared de hielo con nieve arriba. `height` dice qué es:
+
+- **0**: una isla de hielo chata, con lomas de nieve (para el público).
+- **7 a 28**: un glaciar; con la pista al lado hace de pared (un fiordo, si
+  hay uno de cada lado).
+- **50**: una montaña de hielo, para el fondo.
+
+En la orilla que mira a la pista hay público (`crowd`, igual que en la isla
+tropical: automático si queda a menos de 20 m de la pista). Del lado de la
+pista lleva bloques de hielo al pie y placas que flotan; arriba, agujas
+(`spires`). De lejos y del lado que no se ve, todo más simple (pesa menos).
+Un corte (`island_split`) también parte glaciares.
+
+El témpano (`iceberg`) es un punto: un bloque de hielo que flota, de `size`
+metros. Va fuera de la pista: pegado a la corchera es un obstáculo de la
+orilla (por ejemplo, del lado de adentro de una curva) y lejos, paisaje.
+
+Los modelos de hielo (témpanos, bloques, agujas, placas, arcos, rampas) salen
+de Blender por código: `tools/models/ice.py` (ver `tools/models/ice_common.py`)
+escribe `assets/models/ice/`. Los colores y el material del hielo de todo el
+juego están en `world/pieces/lib/ice_look.gd`.
+
 ### Orillas de selva que rodean el río
 
 Una orilla de selva (`jungle_bank`) puede encerrar todo el río: se dibuja de un
