@@ -99,8 +99,15 @@ si cambió algo en `server/`.
   le das a alguien, se cae en su compu). Arrancan juntos (cada compu avisa
   cuando cargó y recién ahí empieza la cuenta) y los resultados salen iguales
   en todas.
-- **Pausa**: online no frena el juego (los demás siguen); dice **Salir de la
+- **Pausa**: la pausa de uno pausa a todos; a los demás les dice **Pausa
+  puesta por** (el nombre). Cualquiera la saca (Continuar o ESC) y se saca para
+  todos; si se va el que la puso, también se saca. Tiene **Salir de la
   partida**. Al terminar, se vuelve a la sala para correr otra.
+- **Pestaña de fondo**: en una partida online (en la sala o corriendo) el juego
+  sigue andando aunque la pestaña no esté a la vista (otra pestaña adelante,
+  la ventana minimizada): tu surfista sigue, la cuenta regresiva va pareja y,
+  si armaste la partida, los bots siguen. Mientras está escondida no se dibuja.
+  En los otros modos, de fondo se frena como siempre.
 - Si alguien se va, sus surfistas desaparecen y la carrera sigue. Si se va
   quien armó la partida, la sala se cierra y los demás vuelven al lobby.
 - Las olas online son siempre las del modo contrarreloj (iguales en todas las
@@ -110,9 +117,10 @@ si cambió algo en `server/`.
 
 - **Una persona por compu** (nada de pantalla dividida online).
 - **Solo el modo carrera** (ni trucos, ni sumo, ni contrarreloj).
-- Si la pestaña del navegador queda **de fondo**, el navegador frena el juego:
-  ese surfista se queda quieto para los demás (y si es quien armó la partida,
-  también los bots).
+- Si la pestaña queda **de fondo mucho rato** o la compu ahorra energía (por
+  ejemplo, una notebook con la tapa cerrada), el navegador puede congelarla
+  igual: eso no se puede evitar desde la página. Ese surfista se queda quieto
+  para los demás (y si es quien armó la partida, también los bots).
 - Solo los mapas que vienen con el juego (no los del editor).
 - Con joystick no se puede escribir el nombre: queda el que estaba guardado
   (o "Surfista", si nunca se escribió uno).

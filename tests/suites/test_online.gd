@@ -332,12 +332,34 @@ func _test_race() -> void:
 	var names_a := race_a.ranking().map(func(r: Rider) -> String: return r.display_name)
 	var names_b := race_b.ranking().map(func(r: Rider) -> String: return r.display_name)
 	_check(names_a == names_b and race_b.finished(bot_b), "los mismos resultados en las dos (%s / %s)" % [str(names_a), str(names_b)])
-	# La pausa no frena la carrera online.
+	# La pausa es de todos: la pone Beto y se pausa en las dos compus (en la
+	# de Ana dice quién la puso); la saca cualquiera (acá Ana) y sigue en las dos.
 	race_b.toggle_pause()
-	await process_frame
-	_check(not root.get_tree().paused and beto_b.controls_locked, "online, la pausa no frena el juego (solo suelta los controles)")
+	await _settle()
+	_check(root.get_tree().paused and race_b.pause_menu.is_open() and race_a.pause_menu != null and race_a.pause_menu.is_open(),
+		"online, la pausa de uno pausa a todos")
+	var by_a := race_a.pause_menu.find_child("PausedBy", true, false) as Label if race_a.pause_menu else null
+	var by_b := race_b.pause_menu.find_child("PausedBy", true, false) as Label
+	_check(by_a != null and by_a.visible and by_a.text == "Pausa puesta por Beto" and not by_b.visible,
+		"y a la otra le dice quién la puso (%s)" % (by_a.text if by_a else "-"))
+	_check(race_a.net.paused_by == race_a.net.peers().filter(func(p: int) -> bool: return p != race_a.net.my_id)[0],
+		"(y sabe que fue la otra compu)")
+	race_a.toggle_pause()
+	await _settle()
+	_check(not root.get_tree().paused and not race_a.pause_menu.is_open() and not race_b.pause_menu.is_open(),
+		"la saca cualquiera (Ana) y sigue en las dos")
+	_check(race_a.net.paused_by == 0 and race_b.net.paused_by == 0, "y ya nadie la tiene puesta")
+	# Si se va quien la puso, se saca sola.
 	race_b.toggle_pause()
-	await process_frame
+	await _settle()
+	_check(race_a.pause_menu.is_open(), "(Beto la pone de nuevo)")
+	race_b.net._on_left(race_b.net.my_id)
+	race_a.net._on_left(race_b.net.my_id)
+	await _settle()
+	_check(not race_a.pause_menu.is_open(), "si se va quien la puso, se saca")
+	if race_b.pause_menu.is_open():
+		race_b.pause_menu.close(false)
+	await _settle()
 	for scene: Node in [pair[0], pair[1]]:
 		scene.queue_free()
 	(pair[2] as Node).queue_free()

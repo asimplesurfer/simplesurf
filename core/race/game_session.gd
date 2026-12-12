@@ -232,16 +232,31 @@ var pause_menu: PauseMenu
 
 ## Abre o cierra el menú de pausa (ESC / Start).
 func toggle_pause() -> void:
-	if pause_menu == null:
-		pause_menu = PauseMenu.new()
-		pause_menu.name = "PauseMenu"
-		pause_menu.session = self
-		var parent := get_parent() if get_parent() else self
-		parent.add_child(pause_menu)
+	_ensure_pause_menu()
 	if pause_menu.is_open():
 		pause_menu.close()
 	else:
 		pause_menu.open()
+
+
+## Online: otra compu puso la pausa (`by`: quién) o la sacó; acá se abre o se
+## cierra sin volver a avisar (ver NetRace).
+func remote_pause(paused: bool, by: String = "") -> void:
+	_ensure_pause_menu()
+	if paused:
+		pause_menu.open(by)
+	else:
+		pause_menu.close(false)
+
+
+func _ensure_pause_menu() -> void:
+	if pause_menu:
+		return
+	pause_menu = PauseMenu.new()
+	pause_menu.name = "PauseMenu"
+	pause_menu.session = self
+	var parent := get_parent() if get_parent() else self
+	parent.add_child(pause_menu)
 
 
 ## Truco que muestra la próxima vez el visor (tecla G).
