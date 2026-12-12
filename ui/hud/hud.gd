@@ -242,7 +242,21 @@ var _gain_flash: float = 0.0
 var _last_nitro: float = 0.0
 var _full_look: float = 0.0
 var _nitro_box: VBoxContainer
-var _hint: Control
+var _hint: ControlsHint
+## La guía de controles a la vista todo el tiempo (el tutorial: se va llenando
+## con lo que se aprende, ver set_hint).
+var hint_always: bool = false
+## La vuelta, el puesto y el minimapa (el tutorial los esconde mientras se
+## practica).
+var race_info: bool = true
+## Arriba a la izquierda: el minimapa y la vuelta.
+var _top_left: VBoxContainer
+## Si no está vacío, va en lugar de "VUELTA n/m" (el tutorial: "PRÁCTICA").
+var lap_text: String = ""
+## Lo de los modos con historia (el tutorial): los diálogos, el objetivo, el
+## botón que aprieta el maestro. No se esconde al llegar (ver story_layer).
+var _story: Control
+var _dialogue: DialogueBox
 ## 0 = a la vista, 1 = escondida a la derecha.
 var _hint_slide: float = 0.0
 var _hint_hold: float = 0.0
@@ -544,7 +558,7 @@ func _on_countdown_tick(value: int) -> void:
 
 
 func _on_lap_started(r: Rider, lap: int) -> void:
-	if r != rider or lap <= 1:
+	if r != rider or lap <= 1 or not race_info:
 		return
 	if lap == session.config.laps:
 		show_center("¡Última vuelta!", PROMPT_COLOR, 1.5)
@@ -592,8 +606,9 @@ func _update_hint(delta: float) -> void:
 		return
 	_hint.visible = true
 	_hint.pad = _using_pad()
+	_hint.fresh_glow = move_toward(_hint.fresh_glow, 0.0, delta / 2.5)
 	var racing := race.state == RaceManager.State.RACING
-	var need := race.state == RaceManager.State.COUNTDOWN or (racing and race.race_time < HINT_START)
+	var need := hint_always or race.state == RaceManager.State.COUNTDOWN or (racing and race.race_time < HINT_START)
 	_hint_hold = 0.1 if need else maxf(_hint_hold - delta, 0.0)
 	var show := _hint_hold > 0.0 and race.state != RaceManager.State.FINISHED
 	_hint_slide = move_toward(_hint_slide, 0.0 if show else 1.0, delta * 2.5)
@@ -658,7 +673,10 @@ func _process(delta: float) -> void:
 		_center_label.visible = _center_time > 0.0
 	elif _race():
 		var race := _race()
-		_lap_label.text = "VUELTA %d/%d" % [race.lap_of(rider), race.config.laps]
+		_lap_label.text = lap_text if lap_text != "" else "VUELTA %d/%d" % [race.lap_of(rider), race.config.laps]
+		_place_label.visible = race_info
+		if _top_left and not rider.race_finished:
+			_top_left.visible = race_info
 		var place := race.place_of(rider)
 		_place_label.text = "%dº" % place
 		_place_label.add_theme_color_override("font_color", PLACE_COLORS[clampi(place - 1, 0, PLACE_COLORS.size() - 1)])
@@ -703,16 +721,50 @@ func _process(delta: float) -> void:
 	_speed_lines_material.set_shader_parameter("intensity", _lines)
 	_update_turbo_meter(delta)
 	_update_hint(delta)
+	if _dialogue:
+		_dialogue.pad = _using_pad()
+		# Arriba del cartel de levantarse.
+		_dialogue.lift = 175.0 if _mash_box.visible else 0.0
 	_only_place_when_finished()
 
 
 ## Ya llegó (en una carrera): en la pantalla queda solo el puesto en que
 ## terminó (en la contrarreloj, su tiempo). Lo demás ya no sirve: no se juega.
+## Lo de la historia sigue (el maestro habla después de la llegada).
 func _only_place_when_finished() -> void:
 	if rider == null or not rider.race_finished or free_ride or demo or _race() == null:
 		return
 	for child in _root.get_children():
-		(child as CanvasItem).visible = child == _place_label
+		(child as CanvasItem).visible = child == _place_label or child == _story
+
+
+## La capa de lo que agregan los modos con historia (arriba de todo lo demás).
+func story_layer() -> Control:
+	if _story == null:
+		_story = Control.new()
+		_story.name = "Story"
+		_story.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_story.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(_story)
+	return _story
+
+
+## Los subtítulos de los diálogos (ver DialogueBox): se arman la primera vez.
+func dialogue() -> DialogueBox:
+	if _dialogue == null:
+		_dialogue = DialogueBox.new()
+		_dialogue.name = "Dialogue"
+		story_layer().add_child(_dialogue)
+	return _dialogue
+
+
+## Qué filas tiene la guía de controles (ver ControlsHint.only); `fresh`, la
+## recién sumada, brilla un momento.
+func set_hint(rows: Array[StringName], fresh: StringName = &"") -> void:
+	_hint.only = rows
+	if fresh != &"":
+		_hint.fresh = fresh
+		_hint.fresh_glow = 1.0
 
 
 ## El puesto (o el reloj de la contrarreloj): tamaño y estilo.
@@ -1167,6 +1219,11 @@ func _using_pad() -> bool:
 	return pc.using_joypad
 
 
+## true si juega con mando (los íconos de los botones); false, con teclado.
+func using_pad() -> bool:
+	return _using_pad()
+
+
 ## Tecla del botón principal (A) para quien juega con teclado.
 func _key_name() -> String:
 	if InputSetup.has_assignments():
@@ -1370,6 +1427,7 @@ func _build() -> void:
 	minimap.compact = compact
 	minimap.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left_box.add_child(minimap)
+	_top_left = left_box
 	_lap_label = _make_label(26, Color.WHITE)
 	_lap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	left_box.add_child(_lap_label)

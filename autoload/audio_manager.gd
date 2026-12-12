@@ -36,6 +36,8 @@ const SFX_NAMES := [
 	"splash", "wave_punch", "pop", "hop", "land", "turbo", "ring", "trick_ok", "trick_fail", "trick_tick",
 	"crash", "bonk", "mash", "beep", "go", "lap", "finish", "thunder", "cheer",
 	"horn", "whale", "shutter",
+	# Las voces de los diálogos (una por vocal, ver DialogueBox).
+	"voice_a", "voice_e", "voice_i", "voice_o", "voice_u",
 ]
 const SFX_VOICES := 16
 ## Más allá de esta distancia a un jugador, los sonidos de otros no se escuchan (m).
@@ -146,6 +148,13 @@ func play(sfx_name: String, volume_db: float = 0.0, pitch: float = 1.0) -> bool:
 	if recent_sfx.size() > 32:
 		recent_sfx.pop_front()
 	return true
+
+
+## El sonido `sfx_name` (null si no está), para quien lo toca con su propio
+## reproductor: las voces de los diálogos (ver DialogueBox), así no le quitan
+## lugar a los efectos de la carrera.
+func sfx_stream(sfx_name: String) -> AudioStream:
+	return _sfx.get(sfx_name)
 
 
 ## Efecto de un corredor: fuerte si es una persona; los demás, según qué tan

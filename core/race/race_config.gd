@@ -11,8 +11,9 @@ extends Resource
 ## EXPLORE: modo libre dentro del mapa elegido (sin bots, sin carrera; ver
 ## ExploreMode). TRICKS: modo trucos (puntos por trucos contra reloj, ver
 ## TrickAttack). SUMO: modo sumo (sacar a los demás de un corral de boyas, por
-## rondas; ver SumoMatch).
-enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS, SUMO }
+## rondas; ver SumoMatch). TUTORIAL: una carrera en Tropical con el Viejo
+## Lobo, que va enseñando todo mientras se corre (ver TutorialDirector).
+enum Mode { RACE, DEMO, SANDBOX, TIME_TRIAL, EXPLORE, TRICKS, SUMO, TUTORIAL }
 
 @export var mode: Mode = Mode.RACE
 ## El mapa: su lugar en la lista de mapas (TrackMap.for_layout).
@@ -286,6 +287,31 @@ static func sumo(total: int = -1) -> RaceConfig:
 	config.sumo_map = GameSettings.sumo_map
 	config.sumo_wins = SumoMaps.WINS
 	return config
+
+
+## El tutorial: J1 en Tropical, de día y con sol, contra el Viejo Lobo (ver
+## TutorialDirector). Las vueltas de práctica no cuentan: la carrera de verdad
+## es una sola, al final (ver RaceManager.set_final_lap).
+static func tutorial() -> RaceConfig:
+	var config := create(1, 0, 0)
+	config.mode = Mode.TUTORIAL
+	config.layout = maxi(TrackMap.index_of("tropical"), 0)
+	config.weather = GameSettings.Weather.SUNNY
+	config.time_of_day = GameSettings.TimeOfDay.DAY
+	config.laps = TutorialDirector.PRACTICE_LAPS
+	var coach := RacerSlot.new()
+	coach.kind = RacerSlot.Kind.BOT
+	coach.player_index = -1
+	coach.cast = Cast.VIEJO_LOBO
+	coach.display_name = Cast.display_name(Cast.VIEJO_LOBO)
+	coach.character = Cast.character(Cast.VIEJO_LOBO)
+	coach.difficulty = AIDifficulty.preset(TutorialDirector.COACH_LEVEL)
+	config.slots.append(coach)
+	return config
+
+
+func is_tutorial() -> bool:
+	return mode == Mode.TUTORIAL
 
 
 func is_explore() -> bool:

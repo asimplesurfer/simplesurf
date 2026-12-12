@@ -107,6 +107,8 @@ var time_trial: TimeTrial
 var tubes: TubeDirector
 ## Online: la conexión de la carrera con las otras compus (null sin online).
 var net: NetRace
+## El tutorial: las lecciones, el maestro y el muñeco (null en las carreras).
+var tutorial: TutorialDirector
 
 
 func _ready() -> void:
@@ -155,6 +157,12 @@ func _ready() -> void:
 		explore.name = "Explore"
 		add_child(explore)
 		skip_countdown.call_deferred()
+	elif config.is_tutorial():
+		# El tutorial: las lecciones van mientras se corre (sin registro).
+		tutorial = TutorialDirector.new()
+		tutorial.name = "Tutorial"
+		add_child(tutorial)
+		tutorial.setup(self)
 	elif not is_demo():
 		recorder = RaceRecorder.new()
 		recorder.name = "Recorder"
@@ -205,12 +213,22 @@ func config_for_players() -> RaceConfig:
 		return RaceConfig.map_test(config.custom_map, config.slots.size() > humans().size(), GameSettings.player_count)
 	if config.is_explore():
 		return RaceConfig.explore()
+	if config.is_tutorial():
+		return RaceConfig.tutorial()
 	return RaceConfig.demo() if is_demo() else RaceConfig.from_settings()
 
 
 ## Modo libre dentro del mapa: sin vueltas, posiciones ni llegada.
 func free_ride() -> bool:
 	return config.is_explore()
+
+
+## El tutorial pone a los suyos (el maestro y el muñeco: ver
+## TutorialDirector.make_controller); los demás, el bot de siempre.
+func _make_bot(slot: RacerSlot) -> BaseController:
+	if config.is_tutorial() and slot.cast != &"":
+		return TutorialDirector.make_controller(slot)
+	return super(slot)
 
 
 ## En el modo libre dentro del mapa se maneja como en el modo libre (sin
@@ -295,6 +313,9 @@ func _physics_process(delta: float) -> void:
 		# Online: la cuenta arranca cuando lo dice quien armó la partida
 		# (ver NetRace: espera a que estén todos).
 		if net and not net.started:
+			return
+		# El tutorial: cuando se toca para empezar (ver TutorialDirector).
+		if tutorial and not tutorial.may_count():
 			return
 		_countdown -= delta
 		var tick := ceili(_countdown)
@@ -888,6 +909,26 @@ func _place_in_parade(r: Rider) -> void:
 	r.parade_speed = float(_parade_v[r])
 
 
+## El tutorial: la carrera termina al completar la vuelta `lap` (las de
+## práctica no cuentan; ver TutorialDirector).
+func set_final_lap(lap: int) -> void:
+	config.laps = maxi(lap, 1)
+
+
+## Pone el avance de `r` en la misma vuelta que el de `like`, según dónde está
+## `r` ahora (después de moverlo de lugar: el maestro del tutorial aparece
+## delante de quien aprende). Sin puntos de control.
+func match_progress(r: Rider, like: Rider) -> void:
+	if not _progress.has(r) or not _progress.has(like):
+		return
+	var angle := course.track.angle_of(r.global_position)
+	var ref := progress_of(like)
+	var p := ref + wrapf(angle - course.track.angle_of(like.global_position), -PI, PI)
+	_progress[r] = p
+	_last_angle[r] = angle
+	_raw[r] = p
+
+
 func lap_from_progress(p: float) -> int:
 	return int(floor(p / TAU)) + 1
 
@@ -956,7 +997,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key and key.pressed and not key.echo and key.physical_keycode == KEY_R:
 		# En la contrarreloj, R reinicia en cualquier momento (otro intento ya).
 		# Y probando un mapa desde el editor también.
-		if state == State.FINISHED or time_trial or config.is_map_test():
+		if (state == State.FINISHED and tutorial == null) or time_trial or config.is_map_test():
 			get_viewport().set_input_as_handled()
 			restart()
 		return
@@ -968,7 +1009,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	for slot in config.slots:
 		var p := InputSetup.prefix(slot.player_index)
-		if InputMap.has_action(p + "start") and event.is_action_pressed(p + "start") and state == State.FINISHED:
+		if InputMap.has_action(p + "start") and event.is_action_pressed(p + "start") and state == State.FINISHED \
+				and tutorial == null:
 			restart()
 			return
 	super(event)

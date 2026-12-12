@@ -313,6 +313,9 @@ var did_pop: bool = false
 var can_trick: bool = true
 ## Handicap (0..1): cuánto ayuda el juego por ir atrás. Lo calcula RaceManager.
 var catchup: float = 0.0
+## Ritmo (1 = normal): el maestro del tutorial lo usa para ir justo delante
+## de quien aprende, ni muy lejos ni muy cerca (ver CoachController).
+var pace: float = 1.0
 ## Rebufo: en la estela de otro sube la velocidad máxima (ver Slipstream). Lo
 ## prende RaceManager en las carreras (en el modo libre y en el de trucos, no).
 var slipstream_enabled: bool = false
@@ -1247,9 +1250,9 @@ func nitro_gain_mult() -> float:
 	return 1.0 + catchup * (stats.catchup_nitro_mult - 1.0)
 
 
-## Multiplicador de la velocidad máxima por el handicap.
+## Multiplicador de la velocidad máxima por el handicap (y el ritmo, ver `pace`).
 func speed_mult() -> float:
-	return 1.0 + catchup * stats.catchup_speed_bonus
+	return (1.0 + catchup * stats.catchup_speed_bonus) * pace
 
 
 ## Multiplicador de la velocidad por el rebufo (1 sin rebufo): se aplica a lo

@@ -327,8 +327,14 @@ func _build() -> void:
 	var leave := "Volver al editor" if session and session.config and session.config.is_map_test() else "Volver al menú"
 	if _online():
 		leave = "Salir de la partida"
+	# En el tutorial, irse es saltearlo (queda hecho: no vuelve a abrirse solo).
+	var tutorial := session is RaceManager and (session as RaceManager).tutorial != null
+	if tutorial:
+		leave = "Saltear tutorial"
 	_option(Page.MAIN, main, leave, MenuIcon.Kind.HOME, func() -> void:
 		close()
+		if tutorial:
+			TutorialDirector.mark_done()
 		if session:
 			session.back_to_menu()
 	)

@@ -79,9 +79,10 @@ static func available() -> bool:
 
 ## Lo llama el menú cuando ya está armado: prepara la página (la primera vez)
 ## y abre el editor si se venía de probar un mapa o si la dirección lo pide.
-static func menu_ready() -> void:
+## true si lo abre (el menú no arranca el tutorial de la primera vez).
+static func menu_ready() -> bool:
 	if not available():
-		return
+		return false
 	var first := not _ready_done
 	_setup()
 	var asked := first and OS.has_feature("web") \
@@ -90,6 +91,8 @@ static func menu_ready() -> void:
 		_reopen = false
 		# Un cuadro después: que el menú termine de armarse antes de quedar quieto.
 		open.call_deferred()
+		return true
+	return false
 
 
 static func _setup() -> void:

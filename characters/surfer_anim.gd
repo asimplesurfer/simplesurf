@@ -14,7 +14,8 @@ extends RefCounted
 ## charge (0..1), drift_side, effort (0..1), speed (0..1), vy (velocidad
 ## vertical), land (0..1, recién aterrizó), pop (0..1, recién despegó), turbo,
 ## shake (0..1, se está secando la cara después de un chapuzón), look (giro
-## de la cabeza hacia un rival, + = hacia las puntas), cheer (0..1, festeja).
+## de la cabeza hacia un rival, + = hacia las puntas), cheer (0..1, festeja),
+## talk (0..1, está hablando: la cabeza acompaña cada sílaba).
 
 const PARTS := [
 	"Head", "Torso", "ShortsHips", "SleeveL", "SleeveR", "ThighL", "ThighR", "ShinL", "ShinR",
@@ -97,6 +98,13 @@ static func pose(s: Dictionary) -> Dictionary:
 		var env := sin(clampf(c, 0.0, 1.0) * PI)
 		_reach(p, "HandR", Vector3(0.65, 2.55 + sin(s.time * 14.0) * 0.12, 0.25) + p["Torso"].pos, env)
 		_turn(p, "Head", Vector3(-0.25 * env, 0.0, 0.0))
+	# Hablando (los diálogos): la cabeza sube y baja con cada sílaba, y se
+	# ladea un poco.
+	var talk: float = s.get("talk", 0.0)
+	if talk > 0.0:
+		var tt: float = s.time
+		_turn(p, "Head", Vector3(-0.16 * talk, 0.1 * sin(tt * 2.3) * talk, 0.07 * sin(tt * 1.7) * talk))
+		_move(p, "Head", Vector3(0.0, 0.02 * talk, 0.0))
 	# Después del chapuzón: sacude la cabeza y se pasa la mano por los ojos.
 	if is_stance(s.anim) and s.get("shake", 0.0) > 0.0:
 		_shake_off(p, s)

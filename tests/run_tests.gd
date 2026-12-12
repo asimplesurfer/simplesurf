@@ -47,6 +47,7 @@ const SUITES := [
 	"res://tests/suites/test_polar_crowd.gd",
 	"res://tests/suites/test_ice_cave.gd",
 	"res://tests/suites/test_online.gd",
+	"res://tests/suites/test_tutorial.gd",
 ]
 
 ## Los grupos más lentos, repartidos para que las tres partes tarden parecido
@@ -74,6 +75,8 @@ func _run() -> void:
 	GameSettings.load_settings()
 	# El menú principal sin su fondo 3D (lo prende el test que lo prueba).
 	CharacterSelect.backdrops = false
+	# Sin el tutorial de la primera vez (lo prueba test_tutorial).
+	CharacterSelect.first_run = false
 	var defaults := {
 		"jump_style": GameSettings.jump_style,
 		"wave_mode": GameSettings.wave_mode,

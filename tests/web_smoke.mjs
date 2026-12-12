@@ -94,7 +94,15 @@ await page.waitForSelector('canvas');
 // menú principal no tiene nada para elegir.)
 await sleep(12000);
 await page.mouse.click(320, 6);
-await sleep(2500);
+// La primera vez (navegador nuevo) arranca solo el tutorial: el Viejo Lobo
+// saluda (subtítulos con su cara). Manteniendo ESPACIO se saltea: vuelve al
+// menú y no se abre más.
+await sleep(5000);
+await shot('00_tutorial');
+await page.keyboard.down('Space');
+await sleep(1600);
+await page.keyboard.up('Space');
+await sleep(5000);
 // Menú principal (el clic cae en el mar, no elige nada; ESC por las dudas).
 await tap('Escape');
 await sleep(500);
