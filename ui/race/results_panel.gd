@@ -31,6 +31,9 @@ func _ready() -> void:
 		_record_note.visible = true
 	)
 	race_manager.race_finished.connect(func(_ranking: Array[Rider]) -> void:
+		# El tutorial termina con el maestro hablando (ver TutorialDirector).
+		if race_manager.tutorial:
+			return
 		# Primero se ve festejar (la cámara da la vuelta); después, los resultados.
 		get_tree().create_timer(SHOW_DELAY, false).timeout.connect(func() -> void:
 			if is_instance_valid(race_manager):

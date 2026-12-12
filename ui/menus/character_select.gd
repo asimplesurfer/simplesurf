@@ -161,6 +161,9 @@ var _idle_time: float = 0.0
 ## Alguien ya usó el juego (teclado, mouse o mando): la demo no vuelve a
 ## arrancar sola mientras siga abierto.
 static var someone_played: bool = false
+## La primera vez que se abre el juego (sin el tutorial hecho), el menú lo
+## abre solo. Se mira una sola vez por partida del juego (los tests lo apagan).
+static var first_run: bool = true
 var _demo_label: Label
 var _thumbs: ThumbRenderer
 ## Stick ya movido (hay que soltarlo para el próximo paso): "device:eje" -> true.
@@ -211,7 +214,15 @@ func _ready() -> void:
 	if audio:
 		audio.menu_opened()
 	# El editor de mapas se abre solo si se viene de probar un mapa.
-	MapEditor.menu_ready()
+	var editor := MapEditor.menu_ready()
+	# La primera vez que se entra al juego: derecho al tutorial (se puede
+	# saltear manteniendo el botón). Solo si el menú es la escena del juego
+	# (no en los tests ni en las herramientas que lo abren) y no se abre el
+	# editor de mapas (entrando con ?editor).
+	if first_run:
+		first_run = false
+		if wants_tutorial() and not editor and get_tree().current_scene == self:
+			start_tutorial.call_deferred()
 
 
 ## Arma la pantalla actual desde cero (el fondo queda).
@@ -315,6 +326,11 @@ func turn_axis() -> float:
 ## Se eligió el modo: los de una sola persona pasan directo al surfista; en
 ## los demás falta decir cuántos juegan.
 func choose_mode(mode: int) -> void:
+	# El tutorial arranca derecho (con el surfista de J1), sin quedar como el
+	# modo elegido del menú.
+	if mode == GameSettings.GameMode.TUTORIAL:
+		start_tutorial()
+		return
 	GameSettings.game_mode = clampi(mode, 0, GameSettings.MODE_NAMES.size() - 1) as GameSettings.GameMode
 	GameSettings.save_settings()
 	# Online: primero el nombre.
@@ -744,6 +760,18 @@ func start_sumo() -> void:
 func start_time_trial() -> void:
 	GameSettings.save_settings()
 	_launch(RACE_SCENE, RaceConfig.time_trial(), start_requested)
+
+
+## true si al entrar al juego hay que abrir el tutorial (no se hizo ni se
+## salteó nunca).
+static func wants_tutorial() -> bool:
+	GameSettings.load_settings()
+	return not GameSettings.tutorial_done
+
+
+## El tutorial: J1 en Tropical con el Viejo Lobo (ver TutorialDirector).
+func start_tutorial() -> void:
+	_launch(RACE_SCENE, RaceConfig.tutorial(), start_requested)
 
 
 func _start_demo() -> void:

@@ -708,6 +708,42 @@ func _make_incoming(target: Rider, player: Vector2) -> Swell:
 	return null
 
 
+## Una ola que viene de frente hacia `target`, naciendo `dist` m adelante por
+## su camino y a su altura de la pista (el tutorial la pide para enseñar a
+## saltar: ver TutorialDirector). Si ahí no entra (una isla, otra ola), prueba
+## un poco más lejos. Devuelve la ola (o null si no hubo lugar).
+func spawn_ahead(target: Rider, dist: float, amplitude: float = -1.0) -> Swell:
+	var course := GameSession.find_in_scene(self, "course") as Course
+	if course == null or _water == null or target == null:
+		return null
+	_free_slot()
+	if not _water.can_add_swell():
+		return null
+	var track := course.track
+	var player := Vector2(target.global_position.x, target.global_position.z)
+	var loc := track.locate_route(target.global_position)
+	var limit := _center_limit(course)
+	for attempt in 6:
+		var d := dist + attempt * 8.0
+		var ahead_angle := loc.x + d / maxf(track.radius + loc.y, 10.0)
+		var pos := track.position_on(int(loc.z), ahead_angle, clampf(loc.y, -limit, limit))
+		var t := track.tangent_on(int(loc.z), ahead_angle)
+		var s := Swell.new()
+		s.center = Vector2(pos.x, pos.z)
+		s.direction = -Vector2(t.x, t.z).normalized()
+		s.half_length = course.half_width + 10.0
+		s.speed = 4.5
+		s.max_amplitude = amplitude if amplitude > 0.0 else amplitude_max
+		s.width = s.max_amplitude * 1.8
+		s.lifetime = 22.0
+		s.grow_time = 2.0
+		s.fade_time = 4.0
+		if is_clear_of(s, player) and _far_from_island(s) and _spaced(s):
+			_add_race_swell(s)
+			return s
+	return null
+
+
 ## Modo trucos: cuando dos olas se chocan (sus crestas se cruzan), las dos se
 ## empiezan a disolver (en COLLIDE_FADE segundos), en vez de sumarse en una
 ## masa de agua enorme. La que alguien está recorriendo (keep) aguanta.

@@ -22,9 +22,10 @@ const TIME_NAMES := ["día", "atardecer", "noche"]
 ## Los modos de juego, en el orden del menú principal. SOLO: los que juega
 ## una sola persona (no preguntan cuántos juegan).
 ## ONLINE: carreras contra gente de otras compus (ver ONLINE.md); una
-## persona por compu.
-enum GameMode { RACE, TIME_TRIAL, TRICKS, SUMO, FREE, ONLINE }
-const MODE_NAMES := ["Carrera", "Contrarreloj", "Trucos", "Sumo", "Libre", "Online"]
+## persona por compu. TUTORIAL: aprender a correr con el Viejo Lobo (ver
+## TutorialDirector).
+enum GameMode { RACE, TIME_TRIAL, TRICKS, SUMO, FREE, ONLINE, TUTORIAL }
+const MODE_NAMES := ["Carrera", "Contrarreloj", "Trucos", "Sumo", "Libre", "Online", "Tutorial"]
 const MODE_TEXTS := [
 	"Corré contra bots o contra tus amigos.",
 	"Vos solo contra tu mejor tiempo.",
@@ -32,8 +33,9 @@ const MODE_TEXTS := [
 	"Sacá a los demás del corral.",
 	"Paseá y practicá sin apuro.",
 	"Corré contra gente de otras compus: armá una partida o unite a una.",
+	"Aprendé a correr con el Viejo Lobo: todo lo de las carreras, jugando.",
 ]
-const MODE_SOLO := [false, true, true, false, false, true]
+const MODE_SOLO := [false, true, true, false, false, true, true]
 ## Lo más que se puede elegir de vueltas en una carrera.
 const MAX_LAPS := 30
 
@@ -111,6 +113,8 @@ static var online_open: bool = true
 ## La versión del agua (su lugar en WaterLooks.LOOKS). Se cambia jugando con la
 ## tecla N: es una prueba para elegir una.
 static var water_look: int = WaterLooks.DEFAULT
+## Ya hizo (o salteó) el tutorial: no se abre solo al entrar al juego.
+static var tutorial_done: bool = false
 static var _loaded: bool = false
 
 
@@ -146,6 +150,7 @@ static func load_settings() -> void:
 		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 1.0)), 0.0, 1.0)
 		online_name = str(cfg.get_value("online", "name", ""))
 		online_open = bool(cfg.get_value("online", "open", true))
+		tutorial_done = bool(cfg.get_value("progress", "tutorial_done", false))
 		for i in InputSetup.MAX_PLAYERS:
 			var key := "player_%d" % i
 			if not cfg.has_section_key("characters", key):
@@ -187,6 +192,7 @@ static func save_settings() -> void:
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("online", "name", online_name)
 	cfg.set_value("online", "open", online_open)
+	cfg.set_value("progress", "tutorial_done", tutorial_done)
 	for i in characters:
 		cfg.set_value("characters", "player_%d" % i, (characters[i] as CharacterData).to_dict())
 	for i in own_characters:

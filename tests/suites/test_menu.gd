@@ -349,9 +349,9 @@ func _test_narrow_panels() -> void:
 	GameSettings.own_characters = saved_own
 
 
-## El menú principal: el inicio (cuatro opciones), los cinco modos de "Un
-## jugador" en una lista sobre el mar, y el recorrido de cada modo (los de una
-## sola persona no preguntan cuántos juegan).
+## El menú principal: el inicio (cuatro opciones), los seis modos de "Un
+## jugador" (con el Tutorial) en una lista sobre el mar, y el recorrido de
+## cada modo (los de una sola persona no preguntan cuántos juegan).
 func _test_main_menu() -> void:
 	print("Menú principal:")
 	var saved := [GameSettings.player_count, GameSettings.game_mode]
@@ -392,8 +392,8 @@ func _test_main_menu() -> void:
 		"Q y E no cambian el menú")
 	# Un jugador: los modos de siempre, sin el Online (va en Multijugador).
 	await _key(KEY_SPACE)
-	_check(main.step == MainMenu.Step.MODES and main.shown_modes() == 5 and main.mode == GameSettings.GameMode.RACE,
-		"Un jugador muestra los cinco modos, parado en la carrera (%s)" % str(main.shown_rows()))
+	_check(main.step == MainMenu.Step.MODES and main.shown_modes() == 6 and main.mode == GameSettings.GameMode.RACE,
+		"Un jugador muestra los seis modos (con el Tutorial), parado en la carrera (%s)" % str(main.shown_rows()))
 	_check(not "ONLINE" in main.shown_rows() and "UN JUGADOR" in _texts(main), "sin el Online, y arriba dice dónde está")
 	# Los modos van en una lista: para arriba y para abajo.
 	await _key(KEY_DOWN)

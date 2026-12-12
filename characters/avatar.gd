@@ -45,6 +45,9 @@ var vertical_speed: float = 0.0
 var turbo: bool = false
 ## Hacia dónde gira la cabeza para mirar a un rival (radianes, + = puntas).
 var look_yaw: float = 0.0
+## 0..1: está hablando (los diálogos, ver SpeakerPortrait): mueve la cabeza
+## con cada sílaba. Lo sube quien habla y baja solo.
+var talk: float = 0.0
 
 ## Golpes cortos que se van apagando solos: recién aterrizó / recién despegó.
 var _land: float = 0.0
@@ -152,4 +155,5 @@ func _state() -> Dictionary:
 		"shake": _shake,
 		"cheer": _cheer,
 		"look": look_yaw,
+		"talk": talk,
 	}

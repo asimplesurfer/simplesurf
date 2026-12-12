@@ -1,6 +1,7 @@
 """Genera los efectos de sonido del juego (síntesis simple, estilo arcade).
 
-Uso:  python3 tools/make_sfx.py
+Uso:  python3 tools/make_sfx.py         (todos)
+      python3 tools/make_sfx.py voz     (solo las voces de los diálogos)
 Escribe los .wav en assets/audio/sfx/. Mono, 16 bits, 22050 Hz.
 Los sonidos que terminan en _loop se pueden repetir sin cortes.
 """
@@ -201,6 +202,7 @@ def main():
     crowd_sounds()
     trick_sounds()
     blizzard_sounds()
+    voice_sounds()
 
 
 def blizzard_sounds():
@@ -318,5 +320,38 @@ def trick_sounds():
     save("shutter", click, 0.7)
 
 
+VOWELS = {
+    # Formantes (Hz) de cada vocal: las voces de los diálogos dicen "la vocal"
+    # de lo que va apareciendo en el texto.
+    "a": (780, 1250),
+    "e": (500, 1850),
+    "i": (330, 2250),
+    "o": (520, 900),
+    "u": (360, 760),
+}
+
+
+def voice_sounds():
+    """Voces de los diálogos (ver DialogueBox): un pitito corto por vocal, una
+    voz "de dibujito" con un tono que cae un poco y dos formantes. Cada
+    personaje las toca más agudo o más grave (pitch_scale)."""
+    r = np.random.default_rng(91)
+    length = 0.085
+    n = int(SR * length)
+    x = np.arange(n) / SR
+    for name, (f1, f2) in VOWELS.items():
+        f0 = 210 * (1.0 - 0.1 * x / length)
+        phase = 2 * np.pi * np.cumsum(f0) / SR
+        # Tren de pulsos (diente de sierra suave) con un poco de aire.
+        src = sum(np.sin(k * phase) / k for k in range(1, 14)) + 0.08 * r.standard_normal(n)
+        v = bandpass(src, f1, q=5.0) + 0.6 * bandpass(src, f2, q=7.0) + 0.15 * src
+        shape = np.clip(x / 0.008, 0, 1) * np.clip((length - x) / 0.03, 0, 1) ** 1.5
+        save("voice_" + name, v * shape, 0.55)
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    if sys.argv[1:] == ["voz"]:
+        voice_sounds()
+    else:
+        main()

@@ -79,6 +79,9 @@ RULES = {
     "tests/net/": "online",
     "server/": "",
     "core/controllers/": "input menu race fallen pause bots sumo",
+    # La historia: diálogos, personajes y el tutorial.
+    "story/": "tutorial hud menu pause",
+    "assets/audio/sfx/": "tutorial",
     # El tubo está apagado (TUBO.md): su grupo no está en la corrida.
     "world/tube/": "",
     # Lo que no cambia el juego, o lo prueba otro paso del CI.

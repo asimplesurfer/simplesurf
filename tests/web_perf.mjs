@@ -58,6 +58,13 @@ await page.waitForSelector('canvas');
 await sleep(12000);
 // Arriba al medio: ahí el menú principal no tiene nada para elegir.
 await page.mouse.click(480, 8);
+// La primera vez (navegador nuevo) arranca solo el tutorial: una medida ahí
+// y se saltea manteniendo ESPACIO (vuelve al menú).
+await sleep(5000);
+report('tutorial (el Viejo Lobo hablando)', await fps(4000));
+await page.keyboard.down('Space');
+await sleep(1600);
+await page.keyboard.up('Space');
 await sleep(6000);
 
 // El menú principal: tres medidas seguidas (el surfista va haciendo cosas:

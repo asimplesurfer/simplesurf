@@ -5,8 +5,8 @@ extends Control
 ##   HOME: el inicio, con cuatro opciones: Un jugador, Multijugador (el
 ##         Online), Ajustes y Personalizar (el surfista, sin entrar a una
 ##         partida).
-##   MODES: los modos de "Un jugador" (carrera, contrarreloj, trucos, sumo y
-##         libre) y, en los de más de una persona,
+##   MODES: los modos de "Un jugador" (carrera, contrarreloj, trucos, sumo,
+##         libre y el tutorial) y, en los de más de una persona,
 ##   COUNT: cuántos juegan.
 ##   SETTINGS: los ajustes (volumen de la música y de los efectos).
 ## Lo maneja CharacterSelect, que le pasa lo que toca el jugador (move,
@@ -25,7 +25,7 @@ enum Step { HOME, MODES, COUNT, SETTINGS }
 enum Home { SOLO, MULTI, SETTINGS, CUSTOMIZE }
 const HOME_NAMES := ["Un jugador", "Multijugador", "Ajustes", "Personalizar"]
 const HOME_TEXTS := [
-	"Carrera, contrarreloj, trucos, sumo y libre (solo o de a varios en la misma compu).",
+	"Carrera, contrarreloj, trucos, sumo, libre y el tutorial (solo o de a varios en la misma compu).",
 	"Online: corré contra gente de otras compus.",
 	"El volumen de la música y de los efectos.",
 	"Cambiá a tu surfista sin entrar a una partida.",
@@ -33,7 +33,7 @@ const HOME_TEXTS := [
 ## Los modos de "Un jugador": todos menos el Online (que va en Multijugador).
 const PLAY_MODES := [
 	GameSettings.GameMode.RACE, GameSettings.GameMode.TIME_TRIAL, GameSettings.GameMode.TRICKS,
-	GameSettings.GameMode.SUMO, GameSettings.GameMode.FREE,
+	GameSettings.GameMode.SUMO, GameSettings.GameMode.FREE, GameSettings.GameMode.TUTORIAL,
 ]
 ## Las filas de los ajustes: la música, los efectos y "Volver".
 const SETTING_NAMES := ["Música", "Efectos", "Volver"]
