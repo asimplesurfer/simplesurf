@@ -19,6 +19,10 @@ extends CanvasLayer
 ## Con el juego en pausa la escena no cambia: cuando el fondo termina de
 ## desenfocarse, las vistas 3D dejan de dibujarse (queda su última imagen) y
 ## solo se mueve el efecto. Al cerrar vuelven a dibujarse enseguida.
+##
+## Online la pausa es de todos (ver NetRace): al abrirla acá se pausa en todas
+## las compus, y a las demás les aparece con "Pausa puesta por ...";
+## cualquiera la saca con "Continuar" (o ESC), y se saca en todas.
 
 enum Page { MAIN, SETTINGS }
 
@@ -92,6 +96,8 @@ var _amount: float = 0.0
 var _fade: Tween
 ## Vistas congeladas mientras la pausa está abierta -> cómo se actualizaban.
 var _frozen: Dictionary = {}
+## Online: "Pausa puesta por ..." (abajo de "PAUSA"; vacío si la puso esta compu).
+var _by_label: Label
 
 
 func _init() -> void:
@@ -115,16 +121,20 @@ func blur_amount() -> float:
 	return _amount
 
 
-func open() -> void:
+## Abre la pausa. `by`: online, quién la puso en otra compu (así no se le
+## vuelve a avisar a nadie); vacío, la puso esta compu (online se les avisa a
+## las demás).
+func open(by: String = "") -> void:
+	_by_label.text = "Pausa puesta por %s" % by if by != "" else ""
+	_by_label.visible = by != ""
 	if _open:
 		return
 	_open = true
 	visible = true
 	_opened_frame = Engine.get_process_frames()
-	# Online la carrera sigue (las otras compus no esperan): el juego no se
-	# frena, solo se sueltan los controles mientras está abierta.
-	get_tree().paused = not _online()
-	_hold_controls(true)
+	get_tree().paused = true
+	if by == "":
+		_tell_others(true)
 	music_slider.set_value_no_signal(GameSettings.music_volume * 100.0)
 	sfx_slider.set_value_no_signal(GameSettings.sfx_volume * 100.0)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -135,8 +145,9 @@ func open() -> void:
 	_animate(1.0, OPEN_TIME)
 
 
-## Vuelve al juego enseguida; el fondo recupera el foco de a poco.
-func close() -> void:
+## Vuelve al juego enseguida; el fondo recupera el foco de a poco. `tell`:
+## online, se les avisa a las otras compus (false: la sacó otra).
+func close(tell: bool = true) -> void:
 	if not _open:
 		return
 	_open = false
@@ -144,9 +155,18 @@ func close() -> void:
 	_menu.visible = false
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_tree().paused = false
-	_hold_controls(false)
 	GameSettings.save_settings()
 	_animate(0.0, CLOSE_TIME)
+	if tell:
+		_tell_others(false)
+
+
+## Online: la pausa se puso (o se sacó) en esta compu: que se ponga (o se
+## saque) en las demás.
+func _tell_others(paused: bool) -> void:
+	var race := session as RaceManager
+	if race and race.net:
+		race.net.send_pause(paused)
 
 
 ## Lleva el desenfoque hasta `target` (y el menú aparece al abrir, subiendo
@@ -177,8 +197,6 @@ func _animate(target: float, seconds: float) -> void:
 ## Deja de dibujar (o vuelve a dibujar) las vistas 3D del juego. En pausa no
 ## cambian, y redibujarlas es lo que más le cuesta a la placa de video.
 func _freeze_views(on: bool) -> void:
-	if on and _online():
-		return
 	if on:
 		for node in get_tree().get_nodes_in_group(SharpView.GROUP):
 			var vp := (node as SharpView).viewport
@@ -349,19 +367,6 @@ func _online() -> bool:
 	return session != null and session.config != null and session.config.online
 
 
-## Online: mientras la pausa está abierta, las personas de esta compu no se
-## manejan (la carrera sigue). Al cerrarla vuelven, si la carrera está en curso.
-func _hold_controls(on: bool) -> void:
-	if not _online():
-		return
-	var race := session as RaceManager
-	for r in session.humans():
-		if on:
-			r.controls_locked = true
-		elif race and race.state == RaceManager.State.RACING and not r.race_finished:
-			r.controls_locked = false
-
-
 ## Muestra una página (la pausa o los ajustes) y pasa el foco a `focus`.
 func _show_page(page: Page, focus: Control) -> void:
 	if _page == Page.SETTINGS and page != Page.SETTINGS:
@@ -384,6 +389,11 @@ func _page_box(parent: Control, page: Page, title: String) -> VBoxContainer:
 	l.add_theme_constant_override("shadow_offset_y", 6)
 	l.add_theme_constant_override("shadow_outline_size", 10)
 	box.add_child(l)
+	if page == Page.MAIN:
+		_by_label = _label("", 26)
+		_by_label.name = "PausedBy"
+		_by_label.visible = false
+		box.add_child(_by_label)
 	_gap(box, 30.0)
 	_pages[page] = box
 	return box

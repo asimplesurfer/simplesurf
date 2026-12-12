@@ -236,6 +236,10 @@ static func clean_name(text: String) -> String:
 # ---------------------------------------------------------------- cada cuadro
 
 func _process(delta: float) -> void:
+	# En la web, en una partida online el juego sigue con la pestaña escondida
+	# (ver BackgroundPlay). Solo la conexión de todo el juego (no las de los tests).
+	if name == "Online":
+		BackgroundPlay.update(in_room(), delta)
 	if link == null:
 		return
 	for m in link.poll():

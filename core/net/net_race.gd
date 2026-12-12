@@ -27,7 +27,12 @@ extends Node
 ##   s     {t, r: [foto, ...]}    dónde está cada uno de esta compu (NetPuppet.snapshot)
 ##   hit   {i}                    a la compu del surfista `i`: lo tiraron
 ##   fin   {i, time}              el surfista `i` llegó en `time`
+##   pause {}                     esta compu puso la pausa: se pausa en todas
+##   resume {}                    esta compu sacó la pausa: sigue en todas
 ##   start {cfg}                  quien armó la partida largó otra (ver OnlineMenu)
+##
+## La pausa es de todos: la pone cualquiera y la saca cualquiera (ver
+## PauseMenu). Si se va quien la puso, se saca sola.
 
 ## Fotos por segundo de los surfistas de esta compu.
 const SEND_RATE := 15.0
@@ -62,6 +67,8 @@ var _closed_timer: float = -1.0
 var _tags: Dictionary = {}
 ## Cuánto tarda en llegar un mensaje de quien armó la partida (s; -1: no se sabe).
 var latency: float = -1.0
+## Quién puso la pausa (0: nadie).
+var paused_by: int = 0
 
 
 func setup(r: RaceManager) -> void:
@@ -184,6 +191,13 @@ func _send_hit(index: int) -> void:
 		client.send_to(owner, {"k": "hit", "i": index})
 
 
+## La pausa se puso (o se sacó) en esta compu: que se ponga (o se saque) en
+## todas.
+func send_pause(paused: bool) -> void:
+	paused_by = my_id if paused else 0
+	client.send_all({"k": "pause" if paused else "resume"})
+
+
 ## Llegó uno de esta compu: que lo sepan las demás.
 func send_finish(rider: Rider, time: float) -> void:
 	var index := race.racers.find(rider)
@@ -232,6 +246,12 @@ func _on_message(from: int, d: Dictionary) -> void:
 			var victim := race.racers[index]
 			if victim.net == null and _can_fall(victim):
 				victim.fall()
+		"pause":
+			paused_by = from
+			race.remote_pause(true, client.member_name(from))
+		"resume":
+			paused_by = 0
+			race.remote_pause(false)
 		"fin":
 			var rider := _rider_of(d, from)
 			if rider:
@@ -265,6 +285,10 @@ func _on_left(id: int) -> void:
 			tag.visible = false
 	if who != "":
 		_message("%s se fue" % who)
+	# Si la pausa la había puesto el que se fue, se saca.
+	if paused_by == id:
+		paused_by = 0
+		race.remote_pause(false)
 	race._check_all_done()
 
 
@@ -273,6 +297,10 @@ func _on_closed(why: String) -> void:
 	if closed:
 		return
 	closed = true
+	# En pausa no correría la espera para volver al menú.
+	if paused_by != 0 or (race.pause_menu and race.pause_menu.is_open()):
+		paused_by = 0
+		race.remote_pause(false)
 	var text := "Se cortó la conexión" if why == "offline" else "Se fue quien armó la partida"
 	_show(text, CLOSED_WAIT + 1.0)
 	_closed_timer = CLOSED_WAIT
