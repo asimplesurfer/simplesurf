@@ -136,9 +136,6 @@ static func add_model(
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Los vértices se mueven en el shader (siguen al pecho, se balancean).
 	mi.extra_cull_margin = 0.8
-	mi.visibility_range_end = AvatarFeatures.FAR_HIDE
-	mi.visibility_range_end_margin = 4.0
-	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	group.add_child(mi)
 	return mi
 

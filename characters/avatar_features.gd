@@ -10,9 +10,6 @@ extends RefCounted
 ## personaje agrega pocas llamadas de dibujo aunque tenga 60 detalles. Las medidas de la cabeza se dan en "unidades
 ## de cabeza": (1, 1, 1) es el borde de la esfera; +Z es la cara.
 
-## Grosor del contorno de los detalles (más fino que el del cuerpo).
-## Distancia a la cámara (m) desde la que no se dibujan los detalles.
-const FAR_HIDE := 28.0
 const BLACK := Color(0.05, 0.05, 0.06)
 const WHITE := Color(0.98, 0.98, 0.96)
 
@@ -2525,10 +2522,8 @@ func _commit() -> void:
 		mi.set_meta("geo_id", GeoCache.id_of(key))
 		mesh.surface_set_material(0, _material(outline))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# De lejos los detalles no se distinguen: no se dibujan.
-		mi.visibility_range_end = FAR_HIDE
-		mi.visibility_range_end_margin = 4.0
-		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		# Se dibujan a cualquier distancia: sin la ropa, el pelo y la cara, de
+		# lejos los surfistas quedan pelados (y se nota).
 		_group.add_child(mi)
 
 
