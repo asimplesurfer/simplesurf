@@ -47,6 +47,7 @@ func _test_avatar() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	var all_ok := true
+	var far_cut := 0
 	for i in 30:
 		var r := CharacterData.random(rng)
 		var av := Avatar.new()
@@ -54,8 +55,10 @@ func _test_avatar() -> void:
 		root.add_child(av)
 		if av.find_child("HeadFeatures", true, false) == null:
 			all_ok = false
+		far_cut += _far_cut(av)
 		av.free()
 	_check(all_ok, "30 personajes al azar se arman sin errores")
+	_check(far_cut == 0, "de lejos se ven enteros: nada (ropa, pelo, cara) se deja de dibujar por distancia (%d mallas)" % far_cut)
 	# Una sola barra de cuerpo: los hombros solo del lado musculoso (y
 	# grandes); la cabeza siempre del mismo tamaño.
 	var radii: Array[float] = []
@@ -307,6 +310,18 @@ func _test_customization() -> void:
 	_check(same and absf(back.weight - r.weight) < 0.001, "exportar: el texto copiado arma el mismo personaje")
 
 
+## Cuántas mallas debajo de `node` se dejan de dibujar según la distancia a la
+## cámara (tiene que ser ninguna: de lejos los surfistas se ven completos).
+func _far_cut(node: Node) -> int:
+	var n := 0
+	var g := node as GeometryInstance3D
+	if g and (g.visibility_range_end > 0.0 or g.visibility_range_begin > 0.0):
+		n += 1
+	for child in node.get_children():
+		n += _far_cut(child)
+	return n
+
+
 ## Pelos de Blender (HairModels): en el creador, livianos, sin meterse en la
 ## cabeza ni en el cuerpo (con cualquier cuerpo) y debajo de los sombreros.
 func _test_hair_models() -> void:
@@ -318,6 +333,7 @@ func _test_hair_models() -> void:
 		"del Lacio con raya a la Melena de leyenda")
 	var built := true
 	var heaviest := 0
+	var far_cut := 0
 	for i in HairModels.MODELS.size():
 		var av := _hair_avatar({"hair": HairModels.FIRST + i})
 		var mi := av.find_child(HairModels.NODE_NAME, true, false) as MeshInstance3D
@@ -325,8 +341,10 @@ func _test_hair_models() -> void:
 			built = false
 		else:
 			heaviest = maxi(heaviest, (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3)
+		far_cut += _far_cut(av)
 		av.free()
 	_check(built, "los %d pelos de Blender se arman (pelo y contorno)" % HairModels.MODELS.size())
+	_check(far_cut == 0, "los pelos de Blender se ven también de lejos (%d mallas con corte por distancia)" % far_cut)
 	_check(heaviest <= 20000, "livianos para la web (el más pesado: %d triángulos)" % heaviest)
 	# Cabeza: ningún pelo adentro del cráneo, con cada forma que cambia el perfil
 	# (las demás solo agrandan la cabeza, con el pelo).
